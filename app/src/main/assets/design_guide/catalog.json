@@ -1,0 +1,365 @@
+{
+  "version": "2.0",
+  "title": "App Agent Local UI Design, Motion & Component Repository",
+  "description": "Universal, project-agnostic Android Java + XML UI/UX design patterns, modern color systems, typography, tactile drawables, full animation catalog, custom Canvas charts, state views, adaptive layouts, and app-category blueprints.",
+  "topics": [
+    {
+      "id": "overview_and_visual_hierarchy",
+      "title": "Visual Hierarchy, Layout Rhythm & Anti-Slop Rules",
+      "category": "foundations",
+      "tags": ["hierarchy", "spacing", "modern", "polish", "layout", "cards", "clean", "insets", "foundation"],
+      "summary": "Core architectural layout rules that make any Android Java+XML app feel intentional, crisp, and modern instead of raw unstyled stock widgets.",
+      "principles": [
+        "Pick ONE clear focal zone per screen (Hero Display / Primary Metric / Active Canvas) and keep supporting controls calm and subordinate.",
+        "Follow a strict 4dp/8dp spatial grid: 16dp-20dp outer horizontal screen margins, 12dp-16dp vertical gaps between sections, 14dp-16dp inner card padding.",
+        "Never stack raw default gray Android Buttons with 0dp margin. Wrap actions in custom XML <ripple> + <shape> containers (minWidth=48dp, minHeight=48dp, textAllCaps=false).",
+        "Group related controls inside layered surface cards (16dp-22dp corner radius, 1dp subtle stroke) rather than scattering floating TextViews.",
+        "Follow the 60/30/10 visual balance rule: 60% calm canvas/surfaces, 30% secondary containers & text hierarchy, 10% vivid primary accent & semantic badges.",
+        "Style system bars cleanly (Window.setStatusBarColor / Window.setNavigationBarColor + light/dark status icon flags) so there is never an awkward black bar mismatch."
+      ],
+      "snippets": [
+        {
+          "title": "Clean Status/Nav Bar Chrome & Edge Padding Helper (Java)",
+          "language": "java",
+          "code": "public static void applyWindowChrome(Activity activity, int statusBarColor, int navBarColor, boolean lightIcons) {\n    Window w = activity.getWindow();\n    w.setStatusBarColor(statusBarColor);\n    w.setNavigationBarColor(navBarColor);\n    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {\n        View decor = w.getDecorView();\n        int flags = decor.getSystemUiVisibility();\n        if (lightIcons) {\n            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;\n        } else {\n            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;\n        }\n        decor.setSystemUiVisibility(flags);\n    }\n}"
+        }
+      ]
+    },
+    {
+      "id": "color_systems_and_themes",
+      "title": "Curated Modern Color Palettes & Surface Tokens",
+      "category": "color",
+      "tags": ["color", "palette", "dark", "light", "amoled", "theme", "contrast", "colors.xml", "semantic"],
+      "summary": "Cohesive, high-contrast color systems (Midnight Indigo, Clean Paper Daylight, Emerald Dark, Warm Editorial Light, Obsidian Amber Gold, Oceanic Teal) ready for res/values/colors.xml.",
+      "principles": [
+        "Avoid harsh pure #000000 backgrounds; step through tinted depth tokens (bg_canvas -> bg_surface -> bg_surface_elevated) paired with a 1dp stroke_subtle border.",
+        "Maintain >= 4.5:1 contrast for body copy and >= 3:1 for large display numbers and interactive borders.",
+        "Use translucent semantic pills (14%-18% alpha fill + crisp border/text): Success #22C55E, Warning #F59E0B, Error #EF4444, Info #38BDF8.",
+        "Keep base themes clean (android:Theme.Material.Light.NoActionBar or Theme.Material3.DayNight.NoActionBar when Material dependency is added) so custom headers shine."
+      ],
+      "snippets": [
+        {
+          "title": "Palette 1: Midnight Indigo Dark (Productivity, Calc, Dev Tools, Analytics)",
+          "language": "xml",
+          "code": "<resources>\n    <color name=\"bg_canvas\">#0B1120</color>\n    <color name=\"bg_surface\">#131C31</color>\n    <color name=\"bg_surface_elevated\">#1C2742</color>\n    <color name=\"stroke_subtle\">#263554</color>\n    <color name=\"accent_primary\">#6366F1</color>\n    <color name=\"accent_primary_pressed\">#4F46E5</color>\n    <color name=\"accent_secondary\">#22D3EE</color>\n    <color name=\"status_success\">#22C55E</color>\n    <color name=\"status_warning\">#F59E0B</color>\n    <color name=\"status_error\">#EF4444</color>\n    <color name=\"text_primary\">#F8FAFC</color>\n    <color name=\"text_secondary\">#94A3B8</color>\n    <color name=\"text_muted\">#64748B</color>\n</resources>"
+        },
+        {
+          "title": "Palette 2: Clean Paper Daylight (Notes, Finance, Readers, Study)",
+          "language": "xml",
+          "code": "<resources>\n    <color name=\"bg_canvas\">#F8FAFC</color>\n    <color name=\"bg_surface\">#FFFFFF</color>\n    <color name=\"bg_surface_elevated\">#F1F5F9</color>\n    <color name=\"stroke_subtle\">#E2E8F0</color>\n    <color name=\"accent_primary\">#2563EB</color>\n    <color name=\"accent_secondary\">#0EA5E9</color>\n    <color name=\"status_success\">#16A34A</color>\n    <color name=\"status_warning\">#D97706</color>\n    <color name=\"status_error\">#DC2626</color>\n    <color name=\"text_primary\">#0F172A</color>\n    <color name=\"text_secondary\">#475569</color>\n    <color name=\"text_muted\">#94A3B8</color>\n</resources>"
+        },
+        {
+          "title": "Palette 3: Emerald Dark, Warm Editorial & Obsidian Gold Presets",
+          "language": "xml",
+          "code": "<!-- Emerald Dark (Fitness / Habits): bg=#071310 surface=#0F201B elevated=#162D26 stroke=#214138 accent=#10B981 secondary=#34D399 text=#ECFDF5 sub=#9CA3AF -->\n<!-- Warm Editorial Light (Journal / Recipes): bg=#FAF7F2 surface=#FFFFFF elevated=#F3ECE2 stroke=#E6DDD0 accent=#D97706 secondary=#B45309 text=#1C1917 sub=#57534E -->\n<!-- Obsidian Gold (Finance / Luxury / Media): bg=#0C0C0E surface=#16161A elevated=#202026 stroke=#2E2E38 accent=#F59E0B secondary=#FBBF24 text=#FAFAFA sub=#A1A1AA -->\n<!-- Oceanic Teal Dark (Weather / Focus): bg=#06141B surface=#0E222D elevated=#173241 stroke=#23475B accent=#14B8A6 secondary=#38BDF8 text=#F0F9FF sub=#94A3B8 -->"
+        }
+      ]
+    },
+    {
+      "id": "typography_and_spacing",
+      "title": "Typography Scale, Numeric Tabular Figures & Breathing Room",
+      "category": "typography",
+      "tags": ["font", "text", "typography", "sp", "tabular", "tnum", "spacing", "monospace", "autosize"],
+      "summary": "Clear font size steps, weights, line heights, tabular numeric alignment, and monospace formatting so text stays crisp across screen densities.",
+      "principles": [
+        "Hero Metric / Display Value: 32sp-48sp sans-serif-medium or sans-serif-light, maxLines=1, android:fontFeatureSettings=\"tnum\" so changing digits never jitter horizontally.",
+        "Screen Title: 20sp-22sp bold with tight letterSpacing=\"-0.02\". Section Eyebrow: 11sp-12sp medium uppercase or tinted with accent_secondary.",
+        "Card Title: 16sp sans-serif-medium. Body Text: 14sp-15sp regular with android:lineSpacingMultiplier=\"1.28\".",
+        "Monospace Code / Timestamps / Identifiers: android:fontFamily=\"monospace\" with 12sp-13sp inside subtle elevated pill containers.",
+        "Set android:includeFontPadding=\"false\" on large display numbers and tight badges so vertical centering inside pills looks razor sharp."
+      ],
+      "snippets": [
+        {
+          "title": "Sharp Numeric Display, Section Eyebrow & Body Hierarchy (XML)",
+          "language": "xml",
+          "code": "<TextView\n    android:layout_width=\"wrap_content\"\n    android:layout_height=\"wrap_content\"\n    android:letterSpacing=\"0.08\"\n    android:text=\"SUMMARY\"\n    android:textAllCaps=\"true\"\n    android:textColor=\"@color/accent_secondary\"\n    android:textSize=\"11sp\"\n    android:textStyle=\"bold\" />\n\n<TextView\n    android:id=\"@+id/tvHeroMetric\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"wrap_content\"\n    android:layout_marginTop=\"6dp\"\n    android:ellipsize=\"start\"\n    android:fontFamily=\"sans-serif-medium\"\n    android:fontFeatureSettings=\"tnum\"\n    android:includeFontPadding=\"false\"\n    android:maxLines=\"1\"\n    android:textColor=\"@color/text_primary\"\n    android:textSize=\"38sp\" />\n\n<TextView\n    android:id=\"@+id/tvBody\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"wrap_content\"\n    android:layout_marginTop=\"6dp\"\n    android:lineSpacingMultiplier=\"1.28\"\n    android:textColor=\"@color/text_secondary\"\n    android:textSize=\"14sp\" />"
+        }
+      ]
+    },
+    {
+      "id": "shapes_cards_gradients_and_surfaces",
+      "title": "Rounded Surfaces, Borders, Gradients, Dividers & Pill Badges",
+      "category": "surfaces",
+      "tags": ["shape", "card", "radius", "gradient", "border", "badge", "drawable", "dashed", "layer-list", "divider"],
+      "summary": "Reusable XML shape and layer-list drawables for modern bordered cards, hero gradient panels, dashed drop/empty boxes, soft dividers, and full-pill badges.",
+      "principles": [
+        "Keep nested corner radii concentric: outer card radius 20dp with 8dp padding -> inner element radius 12dp.",
+        "Pair solid fill with a 1dp stroke_subtle outline so cards separate cleanly without muddy drop shadows.",
+        "Reserve diagonal gradients (angle=\"135\") for one primary Hero Card or Primary CTA per screen.",
+        "Use dashed XML strokes (dashWidth=\"6dp\" dashGap=\"4dp\") for interactive dropzones, add-new slots, or empty state frames."
+      ],
+      "snippets": [
+        {
+          "title": "Card Surface, Gradient Hero, Dashed Card & Pill Badge Drawables (XML)",
+          "language": "xml",
+          "code": "<!-- res/drawable/bg_card_surface.xml -->\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" android:shape=\"rectangle\">\n    <solid android:color=\"@color/bg_surface\" />\n    <corners android:radius=\"20dp\" />\n    <stroke android:width=\"1dp\" android:color=\"@color/stroke_subtle\" />\n</shape>\n\n<!-- res/drawable/bg_hero_gradient.xml -->\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" android:shape=\"rectangle\">\n    <gradient android:angle=\"135\" android:startColor=\"#1E293B\" android:endColor=\"#0F172A\" android:type=\"linear\" />\n    <corners android:radius=\"24dp\" />\n    <stroke android:width=\"1dp\" android:color=\"#334155\" />\n</shape>\n\n<!-- res/drawable/bg_dashed_container.xml -->\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" android:shape=\"rectangle\">\n    <solid android:color=\"#1094A3B8\" />\n    <corners android:radius=\"18dp\" />\n    <stroke android:width=\"1.5dp\" android:color=\"@color/stroke_subtle\" android:dashWidth=\"6dp\" android:dashGap=\"5dp\" />\n</shape>\n\n<!-- res/drawable/bg_pill_badge.xml -->\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" android:shape=\"rectangle\">\n    <solid android:color=\"#246366F1\" />\n    <corners android:radius=\"999dp\" />\n    <stroke android:width=\"1dp\" android:color=\"#556366F1\" />\n</shape>"
+        }
+      ]
+    },
+    {
+      "id": "buttons_ripples_and_inputs",
+      "title": "Tactile Ripple Buttons, Search Bars, Toggle Pills & Styled Inputs",
+      "category": "components",
+      "tags": ["button", "ripple", "edittext", "input", "search", "selector", "touch", "48dp", "outlined"],
+      "summary": "Interactive XML drawables with Material ripple feedback, button hierarchy (Primary, Secondary Tonal, Outlined, Circular Icon), and focusable rounded input fields.",
+      "principles": [
+        "Every clickable control MUST be >= 48dp wide and >= 48dp tall and wrap a <ripple> drawable.",
+        "Maintain crisp button hierarchy: Filled Accent Primary CTA, Elevated Surface Tonal Secondary, Transparent Outlined Ghost, and Circular Icon Action.",
+        "Always disable Android's legacy uppercase button transformation with android:textAllCaps=\"false\".",
+        "Style EditText inputs with state_focused selector borders (1dp subtle -> 1.5dp accent_primary) and generous 14dp horizontal padding."
+      ],
+      "snippets": [
+        {
+          "title": "Primary, Outlined & Circular Ripple Drawables + Focusable Input Selector (XML)",
+          "language": "xml",
+          "code": "<!-- res/drawable/bg_btn_primary.xml -->\n<ripple xmlns:android=\"http://schemas.android.com/apk/res/android\" android:color=\"#40FFFFFF\">\n    <item android:id=\"@android:id/mask\">\n        <shape android:shape=\"rectangle\"><solid android:color=\"#FFFFFF\" /><corners android:radius=\"16dp\" /></shape>\n    </item>\n    <item>\n        <shape android:shape=\"rectangle\"><solid android:color=\"@color/accent_primary\" /><corners android:radius=\"16dp\" /></shape>\n    </item>\n</ripple>\n\n<!-- res/drawable/bg_btn_outlined.xml -->\n<ripple xmlns:android=\"http://schemas.android.com/apk/res/android\" android:color=\"#266366F1\">\n    <item android:id=\"@android:id/mask\">\n        <shape android:shape=\"rectangle\"><solid android:color=\"#FFFFFF\" /><corners android:radius=\"16dp\" /></shape>\n    </item>\n    <item>\n        <shape android:shape=\"rectangle\"><solid android:color=\"@android:color/transparent\" /><corners android:radius=\"16dp\" /><stroke android:width=\"1.2dp\" android:color=\"@color/stroke_subtle\" /></shape>\n    </item>\n</ripple>\n\n<!-- res/drawable/bg_btn_circle.xml -->\n<ripple xmlns:android=\"http://schemas.android.com/apk/res/android\" android:color=\"#3394A3B8\">\n    <item><shape android:shape=\"oval\"><solid android:color=\"@color/bg_surface_elevated\" /><stroke android:width=\"1dp\" android:color=\"@color/stroke_subtle\" /></shape></item>\n</ripple>\n\n<!-- res/drawable/bg_input_box.xml -->\n<selector xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <item android:state_focused=\"true\">\n        <shape android:shape=\"rectangle\"><solid android:color=\"@color/bg_surface\" /><corners android:radius=\"14dp\" /><stroke android:width=\"1.5dp\" android:color=\"@color/accent_primary\" /></shape>\n    </item>\n    <item>\n        <shape android:shape=\"rectangle\"><solid android:color=\"@color/bg_surface\" /><corners android:radius=\"14dp\" /><stroke android:width=\"1dp\" android:color=\"@color/stroke_subtle\" /></shape>\n    </item>\n</selector>"
+        },
+        {
+          "title": "Modern Pill Search Bar with Leading Icon & Clear Button (XML)",
+          "language": "xml",
+          "code": "<LinearLayout\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"48dp\"\n    android:background=\"@drawable/bg_input_box\"\n    android:gravity=\"center_vertical\"\n    android:orientation=\"horizontal\"\n    android:paddingHorizontal=\"12dp\">\n    <ImageView\n        android:layout_width=\"20dp\"\n        android:layout_height=\"20dp\"\n        android:contentDescription=\"@null\"\n        android:src=\"@drawable/ic_search\" />\n    <EditText\n        android:id=\"@+id/etSearch\"\n        android:layout_width=\"0dp\"\n        android:layout_height=\"match_parent\"\n        android:layout_weight=\"1\"\n        android:background=\"@null\"\n        android:hint=\"Search items...\"\n        android:imeOptions=\"actionSearch\"\n        android:inputType=\"text\"\n        android:maxLines=\"1\"\n        android:paddingHorizontal=\"10dp\"\n        android:textColor=\"@color/text_primary\"\n        android:textColorHint=\"@color/text_muted\"\n        android:textSize=\"14sp\" />\n    <ImageButton\n        android:id=\"@+id/btnClearSearch\"\n        android:layout_width=\"40dp\"\n        android:layout_height=\"40dp\"\n        android:background=\"?android:attr/selectableItemBackgroundBorderless\"\n        android:contentDescription=\"Clear search\"\n        android:src=\"@drawable/ic_close\"\n        android:visibility=\"gone\" />\n</LinearLayout>"
+        }
+      ]
+    },
+    {
+      "id": "navigation_headers_and_lists",
+      "title": "Sleek Top Bars, Segmented Tabs, Bottom Docks & Rich Card Lists",
+      "category": "navigation",
+      "tags": ["header", "appbar", "tabs", "bottombar", "recyclerview", "list", "card", "navigation", "chips"],
+      "summary": "Patterns for clean custom top headers, segmented pill switchers, rich card rows, horizontal filter chip strips, and lightweight bottom navigation docks.",
+      "principles": [
+        "Build custom 56dp-64dp top headers with app title + muted subtitle on start and crisp 48dp circular/rounded action icon buttons on end.",
+        "Use segmented pill containers (bg_surface + active accent pill) for 2-3 view/mode switches instead of dated TabLayout underlines.",
+        "For 2-4 top-level destinations without adding heavy navigation dependencies, use a sleek bottom pill dock with icon + label tint toggling.",
+        "In list cards, pair a 42dp tinted icon badge on start, title + 1-line metadata stack in center (layout_weight=\"1\"), and trailing metric/badge/chevron on end."
+      ],
+      "snippets": [
+        {
+          "title": "Modern Header + Segmented Pill Switcher (XML)",
+          "language": "xml",
+          "code": "<LinearLayout\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"wrap_content\"\n    android:orientation=\"vertical\"\n    android:paddingHorizontal=\"16dp\"\n    android:paddingTop=\"12dp\">\n    <LinearLayout\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:gravity=\"center_vertical\"\n        android:orientation=\"horizontal\">\n        <LinearLayout\n            android:layout_width=\"0dp\"\n            android:layout_height=\"wrap_content\"\n            android:layout_weight=\"1\"\n            android:orientation=\"vertical\">\n            <TextView\n                android:layout_width=\"wrap_content\"\n                android:layout_height=\"wrap_content\"\n                android:text=\"@string/app_name\"\n                android:textColor=\"@color/text_primary\"\n                android:textSize=\"20sp\"\n                android:textStyle=\"bold\" />\n            <TextView\n                android:id=\"@+id/tvSubtitle\"\n                android:layout_width=\"wrap_content\"\n                android:layout_height=\"wrap_content\"\n                android:textColor=\"@color/text_secondary\"\n                android:textSize=\"12sp\" />\n        </LinearLayout>\n        <ImageButton\n            android:id=\"@+id/btnTopAction\"\n            android:layout_width=\"48dp\"\n            android:layout_height=\"48dp\"\n            android:background=\"@drawable/bg_btn_circle\"\n            android:contentDescription=\"Action\"\n            android:padding=\"12dp\"\n            android:src=\"@drawable/ic_settings\" />\n    </LinearLayout>\n    <LinearLayout\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"44dp\"\n        android:layout_marginTop=\"12dp\"\n        android:background=\"@drawable/bg_card_surface\"\n        android:orientation=\"horizontal\"\n        android:padding=\"4dp\">\n        <TextView\n            android:id=\"@+id/tabFirst\"\n            android:layout_width=\"0dp\"\n            android:layout_height=\"match_parent\"\n            android:layout_weight=\"1\"\n            android:background=\"@drawable/bg_btn_primary\"\n            android:gravity=\"center\"\n            android:text=\"Overview\"\n            android:textColor=\"#FFFFFF\"\n            android:textSize=\"13sp\"\n            android:textStyle=\"bold\" />\n        <TextView\n            android:id=\"@+id/tabSecond\"\n            android:layout_width=\"0dp\"\n            android:layout_height=\"match_parent\"\n            android:layout_weight=\"1\"\n            android:gravity=\"center\"\n            android:text=\"Activity\"\n            android:textColor=\"@color/text_secondary\"\n            android:textSize=\"13sp\" />\n    </LinearLayout>\n</LinearLayout>"
+        },
+        {
+          "title": "Rich List Row Card Template (XML)",
+          "language": "xml",
+          "code": "<LinearLayout\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"wrap_content\"\n    android:layout_marginBottom=\"10dp\"\n    android:background=\"@drawable/bg_card_surface\"\n    android:gravity=\"center_vertical\"\n    android:orientation=\"horizontal\"\n    android:padding=\"14dp\">\n    <FrameLayout\n        android:layout_width=\"42dp\"\n        android:layout_height=\"42dp\"\n        android:background=\"@drawable/bg_pill_badge\">\n        <ImageView\n            android:id=\"@+id/ivRowIcon\"\n            android:layout_width=\"20dp\"\n            android:layout_height=\"20dp\"\n            android:layout_gravity=\"center\"\n            android:contentDescription=\"@null\" />\n    </FrameLayout>\n    <LinearLayout\n        android:layout_width=\"0dp\"\n        android:layout_height=\"wrap_content\"\n        android:layout_weight=\"1\"\n        android:orientation=\"vertical\"\n        android:paddingHorizontal=\"12dp\">\n        <TextView\n            android:id=\"@+id/tvRowTitle\"\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"wrap_content\"\n            android:ellipsize=\"end\"\n            android:maxLines=\"1\"\n            android:textColor=\"@color/text_primary\"\n            android:textSize=\"15sp\"\n            android:textStyle=\"bold\" />\n        <TextView\n            android:id=\"@+id/tvRowSubtitle\"\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"2dp\"\n            android:ellipsize=\"end\"\n            android:maxLines=\"1\"\n            android:textColor=\"@color/text_secondary\"\n            android:textSize=\"12sp\" />\n    </LinearLayout>\n    <TextView\n        android:id=\"@+id/tvRowTrailing\"\n        android:layout_width=\"wrap_content\"\n        android:layout_height=\"wrap_content\"\n        android:fontFeatureSettings=\"tnum\"\n        android:textColor=\"@color/accent_secondary\"\n        android:textSize=\"14sp\"\n        android:textStyle=\"bold\" />\n</LinearLayout>"
+        }
+      ]
+    },
+    {
+      "id": "dialogs_sheets_and_feedback",
+      "title": "Rounded Bottom Sheets, Custom Dialogs & Non-Intrusive Feedback",
+      "category": "feedback",
+      "tags": ["dialog", "bottomsheet", "history", "modal", "toast", "banner", "feedback", "sheet"],
+      "summary": "Custom rounded bottom sheets with drag handle pills, transparent-window dialogs, and non-blocking inline feedback banners.",
+      "principles": [
+        "Always clear Dialog window background via new ColorDrawable(Color.TRANSPARENT) so custom rounded card XML backgrounds show crisp rounded corners.",
+        "Dock bottom sheets to Gravity.BOTTOM with MATCH_PARENT width, 24dp top corners, and a centered 36dp x 4dp drag-handle pill.",
+        "Use animated inline floating pill banners at the bottom or top of a FrameLayout for undo/copied/saved feedback instead of jarring native gray Toasts."
+      ],
+      "snippets": [
+        {
+          "title": "Bottom-Docked Sheet & Floating Pill Feedback Banner (Java)",
+          "language": "java",
+          "code": "public static Dialog showBottomSheet(Activity activity, int layoutResId) {\n    Dialog dialog = new Dialog(activity);\n    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);\n    dialog.setContentView(layoutResId);\n    if (dialog.getWindow() != null) {\n        dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));\n        dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);\n        dialog.getWindow().setGravity(Gravity.BOTTOM);\n        dialog.getWindow().getAttributes().windowAnimations = android.R.style.Animation_InputMethod;\n    }\n    dialog.show();\n    return dialog;\n}\n\npublic static void showPillBanner(TextView banner, String message) {\n    banner.animate().cancel();\n    banner.setText(message);\n    banner.setAlpha(0f);\n    banner.setTranslationY(24f);\n    banner.setVisibility(View.VISIBLE);\n    banner.animate().alpha(1f).translationY(0f).setDuration(180).withEndAction(() ->\n        banner.postDelayed(() -> banner.animate().alpha(0f).translationY(20f).setDuration(200)\n            .withEndAction(() -> banner.setVisibility(View.GONE)).start(), 1800)\n    ).start();\n}"
+        }
+      ]
+    },
+    {
+      "id": "motion_and_microinteractions",
+      "title": "Complete Animation & Motion Catalog (Press, Stagger, Count-Up, Reveal, Pulse, Shake, Flip, Transitions)",
+      "category": "motion",
+      "tags": ["animation", "animations", "motion", "scale", "spring", "stagger", "fade", "slide", "pulse", "shimmer", "shake", "flip", "reveal", "valueanimator", "objectanimator", "transition"],
+      "summary": "Comprehensive, dependency-free Java animation toolkit covering tactile press bounce, staggered card entrances, numeric count-up, color crossfade, circular reveal, expand/collapse accordions, breathing pulse loops, shake error feedback, 3D flips, and XML transitions.",
+      "principles": [
+        "1. TACTILE PRESS BOUNCE (70-120ms): Shrink slightly to 0.94f on ACTION_DOWN and spring back to 1.0f with OvershootInterpolator(1.6f) on ACTION_UP/CANCEL.",
+        "2. STAGGERED ENTRANCE (180-260ms, 45ms delay per item): Slide cards up from translationY=28dp + alpha=0f -> 1f with DecelerateInterpolator so screens feel alive on open.",
+        "3. NUMERIC COUNT-UP & COLOR MORPH: Animate changing balances, timers, or scores smoothly with ValueAnimator.ofFloat / ValueAnimator.ofArgb instead of abrupt text snapping.",
+        "4. CIRCULAR REVEAL & ACCORDION EXPAND: Use ViewAnimationUtils.createCircularReveal (API 21+) for dramatic state changes and TransitionManager.beginDelayedTransition with chevron 180deg rotation for expandable panels.",
+        "5. PULSE ATTENTION & SKELETON SHIMMER: Loop ObjectAnimator (INFINITE + REVERSE) at 900-1200ms for active recording dots, live badges, or loading placeholders.",
+        "6. ERROR SHAKE & 3D CARD FLIP: Apply a damped 320ms horizontal translationX shake on invalid input, or rotationY 0->90->0 swap for flashcards & detail cards.",
+        "Always cancel running animations (view.animate().cancel() / animator.cancel()) before starting a new one, and avoid animating heavy layouts during rapid keypad taps."
+      ],
+      "snippets": [
+        {
+          "title": "1. Tactile Spring Press & Staggered Entrance Animator (Java)",
+          "language": "java",
+          "code": "public static void attachSpringPress(View view) {\n    view.setOnTouchListener((v, event) -> {\n        switch (event.getActionMasked()) {\n            case MotionEvent.ACTION_DOWN:\n                v.animate().cancel();\n                v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(75)\n                    .setInterpolator(new DecelerateInterpolator()).start();\n                break;\n            case MotionEvent.ACTION_UP:\n            case MotionEvent.ACTION_CANCEL:\n                v.animate().cancel();\n                v.animate().scaleX(1f).scaleY(1f).setDuration(140)\n                    .setInterpolator(new OvershootInterpolator(1.6f)).start();\n                break;\n        }\n        return false;\n    });\n}\n\npublic static void animateStaggeredChildren(ViewGroup container) {\n    float offsetPx = 24f * container.getResources().getDisplayMetrics().density;\n    for (int i = 0; i < container.getChildCount(); i++) {\n        View child = container.getChildAt(i);\n        child.animate().cancel();\n        child.setAlpha(0f);\n        child.setTranslationY(offsetPx);\n        child.animate().alpha(1f).translationY(0f)\n            .setStartDelay(Math.min(i, 8) * 45L)\n            .setDuration(240)\n            .setInterpolator(new DecelerateInterpolator(1.5f))\n            .start();\n    }\n}"
+        },
+        {
+          "title": "2. Count-Up Numbers, Color Morph & Circular Reveal (Java)",
+          "language": "java",
+          "code": "public static void animateNumber(TextView tv, float from, float to, String formatPattern) {\n    ValueAnimator anim = ValueAnimator.ofFloat(from, to);\n    anim.setDuration(420);\n    anim.setInterpolator(new DecelerateInterpolator());\n    anim.addUpdateListener(a -> tv.setText(String.format(Locale.US, formatPattern, (Float) a.getAnimatedValue())));\n    anim.start();\n}\n\npublic static void crossfadeBackgroundTint(View view, int fromColor, int toColor) {\n    ValueAnimator colorAnim = ValueAnimator.ofObject(new ArgbEvaluator(), fromColor, toColor);\n    colorAnim.setDuration(240);\n    colorAnim.addUpdateListener(a -> view.setBackgroundTintList(ColorStateList.valueOf((Integer) a.getAnimatedValue())));\n    colorAnim.start();\n}\n\npublic static void revealView(View target) {\n    if (target.isAttachedToWindow()) {\n        int cx = target.getWidth() / 2;\n        int cy = target.getHeight() / 2;\n        float radius = (float) Math.hypot(cx, cy);\n        target.setVisibility(View.VISIBLE);\n        ViewAnimationUtils.createCircularReveal(target, cx, cy, 0f, radius).setDuration(280).start();\n    } else {\n        target.setVisibility(View.VISIBLE);\n    }\n}"
+        },
+        {
+          "title": "3. Pulse Loop, Validation Shake, Accordion & 3D Card Flip (Java)",
+          "language": "java",
+          "code": "public static ObjectAnimator startPulse(View dot) {\n    PropertyValuesHolder sx = PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.18f);\n    PropertyValuesHolder sy = PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.18f);\n    PropertyValuesHolder al = PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0.55f);\n    ObjectAnimator pulse = ObjectAnimator.ofPropertyValuesHolder(dot, sx, sy, al);\n    pulse.setDuration(850);\n    pulse.setRepeatCount(ValueAnimator.INFINITE);\n    pulse.setRepeatMode(ValueAnimator.REVERSE);\n    pulse.start();\n    return pulse;\n}\n\npublic static void shakeError(View view) {\n    float d = view.getResources().getDisplayMetrics().density;\n    ObjectAnimator shake = ObjectAnimator.ofFloat(view, View.TRANSLATION_X,\n        0f, -10f * d, 10f * d, -7f * d, 7f * d, -3f * d, 3f * d, 0f);\n    shake.setDuration(340);\n    shake.start();\n}\n\npublic static void toggleAccordion(ViewGroup parent, View body, View chevron, boolean expand) {\n    TransitionManager.beginDelayedTransition(parent, new AutoTransition().setDuration(200));\n    body.setVisibility(expand ? View.VISIBLE : View.GONE);\n    if (chevron != null) chevron.animate().rotation(expand ? 180f : 0f).setDuration(200).start();\n}\n\npublic static void flipCard(View card, Runnable onHalfwaySwap) {\n    card.setCameraDistance(8000f * card.getResources().getDisplayMetrics().density);\n    card.animate().rotationY(90f).setDuration(140).withEndAction(() -> {\n        if (onHalfwaySwap != null) onHalfwaySwap.run();\n        card.setRotationY(-90f);\n        card.animate().rotationY(0f).setDuration(160).setInterpolator(new DecelerateInterpolator()).start();\n    }).start();\n}"
+        },
+        {
+          "title": "4. XML Slide & Fade Transitions (res/anim/)",
+          "language": "xml",
+          "code": "<!-- res/anim/slide_in_right.xml -->\n<set xmlns:android=\"http://schemas.android.com/apk/res/android\" android:duration=\"240\">\n    <translate android:fromXDelta=\"100%p\" android:toXDelta=\"0%p\" android:interpolator=\"@android:anim/decelerate_interpolator\" />\n    <alpha android:fromAlpha=\"0.0\" android:toAlpha=\"1.0\" />\n</set>\n\n<!-- res/anim/slide_out_left.xml -->\n<set xmlns:android=\"http://schemas.android.com/apk/res/android\" android:duration=\"220\">\n    <translate android:fromXDelta=\"0%p\" android:toXDelta=\"-28%p\" android:interpolator=\"@android:anim/accelerate_decelerate_interpolator\" />\n    <alpha android:fromAlpha=\"1.0\" android:toAlpha=\"0.35\" />\n</set>"
+        }
+      ]
+    },
+    {
+      "id": "custom_canvas_charts_and_gauges",
+      "title": "Dependency-Free Custom Canvas Charts, Rings & Gauges (Java)",
+      "category": "visualization",
+      "tags": ["chart", "charts", "graph", "canvas", "gauge", "progress", "ring", "sparkline", "bar", "customview"],
+      "summary": "Pure Android Canvas custom Views with zero third-party chart dependencies: animated circular progress rings, smooth sparklines, and rounded bar charts.",
+      "principles": [
+        "Use Paint.ANTI_ALIAS_FLAG, Paint.Cap.ROUND, and density-scaled stroke widths (dp * density) for crisp vector-sharp charts.",
+        "Pre-allocate Paint, Path, and RectF fields in init() instead of inside onDraw() so animations run smoothly at 60fps.",
+        "Support animated progress updates via ValueAnimator calling invalidate() on each frame.",
+        "Keep data visualization containers LTR (layoutDirection=\"ltr\") even in RTL apps so time series always read left-to-right."
+      ],
+      "snippets": [
+        {
+          "title": "Animated Circular Progress Ring View (Java)",
+          "language": "java",
+          "code": "public class CircularGaugeView extends View {\n    private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);\n    private final Paint arcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);\n    private final RectF arcBounds = new RectF();\n    private float progress = 0f; // 0f .. 1f\n\n    public CircularGaugeView(Context ctx, AttributeSet attrs) {\n        super(ctx, attrs);\n        float strokePx = 12f * getResources().getDisplayMetrics().density;\n        trackPaint.setStyle(Paint.Style.STROKE);\n        trackPaint.setStrokeWidth(strokePx);\n        trackPaint.setColor(0xFF263554);\n        arcPaint.setStyle(Paint.Style.STROKE);\n        arcPaint.setStrokeWidth(strokePx);\n        arcPaint.setStrokeCap(Paint.Cap.ROUND);\n        arcPaint.setColor(0xFF22D3EE);\n    }\n\n    public void setProgressAnimated(float target) {\n        float clamped = Math.max(0f, Math.min(1f, target));\n        ValueAnimator anim = ValueAnimator.ofFloat(progress, clamped);\n        anim.setDuration(450);\n        anim.setInterpolator(new DecelerateInterpolator());\n        anim.addUpdateListener(a -> { progress = (Float) a.getAnimatedValue(); invalidate(); });\n        anim.start();\n    }\n\n    @Override\n    protected void onDraw(Canvas canvas) {\n        super.onDraw(canvas);\n        float pad = arcPaint.getStrokeWidth() / 2f + getPaddingLeft();\n        arcBounds.set(pad, pad, getWidth() - pad, getHeight() - pad);\n        canvas.drawArc(arcBounds, -90f, 360f, false, trackPaint);\n        canvas.drawArc(arcBounds, -90f, 360f * progress, false, arcPaint);\n    }\n}"
+        },
+        {
+          "title": "Minimal Sparkline Trend Chart View (Java)",
+          "language": "java",
+          "code": "public class SparklineView extends View {\n    private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);\n    private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);\n    private final Path linePath = new Path();\n    private final Path fillPath = new Path();\n    private float[] values = new float[0];\n\n    public SparklineView(Context ctx, AttributeSet attrs) {\n        super(ctx, attrs);\n        float d = getResources().getDisplayMetrics().density;\n        linePaint.setStyle(Paint.Style.STROKE);\n        linePaint.setStrokeWidth(2.5f * d);\n        linePaint.setStrokeCap(Paint.Cap.ROUND);\n        linePaint.setStrokeJoin(Paint.Join.ROUND);\n        linePaint.setColor(0xFF6366F1);\n        fillPaint.setStyle(Paint.Style.FILL);\n        fillPaint.setColor(0x286366F1);\n    }\n\n    public void setValues(float[] data) { values = data != null ? data : new float[0]; invalidate(); }\n\n    @Override\n    protected void onDraw(Canvas canvas) {\n        super.onDraw(canvas);\n        if (values.length < 2) return;\n        float min = values[0], max = values[0];\n        for (float v : values) { if (v < min) min = v; if (v > max) max = v; }\n        float span = Math.max(1e-4f, max - min);\n        float w = getWidth() - getPaddingLeft() - getPaddingRight();\n        float h = getHeight() - getPaddingTop() - getPaddingBottom();\n        linePath.reset(); fillPath.reset();\n        for (int i = 0; i < values.length; i++) {\n            float x = getPaddingLeft() + (w * i / (values.length - 1f));\n            float y = getPaddingTop() + h * (1f - (values[i] - min) / span);\n            if (i == 0) { linePath.moveTo(x, y); fillPath.moveTo(x, getPaddingTop() + h); fillPath.lineTo(x, y); }\n            else { linePath.lineTo(x, y); fillPath.lineTo(x, y); }\n        }\n        fillPath.lineTo(getPaddingLeft() + w, getPaddingTop() + h);\n        fillPath.close();\n        canvas.drawPath(fillPath, fillPaint);\n        canvas.drawPath(linePath, linePaint);\n    }\n}"
+        }
+      ]
+    },
+    {
+      "id": "states_skeletons_and_empty_views",
+      "title": "Loading Skeletons, Empty States, Error Retry & Success Banners",
+      "category": "states",
+      "tags": ["state", "loading", "skeleton", "shimmer", "empty", "error", "retry", "placeholder"],
+      "summary": "Reusable state containers so every screen handles loading, empty lists, recoverable errors, and confirmation cleanly instead of showing a blank screen.",
+      "principles": [
+        "Every async or list-driven screen MUST design 4 explicit UI states: Content, Loading Skeleton, Friendly Empty State, and Error + Retry.",
+        "Build zero-dependency loading skeletons by pulsing neutral elevated rectangles (alpha 0.35f <-> 0.85f at 750ms).",
+        "Empty states should center a 56dp tinted circular icon badge, bold concise title, 1-line guidance subtitle, and an optional primary CTA.",
+        "Error states should explain what happened in plain user terms and always expose a prominent Retry button (>= 48dp)."
+      ],
+      "snippets": [
+        {
+          "title": "Friendly Empty State Card + Skeleton Pulse Helper (XML + Java)",
+          "language": "xml",
+          "code": "<LinearLayout\n    android:id=\"@+id/emptyStateView\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"wrap_content\"\n    android:background=\"@drawable/bg_dashed_container\"\n    android:gravity=\"center\"\n    android:orientation=\"vertical\"\n    android:padding=\"28dp\">\n    <FrameLayout\n        android:layout_width=\"56dp\"\n        android:layout_height=\"56dp\"\n        android:background=\"@drawable/bg_pill_badge\">\n        <ImageView\n            android:layout_width=\"26dp\"\n            android:layout_height=\"26dp\"\n            android:layout_gravity=\"center\"\n            android:contentDescription=\"@null\"\n            android:src=\"@drawable/ic_inbox\" />\n    </FrameLayout>\n    <TextView\n        android:layout_width=\"wrap_content\"\n        android:layout_height=\"wrap_content\"\n        android:layout_marginTop=\"14dp\"\n        android:text=\"Nothing here yet\"\n        android:textColor=\"@color/text_primary\"\n        android:textSize=\"16sp\"\n        android:textStyle=\"bold\" />\n    <TextView\n        android:layout_width=\"wrap_content\"\n        android:layout_height=\"wrap_content\"\n        android:layout_marginTop=\"4dp\"\n        android:gravity=\"center\"\n        android:text=\"Tap the button below to create your first entry.\"\n        android:textColor=\"@color/text_secondary\"\n        android:textSize=\"13sp\" />\n    <Button\n        android:id=\"@+id/btnEmptyAction\"\n        android:layout_width=\"wrap_content\"\n        android:layout_height=\"48dp\"\n        android:layout_marginTop=\"16dp\"\n        android:background=\"@drawable/bg_btn_primary\"\n        android:paddingHorizontal=\"20dp\"\n        android:text=\"Get Started\"\n        android:textAllCaps=\"false\"\n        android:textColor=\"#FFFFFF\"\n        android:textStyle=\"bold\" />\n</LinearLayout>"
+        },
+        {
+          "title": "Zero-Dependency Skeleton Shimmer Pulse (Java)",
+          "language": "java",
+          "code": "public static ObjectAnimator startSkeletonPulse(View skeletonContainer) {\n    ObjectAnimator anim = ObjectAnimator.ofFloat(skeletonContainer, View.ALPHA, 0.42f, 0.88f);\n    anim.setDuration(750);\n    anim.setRepeatCount(ValueAnimator.INFINITE);\n    anim.setRepeatMode(ValueAnimator.REVERSE);\n    anim.start();\n    return anim;\n}"
+        }
+      ]
+    },
+    {
+      "id": "forms_pickers_sliders_and_toggles",
+      "title": "Grouped Forms, Steppers, Styled Sliders & Validation Feedback",
+      "category": "forms",
+      "tags": ["form", "settings", "preferences", "switch", "toggle", "slider", "seekbar", "stepper", "validation"],
+      "summary": "Clean input patterns for settings pages, calculators, trackers, and creation dialogs: grouped switch rows, numeric steppers, styled SeekBars, and error states.",
+      "principles": [
+        "Group related settings/form fields inside rounded surface cards separated by crisp 1dp horizontal hairlines.",
+        "Attach a clear helper or live value pill beside SeekBars so users see exact numbers while dragging.",
+        "Build compact [- 1 +] steppers with 48dp touch buttons and tabular center count.",
+        "On validation failure, display a short inline error label below the input and call shakeError(inputContainer)."
+      ],
+      "snippets": [
+        {
+          "title": "Grouped Preference Switch Row & Numeric Stepper (XML)",
+          "language": "xml",
+          "code": "<!-- Preference Switch Row inside bg_card_surface -->\n<LinearLayout\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"wrap_content\"\n    android:gravity=\"center_vertical\"\n    android:minHeight=\"56dp\"\n    android:orientation=\"horizontal\"\n    android:paddingHorizontal=\"16dp\"\n    android:paddingVertical=\"10dp\">\n    <LinearLayout\n        android:layout_width=\"0dp\"\n        android:layout_height=\"wrap_content\"\n        android:layout_weight=\"1\"\n        android:orientation=\"vertical\">\n        <TextView\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"wrap_content\"\n            android:text=\"Smart Alerts\"\n            android:textColor=\"@color/text_primary\"\n            android:textSize=\"15sp\"\n            android:textStyle=\"bold\" />\n        <TextView\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"wrap_content\"\n            android:text=\"Notify before scheduled deadlines\"\n            android:textColor=\"@color/text_secondary\"\n            android:textSize=\"12sp\" />\n    </LinearLayout>\n    <Switch\n        android:id=\"@+id/switchSmartAlerts\"\n        android:layout_width=\"wrap_content\"\n        android:layout_height=\"48dp\" />\n</LinearLayout>\n\n<!-- Numeric Stepper Control -->\n<LinearLayout\n    android:layout_width=\"wrap_content\"\n    android:layout_height=\"48dp\"\n    android:background=\"@drawable/bg_card_surface\"\n    android:gravity=\"center_vertical\"\n    android:orientation=\"horizontal\"\n    android:padding=\"4dp\">\n    <Button\n        android:id=\"@+id/btnStepMinus\"\n        android:layout_width=\"44dp\"\n        android:layout_height=\"40dp\"\n        android:background=\"@drawable/bg_btn_circle\"\n        android:text=\"-\"\n        android:textColor=\"@color/text_primary\"\n        android:textSize=\"18sp\" />\n    <TextView\n        android:id=\"@+id/tvStepValue\"\n        android:layout_width=\"48dp\"\n        android:layout_height=\"wrap_content\"\n        android:fontFeatureSettings=\"tnum\"\n        android:gravity=\"center\"\n        android:text=\"1\"\n        android:textColor=\"@color/text_primary\"\n        android:textSize=\"16sp\"\n        android:textStyle=\"bold\" />\n    <Button\n        android:id=\"@+id/btnStepPlus\"\n        android:layout_width=\"44dp\"\n        android:layout_height=\"40dp\"\n        android:background=\"@drawable/bg_btn_primary\"\n        android:text=\"+\"\n        android:textColor=\"#FFFFFF\"\n        android:textSize=\"18sp\" />\n</LinearLayout>"
+        }
+      ]
+    },
+    {
+      "id": "adaptive_grids_tablets_and_scrolling",
+      "title": "Adaptive Grids, Scrollable Forms & Tablet Width Discipline",
+      "category": "layout",
+      "tags": ["adaptive", "responsive", "tablet", "grid", "scroll", "nestedscrollview", "keyboard", "dock"],
+      "summary": "Techniques so generated UIs look great on compact phones, foldables, landscape screens, and wide tablets without clipping or awkward stretching.",
+      "principles": [
+        "Wrap multi-card or form screens in ScrollView / NestedScrollView with android:fillViewport=\"true\" and android:clipToPadding=\"false\".",
+        "Keep a sticky bottom primary CTA dock outside the ScrollView when users always need quick access to Save/Checkout/Start.",
+        "Calculate grid columns dynamically from screen width in dp (e.g., max(2, widthDp / 170)) so dashboards/galleries show 2 columns on phones and 3-4 on tablets.",
+        "On form/chat screens, set android:windowSoftInputMode=\"adjustResize\" in AndroidManifest.xml so inputs remain visible above the keyboard."
+      ],
+      "snippets": [
+        {
+          "title": "Scrollable Content + Sticky Bottom Action Dock & Adaptive Column Helper (XML + Java)",
+          "language": "xml",
+          "code": "<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\"\n    android:background=\"@color/bg_canvas\"\n    android:orientation=\"vertical\">\n    <ScrollView\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"0dp\"\n        android:layout_weight=\"1\"\n        android:clipToPadding=\"false\"\n        android:fillViewport=\"true\">\n        <LinearLayout\n            android:id=\"@+id/contentColumn\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:orientation=\"vertical\"\n            android:padding=\"16dp\" />\n    </ScrollView>\n    <LinearLayout\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:background=\"@color/bg_surface\"\n        android:padding=\"14dp\">\n        <Button\n            android:id=\"@+id/btnPrimaryDock\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"50dp\"\n            android:background=\"@drawable/bg_btn_primary\"\n            android:text=\"Continue\"\n            android:textAllCaps=\"false\"\n            android:textColor=\"#FFFFFF\"\n            android:textStyle=\"bold\" />\n    </LinearLayout>\n</LinearLayout>"
+        },
+        {
+          "title": "Runtime Adaptive Column Count & Tablet Max-Width Padding (Java)",
+          "language": "java",
+          "code": "public static int computeGridSpanCount(Context ctx, int targetColumnWidthDp, int minCols) {\n    DisplayMetrics dm = ctx.getResources().getDisplayMetrics();\n    float screenWidthDp = dm.widthPixels / dm.density;\n    return Math.max(minCols, (int) (screenWidthDp / targetColumnWidthDp));\n}\n\npublic static void applyMaxContentWidthPadding(View container, int maxWidthDp) {\n    DisplayMetrics dm = container.getResources().getDisplayMetrics();\n    int maxPx = Math.round(maxWidthDp * dm.density);\n    container.post(() -> {\n        int w = ((View) container.getParent()).getWidth();\n        if (w > maxPx) {\n            int sidePad = (w - maxPx) / 2;\n            container.setPadding(sidePad, container.getPaddingTop(), sidePad, container.getPaddingBottom());\n        }\n    });\n}"
+        }
+      ]
+    },
+    {
+      "id": "iconography_badges_and_visual_assets",
+      "title": "Iconography, Tinted Badges & Generated Artwork Integration",
+      "category": "assets",
+      "tags": ["icon", "icons", "drawable", "badge", "image", "launcher", "artwork", "avatar"],
+      "summary": "Best practices for pairing built-in vector icons (app_browse_local_icons / app_add_local_icon) and bespoke AI artwork (app_generate_app_icon) across headers, cards, and avatars.",
+      "principles": [
+        "Place 18dp-22dp vector icons inside 40dp-44dp rounded/circular tinted badge containers rather than floating naked icons in sparse areas.",
+        "Use a consistent tint color family on vector icons (e.g., #FFFFFF on accent buttons, accent_secondary on dark surface badges).",
+        "Use app_generate_app_icon(target_mode='launcher') for custom app branding, and target_mode='drawable' for clean hero cards, onboarding artwork, or category covers.",
+        "Always configure ImageView android:scaleType=\"centerCrop\" inside rounded clip containers for raster banners/avatars, and \"fitCenter\" for icons."
+      ],
+      "snippets": [
+        {
+          "title": "Tinted Icon Badge Container & Circular Avatar Crop (Java + XML)",
+          "language": "xml",
+          "code": "<FrameLayout\n    android:layout_width=\"44dp\"\n    android:layout_height=\"44dp\"\n    android:background=\"@drawable/bg_pill_badge\">\n    <ImageView\n        android:id=\"@+id/ivFeatureIcon\"\n        android:layout_width=\"22dp\"\n        android:layout_height=\"22dp\"\n        android:layout_gravity=\"center\"\n        android:contentDescription=\"@null\"\n        android:scaleType=\"fitCenter\"\n        android:src=\"@drawable/ic_bolt\" />\n</FrameLayout>"
+        }
+      ]
+    },
+    {
+      "id": "domain_ui_blueprints",
+      "title": "Universal App-Category UI Blueprints",
+      "category": "blueprints",
+      "tags": ["calculator", "scientific", "notes", "todo", "habit", "timer", "finance", "dashboard", "media", "quiz", "blueprint"],
+      "summary": "Modular visual architectures across major app domains so every generated app looks purpose-built from top to bottom.",
+      "principles": [
+        "CALCULATOR / CONVERTER: Compact Top Bar (title + mode pill + history button) -> Spacious Hero Display Card (expression preview + tabular bold result + tap-to-copy) -> Quick scientific/unit strip -> Balanced 4/5-column layout_weight keypad (neutral digits, tinted operators, bold accent '=').",
+        "NOTES / TASKS / JOURNAL: Header + Pill Search Bar + Filter Chip strip -> Bordered card list with left priority strip / circular checkbox + Empty State dashed card -> Bottom-end pill FAB (+).",
+        "TRACKER / HABIT / TIMER: Top Progress Ring Hero Card (CircularGaugeView + streak pill) -> Large tabular countdown/metric -> 3-button rounded transport dock (Reset, Play/Pause primary pill, Skip) -> Daily check-off cards.",
+        "FINANCE / ANALYTICS DASHBOARD: Gradient Balance Hero Card (total + income/expense stat pills) -> Sparkline/Bar chart card -> Grouped transactions by date with category icon badges + Bottom sheet 'Add Entry' form.",
+        "MEDIA / AUDIO PLAYER: Centered rounded square artwork card (subtle elevation) -> Track title + artist + styled SeekBar with tabular elapsed/remaining timestamps -> Play/Pause circular hero button flanked by Prev/Next/Repeat.",
+        "QUIZ / FLASHCARDS / STUDY: Top segmented progress bar + score pill -> Flip-animated central question card (flipCard) -> Tactile ripple option cards highlighting Green/Red on answer."
+      ],
+      "snippets": [
+        {
+          "title": "Responsive Equal-Weight Grid Row Pattern (XML)",
+          "language": "xml",
+          "code": "<LinearLayout\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"0dp\"\n    android:layout_weight=\"1\"\n    android:orientation=\"horizontal\"\n    android:layout_marginTop=\"8dp\">\n    <Button\n        android:layout_width=\"0dp\"\n        android:layout_height=\"match_parent\"\n        android:layout_weight=\"1\"\n        android:layout_marginEnd=\"8dp\"\n        android:background=\"@drawable/bg_btn_key_surface\"\n        android:text=\"7\"\n        android:textAllCaps=\"false\"\n        android:textColor=\"@color/text_primary\"\n        android:textSize=\"20sp\" />\n    <!-- Repeat layout_weight=\"1\" across columns so keys fill phones & tablets evenly -->\n</LinearLayout>"
+        }
+      ]
+    },
+    {
+      "id": "rtl_and_accessibility",
+      "title": "RTL Support (Persian/Arabic), Accessibility & Dynamic Font Resilience",
+      "category": "accessibility",
+      "tags": ["rtl", "persian", "arabic", "accessibility", "contentdescription", "talkback", "fontscale", "inclusive"],
+      "summary": "Ensure apps work flawlessly in both LTR and RTL locales, meet 48dp accessibility touch guidelines, and resist clipping under large system fonts.",
+      "principles": [
+        "Always declare android:supportsRtl=\"true\" on <application> in AndroidManifest.xml.",
+        "Always use Start/End attributes (layout_marginStart, paddingEnd, gravity=\"start\", textAlignment=\"viewStart\") instead of Left/Right.",
+        "EXCEPTION FOR MATH, CODE & CHARTS: Apply android:layoutDirection=\"ltr\" and android:textDirection=\"ltr\" on calculator displays, formulas, URLs, and time-series charts so they stay readable in RTL locales.",
+        "Provide meaningful android:contentDescription on every clickable ImageButton/icon, or \"@null\" on purely decorative icons inside labeled cards.",
+        "Avoid fixed narrow heights like android:height=\"24dp\" on TextViews; prefer minHeight + wrap_content + paddingVertical so large system font scales never clip text."
+      ],
+      "snippets": [
+        {
+          "title": "RTL-Safe Math/Chart Container & Accessible Icon Button (XML)",
+          "language": "xml",
+          "code": "<!-- In AndroidManifest.xml <application>: android:supportsRtl=\"true\" -->\n<LinearLayout\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"wrap_content\"\n    android:layoutDirection=\"ltr\"\n    android:orientation=\"vertical\"\n    android:textDirection=\"ltr\" />\n\n<ImageButton\n    android:id=\"@+id/btnBack\"\n    android:layout_width=\"48dp\"\n    android:layout_height=\"48dp\"\n    android:background=\"@drawable/bg_btn_circle\"\n    android:contentDescription=\"Navigate back\"\n    android:src=\"@drawable/ic_arrow_back\" />"
+        }
+      ]
+    }
+  ]
+}
