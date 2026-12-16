@@ -1872,32 +1872,65 @@ internal fun AppAgentSettingsSubpage(
                 modifier = Modifier.padding(start = 64.dp),
                 color = agentColors.cardBorder.copy(alpha = 0.5f)
             )
-            val currentSec = (settings.appAgentToolTimeoutMs / 1000L).toInt().coerceIn(30, 900)
+            val currentSec = (settings.appAgentToolTimeoutMs / 1000L).toInt().coerceIn(30, 4000)
             AppAgentStepperRow(
                 icon = Icons.Default.Timer,
                 accent = MaterialTheme.colorScheme.secondary,
                 title = strings.appBuilderTimeoutSecLabel,
                 valueText = "${currentSec}s",
                 canDecrement = currentSec > 30,
-                canIncrement = currentSec < 900,
+                canIncrement = currentSec < 4000,
                 onDecrement = {
+                    val step = when {
+                        currentSec > 500 -> 100
+                        currentSec > 150 -> 50
+                        else -> 30
+                    }
                     onSetLimits(
                         settings.appAgentMaxSteps,
                         settings.appAgentMaxRetries,
                         settings.appAgentMaxBuildFixAttempts,
-                        ((currentSec - 30).coerceAtLeast(30) * 1000L)
+                        ((currentSec - step).coerceAtLeast(30) * 1000L)
                     )
                 },
                 onIncrement = {
+                    val step = when {
+                        currentSec >= 500 -> 100
+                        currentSec >= 150 -> 50
+                        else -> 30
+                    }
                     onSetLimits(
                         settings.appAgentMaxSteps,
                         settings.appAgentMaxRetries,
                         settings.appAgentMaxBuildFixAttempts,
-                        ((currentSec + 30).coerceAtMost(900) * 1000L)
+                        ((currentSec + step).coerceAtMost(4000) * 1000L)
                     )
                 },
                 testTagPrefix = "app_agent_timeout"
             )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(300, 1000, 2000, 4000).forEach { presetSec ->
+                    FilterChip(
+                        selected = currentSec == presetSec,
+                        onClick = {
+                            onSetLimits(
+                                settings.appAgentMaxSteps,
+                                settings.appAgentMaxRetries,
+                                settings.appAgentMaxBuildFixAttempts,
+                                presetSec * 1000L
+                            )
+                        },
+                        label = { Text("${presetSec}s") },
+                        modifier = Modifier.testTag("app_agent_timeout_preset_$presetSec")
+                    )
+                }
+            }
         }
 
         // Dedicated App Agent Token Limits

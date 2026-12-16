@@ -56,7 +56,7 @@ data class AgentSettingsState(
     val appAgentMaxSteps: Int = 150,
     val appAgentMaxRetries: Int = 3,
     val appAgentMaxBuildFixAttempts: Int = 5,
-    val appAgentToolTimeoutMs: Long = 300_000L,
+    val appAgentToolTimeoutMs: Long = SettingsPreferencesRepository.DEFAULT_APP_AGENT_TOOL_TIMEOUT_MS,
     val appAgentMaxInputTokens: Int = 32_768,
     val appAgentMaxOutputTokens: Int = 32_768,
     val appAgentDefaultMinSdk: Int = 24,
@@ -83,6 +83,9 @@ class SettingsPreferencesRepository(private val context: Context) {
         const val MIN_RETRIES_PER_STEP = 3
         const val MAX_RETRIES_PER_STEP = 10
         const val DEFAULT_RETRIES_PER_STEP = 3
+        const val MIN_APP_AGENT_TOOL_TIMEOUT_MS = 30_000L
+        const val MAX_APP_AGENT_TOOL_TIMEOUT_MS = 4_000_000L
+        const val DEFAULT_APP_AGENT_TOOL_TIMEOUT_MS = 1_000_000L
     }
 
     private val startupCache: SharedPreferences by lazy {
@@ -215,7 +218,8 @@ class SettingsPreferencesRepository(private val context: Context) {
             appAgentMaxSteps = (prefs[Keys.APP_AGENT_MAX_STEPS] ?: 150).coerceIn(20, 300),
             appAgentMaxRetries = (prefs[Keys.APP_AGENT_MAX_RETRIES] ?: 3).coerceIn(1, 10),
             appAgentMaxBuildFixAttempts = (prefs[Keys.APP_AGENT_MAX_BUILD_FIX_ATTEMPTS] ?: 5).coerceIn(1, 15),
-            appAgentToolTimeoutMs = (prefs[Keys.APP_AGENT_TOOL_TIMEOUT_MS] ?: 300_000L).coerceIn(30_000L, 900_000L),
+            appAgentToolTimeoutMs = (prefs[Keys.APP_AGENT_TOOL_TIMEOUT_MS] ?: DEFAULT_APP_AGENT_TOOL_TIMEOUT_MS)
+                .coerceIn(MIN_APP_AGENT_TOOL_TIMEOUT_MS, MAX_APP_AGENT_TOOL_TIMEOUT_MS),
             appAgentMaxInputTokens = (prefs[Keys.APP_AGENT_MAX_INPUT_TOKENS] ?: 32_768).coerceIn(8_000, 200_000),
             appAgentMaxOutputTokens = (prefs[Keys.APP_AGENT_MAX_OUTPUT_TOKENS] ?: 32_768).coerceIn(4_096, 65_536),
             appAgentDefaultTargetSdk = (prefs[Keys.APP_AGENT_DEFAULT_TARGET_SDK] ?: 34).coerceIn(24, 36),
@@ -354,7 +358,10 @@ class SettingsPreferencesRepository(private val context: Context) {
             it[Keys.APP_AGENT_MAX_STEPS] = maxSteps.coerceIn(20, 300)
             it[Keys.APP_AGENT_MAX_RETRIES] = maxRetries.coerceIn(1, 10)
             it[Keys.APP_AGENT_MAX_BUILD_FIX_ATTEMPTS] = maxBuildFixAttempts.coerceIn(1, 15)
-            it[Keys.APP_AGENT_TOOL_TIMEOUT_MS] = toolTimeoutMs.coerceIn(30_000L, 900_000L)
+            it[Keys.APP_AGENT_TOOL_TIMEOUT_MS] = toolTimeoutMs.coerceIn(
+                MIN_APP_AGENT_TOOL_TIMEOUT_MS,
+                MAX_APP_AGENT_TOOL_TIMEOUT_MS
+            )
         }
     }
 

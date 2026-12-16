@@ -65,6 +65,7 @@ import com.example.tool.impl.AgentTerminalEngine
 import com.example.tool.impl.buildAppAgentTools
 import com.example.tool.registry.ToolRegistry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.eclipse.jdt.internal.compiler.parser.Parser
 import org.json.JSONObject
@@ -1665,5 +1666,49 @@ public class DetailActivity extends Activity {
         assertFalse(emptyImgOut.success)
 
         created.rootDir.deleteRecursively()
+    }
+
+    @Test
+    fun settingsRepository_persistsAppAgentTimeoutUpTo4000sAndClampsRange() = runTest {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = SettingsPreferencesRepository(context)
+
+        val initial = repo.settingsFlow.first()
+        assertEquals(1_000_000L, initial.appAgentToolTimeoutMs)
+
+        repo.setAppAgentLimits(
+            maxSteps = 150,
+            maxRetries = 3,
+            maxBuildFixAttempts = 5,
+            toolTimeoutMs = 4_000_000L
+        )
+        assertEquals(4_000_000L, repo.settingsFlow.first().appAgentToolTimeoutMs)
+
+        // Above max clamps to 4000s
+        repo.setAppAgentLimits(
+            maxSteps = 150,
+            maxRetries = 3,
+            maxBuildFixAttempts = 5,
+            toolTimeoutMs = 9_500_000L
+        )
+        assertEquals(4_000_000L, repo.settingsFlow.first().appAgentToolTimeoutMs)
+
+        // Below min clamps to 30s
+        repo.setAppAgentLimits(
+            maxSteps = 150,
+            maxRetries = 3,
+            maxBuildFixAttempts = 5,
+            toolTimeoutMs = 5_000L
+        )
+        assertEquals(30_000L, repo.settingsFlow.first().appAgentToolTimeoutMs)
+
+        // App build tool manifest defaults to 1000s as well
+        val db = AgentDatabase.getInstance(context)
+        val fileRepo = FileAccessRepository(context, db.governanceDao())
+        val codingRepo = CodingProjectRepository(fileRepo)
+        val terminal = AgentTerminalEngine(fileRepo, context)
+        val dummyManager = AppAgentProjectManager(context, codingRepo, terminal)
+        val buildTool = buildAppAgentTools(dummyManager).first { it.manifest.toolId == "app_build_apk" }
+        assertEquals(1_000_000L, buildTool.manifest.timeoutMs)
     }
 }

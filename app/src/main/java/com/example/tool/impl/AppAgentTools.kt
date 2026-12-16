@@ -421,7 +421,7 @@ fun buildAppAgentTools(
             ),
             riskLevel = RiskLevel.LOW_RISK,
             networkRequirement = true,
-            timeoutMs = 600_000L,
+            timeoutMs = 1_000_000L,
             maxRetries = 1,
             isIdempotent = false,
             verificationStrategy = VerificationStrategy.FILE_EXISTS_AND_SIZE

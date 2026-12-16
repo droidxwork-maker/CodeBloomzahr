@@ -43,6 +43,9 @@ import com.example.ui.components.computeRtlScrollTarget
 import com.example.ui.components.computeTableColumnWidths
 import com.example.ui.components.formatLanguageDisplayName
 import com.example.ui.components.parseMarkdownBlocks
+import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.VazirmatnFontFamily
+import com.example.ui.theme.buildAgentTypography
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -677,5 +680,69 @@ class ExampleUnitTest {
         assertTrue(dupCaseRes.payloadJson.contains("\"unlocked_count\":1"))
         val occurrences = Regex("\"tool_id\":\"search_files\"").findAll(dupCaseRes.payloadJson).count()
         assertEquals(1, occurrences)
+    }
+
+    @Test
+    fun rtlFourTabIndicator_tracksAllFourTabsIncludingMarhalahInCompactMode() {
+        // 4 equal tabs in 1080px RTL container: Tab 0 [810..1080], Tab 1 [540..810], Tab 2 [270..540], Tab 3 [0..270]
+        val tabWidth = 270f
+        val targets = (0..3).map { idx ->
+            val left = (3 - idx) * tabWidth
+            computeIndicatorTarget(
+                selectedTabIndex = idx,
+                tabRect = left to tabWidth,
+                labelWidthPx = 90f,
+                minPillWidthPx = 28f,
+                extraLabelPadPx = 10f,
+                edgeMarginPx = 8f
+            )!!
+        }
+
+        for (i in 0 until 3) {
+            assertTrue("Expected RTL tab $i indicator to be strictly to the right of tab ${i + 1}", targets[i].pillLeftPx > targets[i + 1].pillLeftPx)
+        }
+        assertEquals(945f, targets[0].pillLeftPx + targets[0].pillWidthPx / 2f, 0.5f)
+        assertEquals(675f, targets[1].pillLeftPx + targets[1].pillWidthPx / 2f, 0.5f)
+        assertEquals(405f, targets[2].pillLeftPx + targets[2].pillWidthPx / 2f, 0.5f)
+        assertEquals(135f, targets[3].pillLeftPx + targets[3].pillWidthPx / 2f, 0.5f)
+    }
+
+    @Test
+    fun persianTypography_assignsVazirmatnAcrossAllMaterialSlots() {
+        val rtlType = buildAgentTypography(isRtlOrArabicScript = true)
+        val rtlSlots = listOf(
+            rtlType.displayLarge,
+            rtlType.displayMedium,
+            rtlType.displaySmall,
+            rtlType.headlineLarge,
+            rtlType.headlineMedium,
+            rtlType.headlineSmall,
+            rtlType.titleLarge,
+            rtlType.titleMedium,
+            rtlType.titleSmall,
+            rtlType.bodyLarge,
+            rtlType.bodyMedium,
+            rtlType.bodySmall,
+            rtlType.labelLarge,
+            rtlType.labelMedium,
+            rtlType.labelSmall
+        )
+        rtlSlots.forEach { style ->
+            assertEquals(VazirmatnFontFamily, style.fontFamily)
+        }
+
+        val ltrType = buildAgentTypography(isRtlOrArabicScript = false)
+        assertEquals(PlusJakartaFontFamily, ltrType.headlineSmall.fontFamily)
+        assertEquals(PlusJakartaFontFamily, ltrType.bodyMedium.fontFamily)
+        assertEquals(PlusJakartaFontFamily, ltrType.labelLarge.fontFamily)
+    }
+
+    @Test
+    fun appAgentTimeoutDefaults_startAt1000sAndAllowUpTo4000s() {
+        val defaults = AgentSettingsState()
+        assertEquals(1_000_000L, defaults.appAgentToolTimeoutMs)
+        assertEquals(30_000L, SettingsPreferencesRepository.MIN_APP_AGENT_TOOL_TIMEOUT_MS)
+        assertEquals(1_000_000L, SettingsPreferencesRepository.DEFAULT_APP_AGENT_TOOL_TIMEOUT_MS)
+        assertEquals(4_000_000L, SettingsPreferencesRepository.MAX_APP_AGENT_TOOL_TIMEOUT_MS)
     }
 }

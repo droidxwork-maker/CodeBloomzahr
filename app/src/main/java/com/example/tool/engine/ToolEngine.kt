@@ -7,6 +7,7 @@ import com.example.permission.PermissionEvaluation
 import com.example.permission.PermissionManager
 import com.example.security.SecurityGuards
 import com.example.settings.AgentSettingsState
+import com.example.settings.SettingsPreferencesRepository
 import com.example.tool.impl.APP_AGENT_ALLOWED_TOOL_IDS
 import com.example.tool.impl.APP_AGENT_ONLY_TOOL_IDS
 import com.example.tool.impl.APP_AGENT_WEB_TOOL_IDS
@@ -230,10 +231,15 @@ class ToolEngine(
 
         val effectiveTimeoutMs = when {
             isAppAgentMode && toolId == "app_build_apk" -> {
-                maxOf(manifest.timeoutMs, settings.appAgentToolTimeoutMs, 600_000L).coerceIn(60_000L, 900_000L)
+                maxOf(manifest.timeoutMs, settings.appAgentToolTimeoutMs, 600_000L)
+                    .coerceIn(60_000L, SettingsPreferencesRepository.MAX_APP_AGENT_TOOL_TIMEOUT_MS)
             }
             isAppAgentMode -> {
-                maxOf(manifest.timeoutMs, settings.appAgentToolTimeoutMs).coerceIn(30_000L, 900_000L)
+                maxOf(manifest.timeoutMs, settings.appAgentToolTimeoutMs)
+                    .coerceIn(
+                        SettingsPreferencesRepository.MIN_APP_AGENT_TOOL_TIMEOUT_MS,
+                        SettingsPreferencesRepository.MAX_APP_AGENT_TOOL_TIMEOUT_MS
+                    )
             }
             toolId == "record_audio_note" -> {
                 val recSec = parsedArgs.optInt("duration_seconds", 10).coerceIn(1, 120)

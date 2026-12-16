@@ -90,10 +90,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -154,6 +152,8 @@ import com.example.settings.AgentSettingsState
 import com.example.ui.components.AddEditProviderDialog
 import com.example.ui.components.AgentActivityCard
 import com.example.ui.components.AgentErrorCard
+import com.example.ui.components.AgentTabItem
+import com.example.ui.components.AgentTabRow
 import com.example.ui.components.CompletedToolsSummarySection
 import com.example.ui.components.MarkdownRenderer
 import com.example.ui.components.ProviderModelPickerSheet
@@ -1324,18 +1324,17 @@ private fun LiveBuildConsolePanel(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PrimaryTabRow(
+                AgentTabRow(
                     selectedTabIndex = selectedTab.coerceIn(0, tabs.lastIndex),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    tabs.forEachIndexed { idx, label ->
-                        Tab(
-                            selected = selectedTab == idx,
-                            onClick = { onSelectTab(idx) },
-                            text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    tabs = tabs.mapIndexed { idx, label ->
+                        AgentTabItem(
+                            label = label,
+                            testTag = "app_agent_console_tab_$idx"
                         )
-                    }
-                }
+                    },
+                    onSelectTab = onSelectTab,
+                    modifier = Modifier.weight(1f)
+                )
                 if (selectedTab == 0 && buildState.logs.isNotEmpty()) {
                     IconButton(onClick = onCopyLogs) {
                         Icon(Icons.Default.ContentCopy, contentDescription = strings.copy, modifier = Modifier.size(18.dp))

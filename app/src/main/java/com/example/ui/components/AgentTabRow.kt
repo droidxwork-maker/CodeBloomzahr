@@ -86,9 +86,11 @@ fun AgentTabRow(
     val density = LocalDensity.current
 
     var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val rawTabCoords = remember(tabs.size) { mutableMapOf<Int, LayoutCoordinates>() }
-    val tabRects = remember(tabs.size) { mutableStateMapOf<Int, Pair<Float, Float>>() }
-    val labelWidths = remember(tabs.size) { mutableStateMapOf<Int, Float>() }
+    val rawTabCoords = remember(tabs) { mutableMapOf<Int, LayoutCoordinates>() }
+    val tabRects = remember(tabs) { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val labelWidths = remember(tabs) { mutableStateMapOf<Int, Float>() }
+    val compactMode = tabs.size >= 4
+    val tabHorizontalPad = if (compactMode) 6.dp else 12.dp
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -119,7 +121,8 @@ fun AgentTabRow(
                             label = item.label,
                             selected = selectedTabIndex == idx,
                             onClick = { onSelectTab(idx) },
-                            horizontalPadding = 12.dp,
+                            horizontalPadding = tabHorizontalPad,
+                            compactLabel = compactMode,
                             onTabPositioned = { coords ->
                                 rawTabCoords[idx] = coords
                                 val parent = containerCoords
@@ -143,8 +146,8 @@ fun AgentTabRow(
                     tabRect = tabRects[selectedTabIndex],
                     labelWidthPx = labelWidths[selectedTabIndex],
                     minPillWidthPx = with(density) { 28.dp.toPx() },
-                    extraLabelPadPx = with(density) { 14.dp.toPx() },
-                    edgeMarginPx = with(density) { 16.dp.toPx() }
+                    extraLabelPadPx = with(density) { (if (compactMode) 10.dp else 14.dp).toPx() },
+                    edgeMarginPx = with(density) { (if (compactMode) 8.dp else 16.dp).toPx() }
                 )
 
                 RtlSafeIndicatorOverlay(
@@ -290,6 +293,7 @@ private fun AgentTabButton(
     selected: Boolean,
     onClick: () -> Unit,
     horizontalPadding: Dp,
+    compactLabel: Boolean = false,
     onTabPositioned: (LayoutCoordinates) -> Unit,
     onLabelWidthMeasured: (Float) -> Unit,
     modifier: Modifier = Modifier
@@ -320,7 +324,7 @@ private fun AgentTabButton(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.titleSmall,
+            style = if (compactLabel) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = textColor,
             maxLines = 1,
