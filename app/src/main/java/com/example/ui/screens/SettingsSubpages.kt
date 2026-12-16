@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,9 +31,11 @@ import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatListNumbered
@@ -38,6 +45,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -69,6 +77,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,13 +89,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.R
 import com.example.ai.models.ModelCapabilities
 import com.example.ai.providers.ImageServiceProtocolHelpers
 import com.example.ai.providers.ImageServiceType
@@ -106,6 +121,7 @@ import com.example.ui.theme.FontScalePreset
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalAgentColors
 import com.example.ui.theme.ThemeMode
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1638,81 +1654,248 @@ internal fun PermissionsNotificationsSubpage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AboutAppSubpage() {
     val strings = LocalAppStrings.current
     val agentColors = LocalAgentColors.current
+    val context = LocalContext.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, agentColors.cardBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Box(
+    var packageCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(packageCopied) {
+        if (packageCopied) {
+            delay(1800)
+            packageCopied = false
+        }
+    }
+
+    val versionToken = BidiUtils.isolateLtrToken(BuildConfig.VERSION_NAME, isRtl)
+    val buildToken = BidiUtils.isolateLtrToken(BuildConfig.VERSION_CODE.toString(), isRtl)
+    val packageIdToken = BidiUtils.isolateLtrToken(BuildConfig.APPLICATION_ID, isRtl)
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Executive Official Brand Card
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            border = BorderStroke(1.dp, agentColors.cardBorder),
+            tonalElevation = 2.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                .testTag("about_brand_card")
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.02f)
+                            )
                         )
                     )
-                )
-                .padding(24.dp)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 24.dp, vertical = 28.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = strings.appName,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = strings.appName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                ) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .size(88.dp)
+                            .testTag("about_app_icon")
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.app_brand_icon_1797416401304),
+                            contentDescription = strings.appName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
                     Text(
-                        text = "${strings.versionLabel}: 1.0",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        text = strings.appName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
                     )
-                }
-                Text(
-                    text = "ساخته شده توسط: رضا زنده‌دل",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (!strings.developerAttribution.contains("رضا زنده‌دل")) {
+
                     Text(
-                        text = strings.developerAttribution,
+                        text = strings.aboutExecutiveTagline,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+                        ) {
+                            Text(
+                                text = "${strings.versionLabel}: $versionToken",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, agentColors.cardBorder)
+                        ) {
+                            Text(
+                                text = "${strings.buildLabel}: $buildToken",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
+
+        // Developer & Application Identity
+        SettingsGroupContainer(title = strings.aboutDeveloperSectionTitle) {
+            AboutInfoRow(
+                icon = Icons.Default.Person,
+                accent = MaterialTheme.colorScheme.primary,
+                label = strings.aboutDeveloperRoleLabel,
+                value = "رضا زنده‌دل" + if (!strings.developerAttribution.contains("رضا زنده‌دل")) {
+                    " • Reza Zendedel"
+                } else {
+                    ""
+                }
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 64.dp),
+                color = agentColors.cardBorder.copy(alpha = 0.5f)
+            )
+            AboutInfoRow(
+                icon = Icons.Default.Code,
+                accent = agentColors.info,
+                label = strings.packageIdLabel,
+                value = packageIdToken,
+                useMonoValue = true,
+                trailingContent = {
+                    IconButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText(strings.packageIdLabel, BuildConfig.APPLICATION_ID))
+                            packageCopied = true
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("about_copy_package_button")
+                    ) {
+                        Icon(
+                            imageVector = if (packageCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                            contentDescription = if (packageCopied) strings.copied else strings.copy,
+                            tint = if (packageCopied) agentColors.verified else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            )
+        }
+
+        // Architecture & Security Standards
+        SettingsGroupContainer(title = strings.aboutSpecsSectionTitle) {
+            AboutInfoRow(
+                icon = Icons.Default.Terminal,
+                accent = MaterialTheme.colorScheme.secondary,
+                label = strings.aboutExecutionCoreLabel,
+                value = strings.aboutExecutionCoreValue
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 64.dp),
+                color = agentColors.cardBorder.copy(alpha = 0.5f)
+            )
+            AboutInfoRow(
+                icon = Icons.Default.Android,
+                accent = agentColors.verified,
+                label = strings.aboutPlatformLabel,
+                value = strings.aboutPlatformValue
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 64.dp),
+                color = agentColors.cardBorder.copy(alpha = 0.5f)
+            )
+            AboutInfoRow(
+                icon = Icons.Default.VerifiedUser,
+                accent = MaterialTheme.colorScheme.primary,
+                label = strings.aboutPrivacyLabel,
+                value = strings.aboutPrivacyValue
+            )
+        }
+
+        Text(
+            text = strings.aboutCopyrightFooter,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun AboutInfoRow(
+    icon: ImageVector,
+    accent: Color,
+    label: String,
+    value: String,
+    useMonoValue: Boolean = false,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        SettingsIconBadge(icon = icon, tint = accent)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = if (useMonoValue) {
+                    MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFontFamily)
+                } else {
+                    MaterialTheme.typography.bodyMedium
+                },
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        trailingContent?.invoke()
     }
 }
 

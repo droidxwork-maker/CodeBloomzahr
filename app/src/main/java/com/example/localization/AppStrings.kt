@@ -204,7 +204,18 @@ data class AppOnboardingAboutStrings(
     val allPermissionsRequiredWarning: String = "Please grant every required permission before continuing.",
     val grantAllPermissions: String = "Grant All Runtime Permissions",
     val openAppSettings: String = "Open App Settings",
-    val permissionsProgressLabel: String = "Permissions granted"
+    val permissionsProgressLabel: String = "Permissions granted",
+    val aboutExecutiveTagline: String = "Autonomous Multi-Provider Android Agent, Precision Device Automation & On-Device Build Studio",
+    val aboutDeveloperSectionTitle: String = "Developer & Application Identity",
+    val aboutDeveloperRoleLabel: String = "Creator & Lead Architect",
+    val aboutSpecsSectionTitle: String = "Architecture & Security Standards",
+    val aboutExecutionCoreLabel: String = "Execution Core",
+    val aboutExecutionCoreValue: String = "Multi-Provider Agent • UI Automation • On-Device Java/APK Compiler",
+    val aboutPlatformLabel: String = "Target Platform",
+    val aboutPlatformValue: String = "Android 11 – 16 (API 30 – 36)",
+    val aboutPrivacyLabel: String = "Data & Privacy",
+    val aboutPrivacyValue: String = "100% local Room & DataStore persistence, zero developer telemetry, explicit permission & tool governance.",
+    val aboutCopyrightFooter: String = "© 2026 Reza Zendedel • All Rights Reserved"
 )
 
 data class AppRuntimeStatusStrings(
@@ -669,6 +680,17 @@ data class AppStrings(
     val grantAllPermissions: String get() = onboardingAbout.grantAllPermissions
     val openAppSettings: String get() = onboardingAbout.openAppSettings
     val permissionsProgressLabel: String get() = onboardingAbout.permissionsProgressLabel
+    val aboutExecutiveTagline: String get() = onboardingAbout.aboutExecutiveTagline
+    val aboutDeveloperSectionTitle: String get() = onboardingAbout.aboutDeveloperSectionTitle
+    val aboutDeveloperRoleLabel: String get() = onboardingAbout.aboutDeveloperRoleLabel
+    val aboutSpecsSectionTitle: String get() = onboardingAbout.aboutSpecsSectionTitle
+    val aboutExecutionCoreLabel: String get() = onboardingAbout.aboutExecutionCoreLabel
+    val aboutExecutionCoreValue: String get() = onboardingAbout.aboutExecutionCoreValue
+    val aboutPlatformLabel: String get() = onboardingAbout.aboutPlatformLabel
+    val aboutPlatformValue: String get() = onboardingAbout.aboutPlatformValue
+    val aboutPrivacyLabel: String get() = onboardingAbout.aboutPrivacyLabel
+    val aboutPrivacyValue: String get() = onboardingAbout.aboutPrivacyValue
+    val aboutCopyrightFooter: String get() = onboardingAbout.aboutCopyrightFooter
 
     val retryAction: String get() = runtime.retryAction
     val openSettingsAction: String get() = runtime.openSettingsAction

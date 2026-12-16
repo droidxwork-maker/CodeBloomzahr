@@ -460,6 +460,11 @@ class ExampleUnitTest {
             assertTrue(strings.maxStepsPerTaskDesc.isNotBlank())
             assertTrue(strings.maxRetriesDesc.isNotBlank())
             assertTrue(strings.taskLimitReachedNote.contains("{limit}"))
+            assertTrue(strings.aboutExecutiveTagline.isNotBlank())
+            assertTrue(strings.aboutDeveloperSectionTitle.isNotBlank())
+            assertTrue(strings.aboutSpecsSectionTitle.isNotBlank())
+            assertTrue(strings.aboutPrivacyValue.isNotBlank())
+            assertTrue(strings.aboutCopyrightFooter.isNotBlank())
         }
     }
 
