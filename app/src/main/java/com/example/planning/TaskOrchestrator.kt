@@ -36,8 +36,10 @@ import com.example.tool.engine.ToolEngine
 import com.example.tool.impl.ACCESSIBILITY_SCOPED_TOOL_IDS
 import com.example.tool.impl.APP_AGENT_ONLY_TOOL_IDS
 import com.example.tool.impl.CODING_STUDIO_SCOPED_TOOL_IDS
+import com.example.tool.impl.VIDEO_AGENT_ONLY_TOOL_IDS
 import com.example.tool.registry.ToolRegistry
 import com.example.verification.VerificationStatus
+import com.example.videoagent.VideoRenderState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -276,7 +278,8 @@ class TaskOrchestrator(
         settings: AgentSettingsState,
         enableGoogleSearchGrounding: Boolean,
         isAccessibilityAgentMode: Boolean = false,
-        isAppAgentMode: Boolean = false
+        isAppAgentMode: Boolean = false,
+        isVideoAgentMode: Boolean = false
     ): Result<MessageEntity> {
         val startMs = System.currentTimeMillis()
         val taskId = "task_${UUID.randomUUID().toString().take(8)}"
@@ -319,9 +322,10 @@ class TaskOrchestrator(
                     connection = connection,
                     modelId = modelId,
                     settings = settings,
-                    enableGoogleSearchGrounding = if (isAppAgentMode) false else enableGoogleSearchGrounding,
+                    enableGoogleSearchGrounding = if (isAppAgentMode || isVideoAgentMode) false else enableGoogleSearchGrounding,
                     isAccessibilityAgentMode = isAccessibilityAgentMode,
                     isAppAgentMode = isAppAgentMode,
+                    isVideoAgentMode = isVideoAgentMode,
                     initialCheckpoint = null,
                     reconciledSteps = emptyList()
                 )
@@ -344,7 +348,8 @@ class TaskOrchestrator(
         modelId: String,
         settings: AgentSettingsState,
         enableGoogleSearchGrounding: Boolean,
-        isAppAgentMode: Boolean = false
+        isAppAgentMode: Boolean = false,
+        isVideoAgentMode: Boolean = false
     ): Result<MessageEntity> {
         val resumeStartMs = System.currentTimeMillis()
         val promptText = task.originalPrompt.ifBlank { task.title }
@@ -359,6 +364,7 @@ class TaskOrchestrator(
             val conv = conversationDao.getById(task.conversationId)
             val convIsAccessibility = conv?.isAccessibilitySession == true
             val convIsAppAgent = isAppAgentMode || (conv?.isAppAgentSession == true)
+            val convIsVideoAgent = isVideoAgentMode || (conv?.isVideoAgentSession == true)
 
             _activity.value = AgentActivityUiState(
                 isActive = true,
@@ -392,9 +398,10 @@ class TaskOrchestrator(
                     connection = connection,
                     modelId = modelId,
                     settings = settings,
-                    enableGoogleSearchGrounding = if (convIsAppAgent) false else enableGoogleSearchGrounding,
+                    enableGoogleSearchGrounding = if (convIsAppAgent || convIsVideoAgent) false else enableGoogleSearchGrounding,
                     isAccessibilityAgentMode = convIsAccessibility,
                     isAppAgentMode = convIsAppAgent,
+                    isVideoAgentMode = convIsVideoAgent,
                     initialCheckpoint = decoded,
                     reconciledSteps = persistedSteps
                 )
@@ -446,7 +453,8 @@ class TaskOrchestrator(
         val startTurn: Int,
         var dynamicEndTurn: Int,
         val isAccessibilityAgentMode: Boolean = false,
-        val isAppAgentMode: Boolean = false
+        val isAppAgentMode: Boolean = false,
+        val isVideoAgentMode: Boolean = false
     ) {
         var usedFallbackModel: Boolean = false
         var longTermMemories: List<MemoryEntity> = emptyList()
@@ -481,6 +489,7 @@ class TaskOrchestrator(
         enableGoogleSearchGrounding: Boolean,
         isAccessibilityAgentMode: Boolean,
         isAppAgentMode: Boolean = false,
+        isVideoAgentMode: Boolean = false,
         initialCheckpoint: TaskCheckpointState?,
         reconciledSteps: List<TaskStepEntity>
     ): TaskExecutionSession {
@@ -495,6 +504,7 @@ class TaskOrchestrator(
         val recoveryCount = if (isResumedTask) (initialCheckpoint?.recoveryCount ?: 0) + 1 else 0
         val baseBudget = settings.maxStepsPerTask.coerceIn(1, 32)
         val stageTaskBudget = when {
+            isVideoAgentMode -> settings.videoAgentMaxSteps.coerceIn(12, 100)
             isAppAgentMode -> settings.appAgentMaxSteps.coerceIn(20, 300)
             isAccessibilityAgentMode -> (baseBudget * 2).coerceIn(18, 48)
             else -> baseBudget
@@ -511,6 +521,11 @@ class TaskOrchestrator(
         if (isAppAgentMode) {
             (APP_AGENT_ONLY_TOOL_IDS + setOf("project_create_or_open", "project_list_or_search"))
                 .filter { it !in settings.disabledToolIds }
+                .forEach { seededUnlocked.add(it) }
+        }
+        if (isVideoAgentMode) {
+            VIDEO_AGENT_ONLY_TOOL_IDS
+                .filter { it !in settings.disabledToolIds && (settings.videoAgentImageGenEnabled || it != "video_generate_overlay_image") }
                 .forEach { seededUnlocked.add(it) }
         }
 
@@ -549,7 +564,8 @@ class TaskOrchestrator(
             startTurn = completedTurns + 1,
             dynamicEndTurn = completedTurns + stageTaskBudget + maxDiscoveryOnlyTurns + 5,
             isAccessibilityAgentMode = isAccessibilityAgentMode,
-            isAppAgentMode = isAppAgentMode
+            isAppAgentMode = isAppAgentMode,
+            isVideoAgentMode = isVideoAgentMode
         ).apply {
             persistedStepSeq = maxOf(stepCounter, reconciledSteps.size)
         }
@@ -624,6 +640,7 @@ class TaskOrchestrator(
         val enableGoogleSearchGrounding: Boolean,
         val isAccessibilityAgentMode: Boolean,
         val isAppAgentMode: Boolean,
+        val isVideoAgentMode: Boolean,
         val initialCheckpoint: TaskCheckpointState?,
         val reconciledSteps: List<TaskStepEntity>
     )
@@ -651,6 +668,7 @@ class TaskOrchestrator(
             enableGoogleSearchGrounding = params.enableGoogleSearchGrounding,
             isAccessibilityAgentMode = params.isAccessibilityAgentMode,
             isAppAgentMode = params.isAppAgentMode,
+            isVideoAgentMode = params.isVideoAgentMode,
             initialCheckpoint = params.initialCheckpoint,
             reconciledSteps = params.reconciledSteps
         )
@@ -779,7 +797,11 @@ class TaskOrchestrator(
         if (s.stageTaskLimitReached) {
             return false
         }
-        val configuredOutMax = if (s.isAppAgentMode) s.settings.appAgentMaxOutputTokens else s.settings.maxOutputTokens
+        val configuredOutMax = when {
+            s.isVideoAgentMode -> s.settings.videoAgentMaxOutputTokens
+            s.isAppAgentMode -> s.settings.appAgentMaxOutputTokens
+            else -> s.settings.maxOutputTokens
+        }
         val effectiveCap = minOf(
             configuredOutMax,
             CapabilityRegistry.resolve(s.baseProviderType, s.activeModelId).maxOutputTokens
@@ -827,15 +849,19 @@ class TaskOrchestrator(
         reconciledSteps: List<TaskStepEntity>
     ) {
         _activity.value = _activity.value.copy(stage = AgentStage.DISCOVERING)
-        s.longTermMemories = if (!s.isAppAgentMode && s.settings.longTermMemoryEnabled) {
+        s.longTermMemories = if (!s.isAppAgentMode && !s.isVideoAgentMode && s.settings.longTermMemoryEnabled) {
             memoryDao.getRecentByTier("LONG_TERM", 25)
         } else emptyList()
-        s.chatMemories = if (!s.isAppAgentMode) memoryDao.getRecentForConversation(s.conversationId, 15) else emptyList()
+        s.chatMemories = if (!s.isAppAgentMode && !s.isVideoAgentMode) memoryDao.getRecentForConversation(s.conversationId, 15) else emptyList()
 
         val historyMessages = conversationDao.getMessagesSnapshot(s.conversationId)
         val initialCapabilities = CapabilityRegistry.resolve(s.baseProviderType, s.activeModelId)
 
-        val configuredInMax = if (s.isAppAgentMode) s.settings.appAgentMaxInputTokens else s.settings.maxInputTokens
+        val configuredInMax = when {
+            s.isVideoAgentMode -> s.settings.videoAgentMaxInputTokens
+            s.isAppAgentMode -> s.settings.appAgentMaxInputTokens
+            else -> s.settings.maxInputTokens
+        }
         val budgetLimit = minOf(configuredInMax, initialCapabilities.contextWindow)
         val boundedHistory = buildBoundedHistory(historyMessages, budgetLimit, s.settings.autoSummarizeLongChats)
 
@@ -873,6 +899,7 @@ class TaskOrchestrator(
                 citationsOut = s.accumulatedCitations,
                 isAccessibilityMode = s.isAccessibilityAgentMode,
                 isAppAgentMode = s.isAppAgentMode,
+                isVideoAgentMode = s.isVideoAgentMode,
                 nextStepOrderProvider = { ++s.stepCounter }
             )
         } else if (reconciledSteps.any { it.status == "COMPLETED" && !it.modelOutputPayload.isNullOrBlank() }) {
@@ -954,7 +981,7 @@ class TaskOrchestrator(
     ): UnifiedAiRequest {
         val executedInStage = (s.stepCounter - s.stageStartStepCount).coerceAtLeast(0)
         val turnCapabilities = CapabilityRegistry.resolve(s.baseProviderType, s.activeModelId)
-        val groundingEffective = !s.isAppAgentMode && !isSynthesisTurn && s.enableGoogleSearchGrounding && turnCapabilities.supportsGoogleSearchGrounding
+        val groundingEffective = !s.isAppAgentMode && !s.isVideoAgentMode && !isSynthesisTurn && s.enableGoogleSearchGrounding && turnCapabilities.supportsGoogleSearchGrounding
         val toolsEnabledThisTurn = !isSynthesisTurn && turnCapabilities.supportsToolCalling != CapabilitySupport.UNSUPPORTED
         val turnCatalogEntries = if (toolsEnabledThisTurn) {
             toolRegistry.toCatalogEntries(
@@ -965,7 +992,10 @@ class TaskOrchestrator(
                 isAppAgentMode = s.isAppAgentMode,
                 appAgentTerminalEnabled = s.settings.appAgentTerminalEnabled,
                 appAgentWebSearchEnabled = s.settings.appAgentWebSearchEnabled,
-                appAgentIconGenEnabled = s.settings.appAgentIconGenEnabled
+                appAgentIconGenEnabled = s.settings.appAgentIconGenEnabled,
+                isVideoAgentMode = s.isVideoAgentMode,
+                videoAgentWebSearchEnabled = s.settings.videoAgentWebSearchEnabled,
+                videoAgentImageGenEnabled = s.settings.videoAgentImageGenEnabled
             )
         } else {
             emptyList()
@@ -989,7 +1019,10 @@ class TaskOrchestrator(
                     isAppAgentMode = s.isAppAgentMode,
                     appAgentTerminalEnabled = s.settings.appAgentTerminalEnabled,
                     appAgentWebSearchEnabled = s.settings.appAgentWebSearchEnabled,
-                    appAgentIconGenEnabled = s.settings.appAgentIconGenEnabled
+                    appAgentIconGenEnabled = s.settings.appAgentIconGenEnabled,
+                    isVideoAgentMode = s.isVideoAgentMode,
+                    videoAgentWebSearchEnabled = s.settings.videoAgentWebSearchEnabled,
+                    videoAgentImageGenEnabled = s.settings.videoAgentImageGenEnabled
                 )
             } else {
                 emptyList()
@@ -1016,10 +1049,11 @@ class TaskOrchestrator(
                 allSchemas = combinedSchemas,
                 supportsToolCalling = turnCapabilities.supportsToolCalling,
                 supportsGoogleSearchGrounding = turnCapabilities.supportsGoogleSearchGrounding,
-                googleSearchRequested = !s.isAppAgentMode && s.enableGoogleSearchGrounding
+                googleSearchRequested = !s.isAppAgentMode && !s.isVideoAgentMode && s.enableGoogleSearchGrounding
             )
             val finalSchemas = if (
                 !s.isAppAgentMode &&
+                !s.isVideoAgentMode &&
                 turnCapabilities.supportsToolCalling != CapabilitySupport.UNSUPPORTED &&
                 "google_web_search" in historyReferencedToolIds &&
                 routed.callableSchemas.none { it.toolId == "google_web_search" }
@@ -1039,7 +1073,7 @@ class TaskOrchestrator(
             }
             OrchestratorToolRouting(
                 callableSchemas = finalSchemas,
-                useNativeGoogleSearch = if (finalSchemas.isNotEmpty() || s.isAppAgentMode) false else routed.useNativeGoogleSearch
+                useNativeGoogleSearch = if (finalSchemas.isNotEmpty() || s.isAppAgentMode || s.isVideoAgentMode) false else routed.useNativeGoogleSearch
             )
         }
         val turnToolIndex = if (toolsEnabledThisTurn && turnCatalogEntries.isNotEmpty()) {
@@ -1047,40 +1081,61 @@ class TaskOrchestrator(
         } else {
             ""
         }
-        val turnSystemPrompt = if (s.isAppAgentMode) {
-            val liveAppAgentStatus = runCatching {
-                toolRegistry.appAgentProjectManager.getQuickPromptStatusContext(s.conversationId)
-            }.getOrDefault("")
-            buildAppAgentSystemInstruction(
-                language = s.effectiveLang,
-                settings = s.settings,
-                projectsRootPath = s.projectsRootPath,
-                maxTasksPerStage = s.stageTaskBudget,
-                stageTasksExecuted = executedInStage,
-                stageLimitReached = s.stageTaskLimitReached,
-                activeAppProject = activeCodingProject,
-                activeAppProjectPath = activeProjectAbsPath,
-                toolCatalogIndex = turnToolIndex,
-                liveWorkspaceStatus = liveAppAgentStatus
-            )
-        } else {
-            buildSystemInstruction(
-                language = s.effectiveLang,
-                longTermMemories = s.longTermMemories,
-                chatMemories = s.chatMemories,
-                useGrounding = groundingEffective,
-                allFilesAccessGranted = permissionManager.hasAllFilesAccess(),
-                projectsRootPath = s.projectsRootPath,
-                maxTasksPerStage = s.stageTaskBudget,
-                stageTasksExecuted = executedInStage,
-                stageLimitReached = s.stageTaskLimitReached,
-                activeCodingProject = activeCodingProject,
-                activeCodingProjectPath = activeProjectAbsPath,
-                toolCatalogIndex = turnToolIndex,
-                isAccessibilityAgentMode = s.isAccessibilityAgentMode
-            )
+        val turnSystemPrompt = when {
+            s.isVideoAgentMode -> {
+                val vidSummary = toolRegistry.videoAgentProjectManager.activeWorkspaceSummary.value
+                buildVideoAgentSystemInstruction(
+                    language = s.effectiveLang,
+                    settings = s.settings,
+                    maxTasksPerStage = s.stageTaskBudget,
+                    stageTasksExecuted = executedInStage,
+                    stageLimitReached = s.stageTaskLimitReached,
+                    hasSourceVideo = vidSummary.hasSourceVideo,
+                    sourceFileName = vidSummary.sourceFileName,
+                    sourceDurationMs = vidSummary.sourceDurationMs,
+                    toolCatalogIndex = turnToolIndex
+                )
+            }
+            s.isAppAgentMode -> {
+                val liveAppAgentStatus = runCatching {
+                    toolRegistry.appAgentProjectManager.getQuickPromptStatusContext(s.conversationId)
+                }.getOrDefault("")
+                buildAppAgentSystemInstruction(
+                    language = s.effectiveLang,
+                    settings = s.settings,
+                    projectsRootPath = s.projectsRootPath,
+                    maxTasksPerStage = s.stageTaskBudget,
+                    stageTasksExecuted = executedInStage,
+                    stageLimitReached = s.stageTaskLimitReached,
+                    activeAppProject = activeCodingProject,
+                    activeAppProjectPath = activeProjectAbsPath,
+                    toolCatalogIndex = turnToolIndex,
+                    liveWorkspaceStatus = liveAppAgentStatus
+                )
+            }
+            else -> {
+                buildSystemInstruction(
+                    language = s.effectiveLang,
+                    longTermMemories = s.longTermMemories,
+                    chatMemories = s.chatMemories,
+                    useGrounding = groundingEffective,
+                    allFilesAccessGranted = permissionManager.hasAllFilesAccess(),
+                    projectsRootPath = s.projectsRootPath,
+                    maxTasksPerStage = s.stageTaskBudget,
+                    stageTasksExecuted = executedInStage,
+                    stageLimitReached = s.stageTaskLimitReached,
+                    activeCodingProject = activeCodingProject,
+                    activeCodingProjectPath = activeProjectAbsPath,
+                    toolCatalogIndex = turnToolIndex,
+                    isAccessibilityAgentMode = s.isAccessibilityAgentMode
+                )
+            }
         }
-        val configuredOutMax = if (s.isAppAgentMode) s.settings.appAgentMaxOutputTokens else s.settings.maxOutputTokens
+        val configuredOutMax = when {
+            s.isVideoAgentMode -> s.settings.videoAgentMaxOutputTokens
+            s.isAppAgentMode -> s.settings.appAgentMaxOutputTokens
+            else -> s.settings.maxOutputTokens
+        }
         return UnifiedAiRequest(
             connectionId = s.connection.id,
             providerType = turnCapabilities.providerType,
@@ -1089,7 +1144,7 @@ class TaskOrchestrator(
             messages = s.unifiedMessages.toList(),
             tools = turnRouting.callableSchemas,
             maxOutputTokens = minOf(configuredOutMax, turnCapabilities.maxOutputTokens),
-            enableGoogleSearchGrounding = if (s.isAppAgentMode) false else turnRouting.useNativeGoogleSearch
+            enableGoogleSearchGrounding = if (s.isAppAgentMode || s.isVideoAgentMode) false else turnRouting.useNativeGoogleSearch
         )
     }
 
@@ -1553,14 +1608,17 @@ class TaskOrchestrator(
         val eligibleForLoad = toolRegistry.toCatalogEntries(
             disabledToolIds = s.settings.disabledToolIds,
             includeCodingStudioTools = codingStudioUnlocked || s.isAppAgentMode,
-            includeGoogleSearch = groundingSupportedNow,
+            includeGoogleSearch = groundingSupportedNow && !s.isAppAgentMode && !s.isVideoAgentMode,
             includeAccessibilityTools = s.isAccessibilityAgentMode,
             isAppAgentMode = s.isAppAgentMode,
             appAgentTerminalEnabled = s.settings.appAgentTerminalEnabled,
             appAgentWebSearchEnabled = s.settings.appAgentWebSearchEnabled,
-            appAgentIconGenEnabled = s.settings.appAgentIconGenEnabled
+            appAgentIconGenEnabled = s.settings.appAgentIconGenEnabled,
+            isVideoAgentMode = s.isVideoAgentMode,
+            videoAgentWebSearchEnabled = s.settings.videoAgentWebSearchEnabled,
+            videoAgentImageGenEnabled = s.settings.videoAgentImageGenEnabled
         )
-        val studioLockedEntries = if (!codingStudioUnlocked && !s.isAppAgentMode) {
+        val studioLockedEntries = if (!codingStudioUnlocked && !s.isAppAgentMode && !s.isVideoAgentMode) {
             toolRegistry.getCodingStudioLockedEntries(s.settings.disabledToolIds)
         } else {
             emptyList()
@@ -1622,7 +1680,8 @@ class TaskOrchestrator(
                             cardsOut = s.accumulatedToolCards,
                             citationsOut = s.accumulatedCitations,
                             isAccessibilityMode = s.isAccessibilityAgentMode,
-                            isAppAgentMode = s.isAppAgentMode
+                            isAppAgentMode = s.isAppAgentMode,
+                            isVideoAgentMode = s.isVideoAgentMode
                         )
                     }
                 }.awaitAll()
@@ -1645,7 +1704,8 @@ class TaskOrchestrator(
                     cardsOut = s.accumulatedToolCards,
                     citationsOut = s.accumulatedCitations,
                     isAccessibilityMode = s.isAccessibilityAgentMode,
-                    isAppAgentMode = s.isAppAgentMode
+                    isAppAgentMode = s.isAppAgentMode,
+                    isVideoAgentMode = s.isVideoAgentMode
                 )
                 if (res.consumedBudget) s.stepCounter++
                 list.add(tc to res)
@@ -1678,7 +1738,7 @@ class TaskOrchestrator(
         if (!codingStudioUnlocked && loadToolsCalls.isNotEmpty()) {
             val newlyActiveProject = toolRegistry.codingProjectRepo.getActiveProject(s.conversationId)
             if (!newlyActiveProject.isNullOrBlank()) {
-                val groundingSupportedNow = !s.isAppAgentMode && s.enableGoogleSearchGrounding &&
+                val groundingSupportedNow = !s.isAppAgentMode && !s.isVideoAgentMode && s.enableGoogleSearchGrounding &&
                     CapabilityRegistry.resolve(s.baseProviderType, s.activeModelId).supportsGoogleSearchGrounding
                 val studioEligible = toolRegistry.toCatalogEntries(
                     disabledToolIds = s.settings.disabledToolIds,
@@ -1688,7 +1748,10 @@ class TaskOrchestrator(
                     isAppAgentMode = s.isAppAgentMode,
                     appAgentTerminalEnabled = s.settings.appAgentTerminalEnabled,
                     appAgentWebSearchEnabled = s.settings.appAgentWebSearchEnabled,
-                    appAgentIconGenEnabled = s.settings.appAgentIconGenEnabled
+                    appAgentIconGenEnabled = s.settings.appAgentIconGenEnabled,
+                    isVideoAgentMode = s.isVideoAgentMode,
+                    videoAgentWebSearchEnabled = s.settings.videoAgentWebSearchEnabled,
+                    videoAgentImageGenEnabled = s.settings.videoAgentImageGenEnabled
                 )
                 loadToolsCalls.forEach { tc ->
                     val prevPayload = toolResponsesByCallId[tc.callId].orEmpty()
@@ -1924,6 +1987,7 @@ class TaskOrchestrator(
         citationsOut: MutableList<CitationItem>,
         isAccessibilityMode: Boolean = false,
         isAppAgentMode: Boolean = false,
+        isVideoAgentMode: Boolean = false,
         nextStepOrderProvider: () -> Int
     ) {
         val lastMsg = checkpointMessages.lastOrNull() ?: return
@@ -1958,14 +2022,17 @@ class TaskOrchestrator(
                     eligibleEntries = toolRegistry.toCatalogEntries(
                         disabledToolIds = settings.disabledToolIds,
                         includeCodingStudioTools = studioUnlocked || isAppAgentMode,
-                        includeGoogleSearch = if (isAppAgentMode) false else groundingSupported,
+                        includeGoogleSearch = if (isAppAgentMode || isVideoAgentMode) false else groundingSupported,
                         includeAccessibilityTools = isAccessibilityMode,
                         isAppAgentMode = isAppAgentMode,
                         appAgentTerminalEnabled = settings.appAgentTerminalEnabled,
                         appAgentWebSearchEnabled = settings.appAgentWebSearchEnabled,
-                        appAgentIconGenEnabled = settings.appAgentIconGenEnabled
+                        appAgentIconGenEnabled = settings.appAgentIconGenEnabled,
+                        isVideoAgentMode = isVideoAgentMode,
+                        videoAgentWebSearchEnabled = settings.videoAgentWebSearchEnabled,
+                        videoAgentImageGenEnabled = settings.videoAgentImageGenEnabled
                     ),
-                    codingStudioLockedEntries = if (!studioUnlocked && !isAppAgentMode) {
+                    codingStudioLockedEntries = if (!studioUnlocked && !isAppAgentMode && !isVideoAgentMode) {
                         toolRegistry.getCodingStudioLockedEntries(settings.disabledToolIds)
                     } else {
                         emptyList()
@@ -2013,7 +2080,8 @@ class TaskOrchestrator(
                     cardsOut = cardsOut,
                     citationsOut = citationsOut,
                     isAccessibilityMode = isAccessibilityMode,
-                    isAppAgentMode = isAppAgentMode
+                    isAppAgentMode = isAppAgentMode,
+                    isVideoAgentMode = isVideoAgentMode
                 )
                 val payload = stepOutcome.payloadForModel
                 unlockedToolIdsOut.add(tc.toolId)
@@ -2043,7 +2111,8 @@ class TaskOrchestrator(
         cardsOut: MutableList<ToolCardUi>,
         citationsOut: MutableList<CitationItem>,
         isAccessibilityMode: Boolean = false,
-        isAppAgentMode: Boolean = false
+        isAppAgentMode: Boolean = false,
+        isVideoAgentMode: Boolean = false
     ): StepExecutionOutcome {
         val manifest = toolRegistry.getTool(tc.toolId)?.manifest
         if (!isAccessibilityMode && tc.toolId in ACCESSIBILITY_SCOPED_TOOL_IDS) {
@@ -2144,8 +2213,8 @@ class TaskOrchestrator(
         }
 
         val record = coroutineScope {
-            val buildMonitorJob: Job? = if (tc.toolId == "app_build_apk") {
-                launch {
+            val buildMonitorJob: Job? = when (tc.toolId) {
+                "app_build_apk" -> launch {
                     toolRegistry.appAgentProjectManager.buildState.collect { bs ->
                         if (bs.isBuilding && _activity.value.stage == AgentStage.EXECUTING_TOOL) {
                             val pct = (bs.progressFraction * 100f).toInt().coerceIn(0, 100)
@@ -2155,8 +2224,18 @@ class TaskOrchestrator(
                         }
                     }
                 }
-            } else {
-                null
+                "video_render_export" -> launch {
+                    toolRegistry.videoAgentProjectManager.renderState.collect { rs ->
+                        if (_activity.value.stage == AgentStage.EXECUTING_TOOL) {
+                            when (rs) {
+                                is VideoRenderState.Preparing -> _activity.value = _activity.value.copy(statusNote = rs.stageLabel)
+                                is VideoRenderState.Rendering -> _activity.value = _activity.value.copy(statusNote = rs.stageLabel)
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
+                else -> null
             }
             try {
                 toolEngine.executeToolCall(
@@ -2170,6 +2249,7 @@ class TaskOrchestrator(
                     connectionId = connectionId,
                     modelId = modelId,
                     isAppAgentMode = isAppAgentMode,
+                    isVideoAgentMode = isVideoAgentMode,
                     onApprovalRequired = { req ->
                         _activity.value = _activity.value.copy(
                             stage = AgentStage.WAITING_APPROVAL,
@@ -2476,6 +2556,50 @@ class TaskOrchestrator(
                - Step F: ${if (settings.appAgentAutoInstallOnSuccess) "Once `app_build_apk` succeeds, immediately call `app_install_apk`." else "Once `app_build_apk` succeeds, report the exact APK path, size, package name, and let the user install via the Install button or ask to install."}
             6. On-Demand Tool Loading (`$LOAD_TOOLS_TOOL_ID`):
                - Load any `project_*` / `terminal_exec` / web tools you need via `$LOAD_TOOLS_TOOL_ID` before calling them. (All `app_*` builder tools are already unlocked.)
+               - Budget: $stageTasksExecuted / $maxTasksPerStage steps used.$limitNotice
+               Available Tools Index:
+               $toolCatalogIndex
+        """.trimIndent()
+    }
+
+    private fun buildVideoAgentSystemInstruction(
+        language: AppLanguage,
+        settings: AgentSettingsState,
+        maxTasksPerStage: Int,
+        stageTasksExecuted: Int,
+        stageLimitReached: Boolean,
+        hasSourceVideo: Boolean,
+        sourceFileName: String,
+        sourceDurationMs: Long,
+        toolCatalogIndex: String
+    ): String {
+        val videoStatusLine = if (hasSourceVideo) {
+            "ACTIVE VIDEO CLIP: '$sourceFileName' (${sourceDurationMs / 1000.0}s)."
+        } else {
+            "NO VIDEO UPLOADED YET: If the user asks to edit a video without uploading one first, call `video_inspect_project` to double-check, and ask them to tap 'Pick Video' in Video Agent Studio."
+        }
+        val limitNotice = if (stageLimitReached) {
+            "\nCRITICAL STAGE LIMIT NOTICE: Video Agent step ceiling ($stageTasksExecuted/$maxTasksPerStage) reached. Summarize edits completed and ask user to send 'continue'."
+        } else ""
+        return """
+            You are Agent Video, a pro-level autonomous mobile video editor and motion graphics director.
+            1. Respond in the user's language (current UI language: ${language.nativeLabel}).
+            2. $videoStatusLine
+            3. STRICT TOOL ISOLATION:
+               - You ONLY have access to dedicated Video Editing tools (`video_inspect_project`, `video_transcribe_audio`, `video_analyze_scenes`, `video_edit_timeline`, `video_preview_frame`, ${if (settings.videoAgentImageGenEnabled) "`video_generate_overlay_image`, " else ""}`video_download_audio_asset`, `video_list_saved_assets`, `video_render_export`)${if (settings.videoAgentWebSearchEnabled) " AND Web Search (`web_search`, `extract_page_content`, `search_within_page`)." else "."}
+               - You do NOT have access to coding/app-builder tools, phone storage files, contacts, calendar, terminal, screen control, or global memory.
+            4. HIGH-PRECISION EDITING WORKFLOW:
+               - Step 1 (Understand Video & Offline Library): Call `video_inspect_project` and `video_list_saved_assets` to know duration, resolution, silences, audio peaks, and already-saved offline music/graphics.
+               - Step 2 (Speech-to-Text Alignment — CRITICAL): Whenever the user wants subtitles, speech-synced highlights/callouts, content-aware cuts, or topic analysis, ALWAYS call `video_transcribe_audio` FIRST! Use the exact `start_ms` / `end_ms` timestamps returned by STT (never guess timestamps). Note: `video_edit_timeline` automatically keeps `SOURCE_TIME` subtitles, overlays, and callouts lip-synced even if you cut silences or change segment speeds!
+               - Step 3 (Face & Composition Awareness): Before placing stickers, generated artwork, callout badges, or subtitles over people, call `video_analyze_scenes` (ML Kit Face Detection). Use its returned `safe_zones` (`x_fraction`, `y_fraction`) and `consensus_subtitle_y_fraction` so overlays NEVER cover a speaker's face!
+               - Step 4 (Creative Graphics & Offline Music Reuse):
+                 * Use `add_text_callouts` with `animation="POP"|"SLIDE_DOWN"|"SLIDE_UP"|"FADE"` and high-contrast `accent_color_hex` for punchy chapter titles, key stats, or social hooks synced to transcript moments.
+                 * ${if (settings.videoAgentImageGenEnabled) "Use `video_generate_overlay_image` to create bespoke stickers/illustrations/badges (saved permanently into the offline overlays library for future reuse) and place them cleanly with `add_image_overlays`." else "Image generation is currently disabled in Video Agent Settings."}
+                 * For music: First check `video_list_saved_assets(asset_type="MUSIC")` to reuse tracks already stored offline! ${if (settings.videoAgentWebSearchEnabled) "If you need a new track, search royalty-free direct audio links (.mp3/.wav/.ogg/.m4a) via `web_search` / `extract_page_content`, save it with `video_download_audio_asset` into offline device storage, and attach `music_asset_id` with `auto_duck_on_speech=true` so speech stays crystal clear!" else ""}
+               - Step 5 (Apply Timeline & Visual Verify): Call `video_edit_timeline` (cuts / `auto_cut_silences`, speed segments, aspect ratio `${settings.videoAgentDefaultResolution}` / `9:16` / `16:9` / `1:1` / `ORIGINAL`, `subtitle_style` default `${settings.videoAgentDefaultSubtitleStyle}`, `color_preset` like `CINEMATIC_WARM` / `VIBRANT_POP` / `COOL_TEAL` / `VINTAGE_FILM` / `HIGH_CONTRAST_BW`, overlays, music). Before slow final export on graphic-heavy edits, call `video_preview_frame` on a key timestamp to verify timing and dimensions.
+               - Step 6 (Export Final MP4): ALWAYS finish editing requests by calling `video_render_export` so the playable edited MP4 appears in the Video Agent studio player${if (settings.videoAgentAutoSaveToGallery) " and saves to Gallery" else ""}.
+            5. On-Demand Tool Loading (`$LOAD_TOOLS_TOOL_ID`):
+               - All `video_*` tools are already unlocked. Load `web_search`, `extract_page_content`, `search_within_page` via `$LOAD_TOOLS_TOOL_ID` only if enabled and needed.
                - Budget: $stageTasksExecuted / $maxTasksPerStage steps used.$limitNotice
                Available Tools Index:
                $toolCatalogIndex

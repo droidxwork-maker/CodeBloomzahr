@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+-keep class androidx.media3.** { *; }
+-dontwarn androidx.media3.**
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**

@@ -11,6 +11,9 @@ import com.example.settings.SettingsPreferencesRepository
 import com.example.tool.impl.APP_AGENT_ALLOWED_TOOL_IDS
 import com.example.tool.impl.APP_AGENT_ONLY_TOOL_IDS
 import com.example.tool.impl.APP_AGENT_WEB_TOOL_IDS
+import com.example.tool.impl.VIDEO_AGENT_ALLOWED_TOOL_IDS
+import com.example.tool.impl.VIDEO_AGENT_ONLY_TOOL_IDS
+import com.example.tool.impl.VIDEO_AGENT_WEB_TOOL_IDS
 import com.example.tool.impl.classifyTerminalCommandRisk
 import com.example.tool.registry.ToolRegistry
 import com.example.verification.VerificationEngine
@@ -46,10 +49,28 @@ class ToolEngine(
         connectionId: String = "",
         modelId: String = "",
         isAppAgentMode: Boolean = false,
+        isVideoAgentMode: Boolean = false,
         onApprovalRequired: suspend (ApprovalRequestUi) -> Boolean
     ): ExecutedToolRecord {
         val executionId = "exec_${UUID.randomUUID().toString().take(8)}"
         val startMs = System.currentTimeMillis()
+
+        if (isVideoAgentMode) {
+            val isAllowed = toolId in VIDEO_AGENT_ALLOWED_TOOL_IDS &&
+                (settings.videoAgentWebSearchEnabled || toolId !in VIDEO_AGENT_WEB_TOOL_IDS) &&
+                (settings.videoAgentImageGenEnabled || toolId != "video_generate_overlay_image")
+            if (!isAllowed) {
+                val reason = "Tool '$toolId' is blocked in isolated Video Agent mode."
+                val errOut = ToolExecutionOutput(callId, executionId, false, JSONObject(), reason, reason, errorMessage = "Video Agent isolation violation")
+                logAudit(taskId, executionId, toolId, "", RiskLevel.READ_ONLY.name, "REJECTED_VIDEO_AGENT_ISOLATION", false, "FAILED", reason)
+                return ExecutedToolRecord(errOut, VerificationOutcome(VerificationStatus.FAILED, reason, JSONObject()))
+            }
+        } else if (toolId in VIDEO_AGENT_ONLY_TOOL_IDS) {
+            val reason = "Tool '$toolId' is restricted to the Video Agent studio."
+            val errOut = ToolExecutionOutput(callId, executionId, false, JSONObject(), reason, reason, errorMessage = "Video Agent-only tool")
+            logAudit(taskId, executionId, toolId, "", RiskLevel.READ_ONLY.name, "REJECTED_OUTSIDE_VIDEO_AGENT", false, "FAILED", reason)
+            return ExecutedToolRecord(errOut, VerificationOutcome(VerificationStatus.FAILED, reason, JSONObject()))
+        }
 
         if (isAppAgentMode) {
             val isAllowed = toolId in APP_AGENT_ALLOWED_TOOL_IDS &&
@@ -226,10 +247,18 @@ class ToolEngine(
             executionId = executionId,
             connectionId = connectionId,
             modelId = modelId,
-            isAppAgentSession = isAppAgentMode
+            isAppAgentSession = isAppAgentMode,
+            isVideoAgentSession = isVideoAgentMode
         )
 
         val effectiveTimeoutMs = when {
+            isVideoAgentMode -> {
+                maxOf(manifest.timeoutMs, settings.videoAgentToolTimeoutMs)
+                    .coerceIn(
+                        SettingsPreferencesRepository.MIN_VIDEO_AGENT_TOOL_TIMEOUT_MS,
+                        SettingsPreferencesRepository.MAX_VIDEO_AGENT_TOOL_TIMEOUT_MS
+                    )
+            }
             isAppAgentMode && toolId == "app_build_apk" -> {
                 maxOf(manifest.timeoutMs, settings.appAgentToolTimeoutMs, 600_000L)
                     .coerceIn(60_000L, SettingsPreferencesRepository.MAX_APP_AGENT_TOOL_TIMEOUT_MS)
@@ -254,7 +283,11 @@ class ToolEngine(
         }
 
         val maxAttempts = if (manifest.isIdempotent && manifest.maxRetries > 0) {
-            val configuredRetries = if (isAppAgentMode) settings.appAgentMaxRetries else settings.maxRetriesPerStep
+            val configuredRetries = when {
+                isVideoAgentMode -> settings.videoAgentMaxRetries
+                isAppAgentMode -> settings.appAgentMaxRetries
+                else -> settings.maxRetriesPerStep
+            }
             configuredRetries.coerceIn(0, 10) + 1
         } else {
             1
@@ -435,6 +468,14 @@ class ToolEngine(
                 copyFirstStringAlias("url", listOf("uri", "link", "href", "download_url"))
                 copyFirstStringAlias("resource_name", listOf("drawable_name", "name", "file_name", "filename"))
                 copyFirstStringAlias("target_location", listOf("destination", "location", "target"))
+            }
+            "video_generate_overlay_image" -> {
+                copyFirstStringAlias("prompt", listOf("description", "text", "image_prompt"))
+                copyFirstStringAlias("title", listOf("name", "label", "asset_name"))
+            }
+            "video_download_audio_asset" -> {
+                copyFirstStringAlias("url", listOf("uri", "link", "href", "download_url", "audio_url"))
+                copyFirstStringAlias("title", listOf("name", "track_name", "asset_name"))
             }
         }
     }

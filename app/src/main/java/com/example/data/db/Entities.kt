@@ -23,10 +23,14 @@ data class ConversationEntity(
     val isAppAgentSession: Boolean
         get() = sessionType == SESSION_TYPE_APP_AGENT
 
+    val isVideoAgentSession: Boolean
+        get() = sessionType == SESSION_TYPE_VIDEO_AGENT
+
     companion object {
         const val SESSION_TYPE_STANDARD = "STANDARD"
         const val SESSION_TYPE_ACCESSIBILITY = "ACCESSIBILITY"
         const val SESSION_TYPE_APP_AGENT = "APP_AGENT"
+        const val SESSION_TYPE_VIDEO_AGENT = "VIDEO_AGENT"
     }
 }
 
@@ -90,6 +94,23 @@ data class ImageServiceEntity(
     val maskedApiKey: String,
     val baseUrl: String,
     val customEndpointPath: String = "images/generations",
+    val defaultModelId: String,
+    val isDefault: Boolean = false,
+    val connectionStatus: String = "NOT_CONFIGURED",
+    val lastVerifiedAt: Long? = null,
+    val availableModelsJson: String = "[]",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "stt_services")
+data class SttServiceEntity(
+    @PrimaryKey val id: String,
+    val serviceType: String, // OPENAI_WHISPER, GROQ_WHISPER, GEMINI_STT, CUSTOM_STT_API
+    val displayName: String,
+    val encryptedApiKey: String,
+    val maskedApiKey: String,
+    val baseUrl: String,
+    val customEndpointPath: String = "audio/transcriptions",
     val defaultModelId: String,
     val isDefault: Boolean = false,
     val connectionStatus: String = "NOT_CONFIGURED",

@@ -148,6 +148,14 @@ val ChineseStrings = EnglishStrings.copy(
         appBuilderSearchIcons = "搜索图标...",
         appBuilderAddIcon = "添加到 Drawables",
         appBuilderIconAddedFormat = "已添加 {xml} ({java})"
+    ),
+    videoAgent = EnglishStrings.videoAgent.copy(
+        navVideoAgent = "视频剪辑",
+        videoAgentTitle = "Agent Video 视频工坊",
+        addSttService = "添加语音转文字服务",
+        settingsVideoAgentTitle = "Video Agent",
+        navAgents = "智能体",
+        navWorkspace = "工作区"
     )
 )
 
@@ -254,6 +262,14 @@ val HindiStrings = EnglishStrings.copy(
         appBuilderSearchIcons = "आइकन खोजें...",
         appBuilderAddIcon = "प्रोजेक्ट में जोड़ें",
         appBuilderIconAddedFormat = "{xml} ({java}) जोड़ा गया"
+    ),
+    videoAgent = EnglishStrings.videoAgent.copy(
+        navVideoAgent = "वीडियो एजेंट",
+        videoAgentTitle = "Agent Video स्टूडियो",
+        addSttService = "STT सेवा जोड़ें",
+        settingsVideoAgentTitle = "Video Agent",
+        navAgents = "एजेंट्स",
+        navWorkspace = "वर्कस्पेस"
     )
 )
 
@@ -376,6 +392,14 @@ val SpanishStrings = EnglishStrings.copy(
         appBuilderSearchIcons = "Buscar iconos...",
         appBuilderAddIcon = "Añadir a Drawables",
         appBuilderIconAddedFormat = "Añadido {xml} ({java})"
+    ),
+    videoAgent = EnglishStrings.videoAgent.copy(
+        navVideoAgent = "Video Agent",
+        videoAgentTitle = "Estudio Video Agent",
+        addSttService = "Añadir servicio STT",
+        settingsVideoAgentTitle = "Video Agent",
+        navAgents = "Agentes",
+        navWorkspace = "Espacio"
     )
 )
 
@@ -498,6 +522,14 @@ val FrenchStrings = EnglishStrings.copy(
         appBuilderSearchIcons = "Rechercher des icônes...",
         appBuilderAddIcon = "Ajouter aux Drawables",
         appBuilderIconAddedFormat = "{xml} ({java}) ajouté"
+    ),
+    videoAgent = EnglishStrings.videoAgent.copy(
+        navVideoAgent = "Agent Vidéo",
+        videoAgentTitle = "Studio Agent Vidéo",
+        addSttService = "Ajouter un service STT",
+        settingsVideoAgentTitle = "Video Agent",
+        navAgents = "Agents",
+        navWorkspace = "Espace"
     )
 )
 
@@ -620,5 +652,13 @@ val PortugueseStrings = EnglishStrings.copy(
         appBuilderSearchIcons = "Pesquisar ícones...",
         appBuilderAddIcon = "Adicionar aos Drawables",
         appBuilderIconAddedFormat = "{xml} ({java}) adicionado"
+    ),
+    videoAgent = EnglishStrings.videoAgent.copy(
+        navVideoAgent = "Video Agent",
+        videoAgentTitle = "Estúdio Video Agent",
+        addSttService = "Adicionar serviço STT",
+        settingsVideoAgentTitle = "Video Agent",
+        navAgents = "Agentes",
+        navWorkspace = "Espaço"
     )
 )

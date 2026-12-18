@@ -9,6 +9,7 @@ import com.example.ai.models.UnifiedToolCall
 import com.example.ai.models.UnifiedToolSchema
 import com.example.ai.providers.ImageServiceProtocolHelpers
 import com.example.ai.providers.ImageServiceType
+import com.example.ai.providers.SttProtocolHelpers
 import com.example.localization.ArabicStrings
 import com.example.localization.ChineseStrings
 import com.example.localization.EnglishStrings
@@ -30,6 +31,8 @@ import com.example.settings.SettingsPreferencesRepository
 import com.example.tool.engine.RiskLevel
 import com.example.tool.impl.ChainOp
 import com.example.tool.impl.TextStreamProcessors
+import com.example.tool.impl.VIDEO_AGENT_ALLOWED_TOOL_IDS
+import com.example.tool.impl.VIDEO_AGENT_ONLY_TOOL_IDS
 import com.example.tool.impl.classifyTerminalCommandRisk
 import com.example.tool.impl.evaluateJqQuery
 import com.example.tool.impl.expandCommandSubstitutions
@@ -46,10 +49,18 @@ import com.example.ui.components.parseMarkdownBlocks
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.VazirmatnFontFamily
 import com.example.ui.theme.buildAgentTypography
+import com.example.videoagent.CutRange
+import com.example.videoagent.SpeedSegment
+import com.example.videoagent.SubtitleSegment
+import com.example.videoagent.TimelineAnchorSpace
+import com.example.videoagent.VideoAudioSignalHelpers
+import com.example.videoagent.VideoSourceClip
+import com.example.videoagent.VideoTimelineProject
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -570,8 +581,8 @@ class ExampleUnitTest {
 
     @Test
     fun lazyToolDiscovery_unlocksMultipleToolsGuardsStudioAndSlashesOverhead() {
-        // 1. All 110 built-in tools have crisp half-line summaries much shorter than full manifests
-        assertEquals(110, LazyToolDiscovery.SHORT_SUMMARIES.size)
+        // 1. All 119 built-in tools have crisp half-line summaries much shorter than full manifests
+        assertEquals(119, LazyToolDiscovery.SHORT_SUMMARIES.size)
         assertTrue(LazyToolDiscovery.SHORT_SUMMARIES.containsKey("app_manage_repositories"))
         assertTrue(LazyToolDiscovery.SHORT_SUMMARIES.containsKey("app_browse_local_icons"))
         assertTrue(LazyToolDiscovery.SHORT_SUMMARIES.containsKey("app_add_local_icon"))
@@ -582,6 +593,9 @@ class ExampleUnitTest {
         assertTrue(LazyToolDiscovery.SHORT_SUMMARIES.containsKey("app_preflight_check"))
         assertTrue(LazyToolDiscovery.SHORT_SUMMARIES.containsKey("app_mark_ready_for_build"))
         assertTrue(LazyToolDiscovery.SHORT_SUMMARIES.containsKey("app_get_ui_design_guide"))
+        VIDEO_AGENT_ONLY_TOOL_IDS.forEach { videoToolId ->
+            assertTrue("Missing summary for $videoToolId", LazyToolDiscovery.SHORT_SUMMARIES.containsKey(videoToolId))
+        }
         LazyToolDiscovery.SHORT_SUMMARIES.forEach { (toolId, summary) ->
             assertTrue("Blank summary for $toolId", summary.isNotBlank())
             assertTrue("Summary too long for $toolId (${summary.length})", summary.length <= 76)
@@ -749,5 +763,162 @@ class ExampleUnitTest {
         assertEquals(30_000L, SettingsPreferencesRepository.MIN_APP_AGENT_TOOL_TIMEOUT_MS)
         assertEquals(1_000_000L, SettingsPreferencesRepository.DEFAULT_APP_AGENT_TOOL_TIMEOUT_MS)
         assertEquals(4_000_000L, SettingsPreferencesRepository.MAX_APP_AGENT_TOOL_TIMEOUT_MS)
+    }
+
+    @Test
+    fun videoAgentToolIsolation_strictlyAllowsOnlyVideoAndApprovedWebTools() {
+        assertEquals(9, VIDEO_AGENT_ONLY_TOOL_IDS.size)
+        assertEquals(12, VIDEO_AGENT_ALLOWED_TOOL_IDS.size)
+        assertTrue(VIDEO_AGENT_ALLOWED_TOOL_IDS.containsAll(VIDEO_AGENT_ONLY_TOOL_IDS))
+        assertTrue(VIDEO_AGENT_ALLOWED_TOOL_IDS.contains("web_search"))
+        assertTrue(VIDEO_AGENT_ALLOWED_TOOL_IDS.contains("extract_page_content"))
+        assertTrue(VIDEO_AGENT_ALLOWED_TOOL_IDS.contains("search_within_page"))
+
+        val forbidden = listOf(
+            "terminal_exec",
+            "app_write_file",
+            "app_build_apk",
+            "project_write_file",
+            "screen_tap",
+            "google_web_search",
+            "add_memory",
+            "search_files"
+        )
+        forbidden.forEach { toolId ->
+            assertFalse("Video Agent must NOT allow $toolId", toolId in VIDEO_AGENT_ALLOWED_TOOL_IDS)
+        }
+    }
+
+    @Test
+    fun videoTimelineProject_cutAndSpeedSlicingMapsIntervalsAccurately() {
+        val project = VideoTimelineProject(
+            projectId = "vp_test",
+            conversationId = "conv_vid_1",
+            sourceClip = VideoSourceClip(
+                fileName = "demo.mp4",
+                filePath = "/tmp/demo.mp4",
+                durationMs = 10_000L,
+                width = 1080,
+                height = 1920,
+                trimStartMs = 0L,
+                trimEndMs = 10_000L
+            ),
+            cuts = listOf(CutRange(startMs = 2_000L, endMs = 4_000L, reason = "silence")),
+            speedSegments = listOf(SpeedSegment(startMs = 4_000L, endMs = 8_000L, speed = 2.0f)),
+            subtitles = listOf(SubtitleSegment(startMs = 4_000L, endMs = 6_000L, text = "سلام دنیا"))
+        )
+
+        val slices = project.buildPlaybackSlices()
+        // Kept: [0..2000] @1x (2000ms), [4000..8000] @2x (2000ms), [8000..10000] @1x (2000ms) -> 6000ms total
+        assertEquals(3, slices.size)
+        assertEquals(6_000L, project.computeOutputDurationMs())
+
+        // Subtitle in source [4000..6000] falls at start of @2x slice -> output [2000..3000]
+        val mappedSub = project.mapSourceIntervalToOutput(4_000L, 6_000L, slices)!!
+        assertEquals(2_000L, mappedSub.startMs)
+        assertEquals(3_000L, mappedSub.endMs)
+
+        // Interval completely inside cut [2200..3800] resolves to null
+        assertNull(project.mapSourceIntervalToOutput(2_200L, 3_800L, slices))
+
+        // OUTPUT_TIME anchor resolves directly within total output duration
+        val outAnchored = project.resolveInterval(500L, 1_500L, TimelineAnchorSpace.OUTPUT_TIME, slices)!!
+        assertEquals(500L, outAnchored.startMs)
+        assertEquals(1_500L, outAnchored.endMs)
+    }
+
+    @Test
+    fun videoAudioSignalHelpers_detectsSilenceAndPeaksFromPcm16() {
+        val sampleRate = 16_000
+        val totalSamples = sampleRate * 3 // 3 seconds: 0-1s loud speech, 1-2s silence, 2-3s loud peak
+        val samples = ShortArray(totalSamples)
+        for (i in 0 until sampleRate) {
+            samples[i] = 6000
+        }
+        // 1s..2s stays 0 (silence for 1000ms)
+        for (i in (sampleRate * 2) until totalSamples) {
+            samples[i] = 14000
+        }
+
+        val summary = VideoAudioSignalHelpers.analyzePcm16Mono(
+            samples = samples,
+            sampleRateHz = sampleRate,
+            minSilenceDurationMs = 550L
+        )
+        assertEquals(3_000L, summary.totalDurationMs)
+        assertTrue(summary.silenceIntervals.isNotEmpty())
+        val firstSilence = summary.silenceIntervals.first()
+        assertTrue(firstSilence.startMs in 950L..1050L)
+        assertTrue(firstSilence.endMs in 1950L..2050L)
+        assertTrue(summary.peakMomentsMs.isNotEmpty())
+    }
+
+    @Test
+    fun sttProtocolHelpers_parsesWhisperGeminiAndFormatsSrt() {
+        val whisperJson = """
+            {
+              "language": "fa",
+              "duration": 4.5,
+              "text": "سلام خوش آمدید",
+              "segments": [
+                {"start": 0.2, "end": 1.8, "text": "سلام"},
+                {"start": 2.0, "end": 4.2, "text": "خوش آمدید"}
+              ]
+            }
+        """.trimIndent()
+        val parsed = SttProtocolHelpers.parseWhisperVerboseJson(
+            rawJson = whisperJson,
+            serviceId = "stt_1",
+            serviceName = "Whisper",
+            modelId = "whisper-1"
+        ).getOrThrow()
+        assertEquals("fa", parsed.language)
+        assertEquals(2, parsed.segments.size)
+        assertEquals(200L, parsed.segments[0].startMs)
+        assertEquals(1800L, parsed.segments[0].endMs)
+
+        val srt = SttProtocolHelpers.toSrt(parsed.segments)
+        assertTrue(srt.contains("00:00:00,200 --> 00:00:01,800"))
+        assertTrue(srt.contains("خوش آمدید"))
+
+        val geminiRaw = """
+            {
+              "candidates": [
+                {
+                  "content": {
+                    "parts": [
+                      {
+                        "text": "{\"language\":\"en\",\"segments\":[{\"start_ms\":100,\"end_ms\":1500,\"text\":\"Hello team\"}]}"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val gemParsed = SttProtocolHelpers.parseGeminiSttJson(
+            rawResponseJson = geminiRaw,
+            fallbackDurationMs = 2000L,
+            serviceId = "stt_2",
+            serviceName = "Gemini STT",
+            modelId = "gemini-2.5-flash"
+        ).getOrThrow()
+        assertEquals("en", gemParsed.language)
+        assertEquals("Hello team", gemParsed.segments.single().text)
+    }
+
+    @Test
+    fun videoAgentLocalization_providesPersianAndEnglishStrings() {
+        assertTrue(PersianStrings.navVideoAgent.isNotBlank())
+        assertTrue(PersianStrings.navAgents.isNotBlank())
+        assertTrue(PersianStrings.navWorkspace.isNotBlank())
+        assertTrue(PersianStrings.agentsHubTitle.isNotBlank())
+        assertTrue(PersianStrings.videoAgentSttRequiredGateMessage.isNotBlank())
+        assertTrue(PersianStrings.videoAgentTokenNoticeBody.isNotBlank())
+        assertTrue(EnglishStrings.navVideoAgent.isNotBlank())
+        assertTrue(EnglishStrings.navAgents.isNotBlank())
+        assertTrue(EnglishStrings.navWorkspace.isNotBlank())
+        assertTrue(EnglishStrings.agentsHubTitle.isNotBlank())
+        assertTrue(EnglishStrings.videoAgentSttRequiredGateMessage.isNotBlank())
     }
 }

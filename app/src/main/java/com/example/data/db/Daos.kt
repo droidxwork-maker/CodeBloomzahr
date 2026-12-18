@@ -95,6 +95,33 @@ interface ImageServiceDao {
 }
 
 @Dao
+interface SttServiceDao {
+    @Query("SELECT * FROM stt_services ORDER BY isDefault DESC, createdAt ASC")
+    fun observeSttServices(): Flow<List<SttServiceEntity>>
+
+    @Query("SELECT * FROM stt_services ORDER BY isDefault DESC, createdAt ASC")
+    suspend fun getAllSnapshot(): List<SttServiceEntity>
+
+    @Query("SELECT * FROM stt_services WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): SttServiceEntity?
+
+    @Query("SELECT * FROM stt_services WHERE isDefault = 1 LIMIT 1")
+    suspend fun getDefault(): SttServiceEntity?
+
+    @Upsert
+    suspend fun upsert(service: SttServiceEntity)
+
+    @Query("UPDATE stt_services SET isDefault = CASE WHEN id = :id THEN 1 ELSE 0 END")
+    suspend fun setDefaultSttService(id: String)
+
+    @Query("UPDATE stt_services SET defaultModelId = :modelId WHERE id = :id")
+    suspend fun updateDefaultModel(id: String, modelId: String)
+
+    @Query("DELETE FROM stt_services WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
 interface TaskDao {
     @Query("SELECT * FROM tasks ORDER BY updatedAt DESC")
     fun observeTasks(): Flow<List<TaskEntity>>

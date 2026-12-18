@@ -39,19 +39,24 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.MovieCreation
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Terminal
@@ -105,8 +110,10 @@ import com.example.R
 import com.example.ai.models.ModelCapabilities
 import com.example.ai.providers.ImageServiceProtocolHelpers
 import com.example.ai.providers.ImageServiceType
+import com.example.ai.providers.SttServiceType
 import com.example.data.db.ImageServiceEntity
 import com.example.data.db.ProviderConnectionEntity
+import com.example.data.db.SttServiceEntity
 import com.example.data.db.UsageLedgerEntity
 import com.example.localization.AppLanguage
 import com.example.localization.BidiUtils
@@ -121,6 +128,7 @@ import com.example.ui.theme.FontScalePreset
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalAgentColors
 import com.example.ui.theme.ThemeMode
+import com.example.videoagent.SubtitleStylePreset
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -144,7 +152,15 @@ internal fun AiProvidersSubpage(
     onSetDefaultImageService: (String) -> Unit,
     onDeleteImageService: (String) -> Unit,
     onTestImageService: (String) -> Unit,
-    onRefreshImageServiceModels: (String) -> Unit
+    onRefreshImageServiceModels: (String) -> Unit,
+    sttServices: List<SttServiceEntity> = emptyList(),
+    sttServiceTestStatus: Map<String, String> = emptyMap(),
+    onAddSttService: () -> Unit = {},
+    onEditSttService: (SttServiceEntity) -> Unit = {},
+    onSetDefaultSttService: (String) -> Unit = {},
+    onDeleteSttService: (String) -> Unit = {},
+    onTestSttService: (String) -> Unit = {},
+    onRefreshSttServiceModels: (String) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val agentColors = LocalAgentColors.current
@@ -612,6 +628,244 @@ internal fun AiProvidersSubpage(
                         }
                         IconButton(
                             onClick = { onDeleteImageService(svc.id) },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = strings.delete,
+                                tint = agentColors.destructive,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        HorizontalDivider(color = agentColors.cardBorder.copy(alpha = 0.6f))
+        Spacer(Modifier.height(2.dp))
+
+        // Dedicated Speech-to-Text (STT) Services Section (Required for Video Agent)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.GraphicEq,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = strings.sttServicesSectionTitle,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = strings.sttServicesOnlyNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.padding(12.dp)
+            )
+        }
+
+        val hasUsableStt = sttServices.any { svc ->
+            val type = runCatching { SttServiceType.valueOf(svc.serviceType) }.getOrNull()
+            type != null && svc.baseUrl.isNotBlank() && (!type.requiresApiKey || svc.encryptedApiKey.isNotBlank())
+        }
+
+        if (!hasUsableStt) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = agentColors.warning.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, agentColors.warning.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("stt_missing_warning_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.WarningAmber,
+                        contentDescription = null,
+                        tint = agentColors.warning,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = strings.sttMissingWarningBanner,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = onAddSttService,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 52.dp)
+                .testTag("add_stt_service_button")
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(strings.addSttService, fontWeight = FontWeight.SemiBold)
+        }
+
+        sttServices.forEach { svc ->
+            val svcType = runCatching { SttServiceType.valueOf(svc.serviceType) }.getOrNull()
+            val hasWarning = svc.connectionStatus == "NOT_CONFIGURED" ||
+                svc.connectionStatus == "AUTHENTICATION_FAILED" ||
+                svc.connectionStatus == "CONFIGURATION_ERROR"
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = if (svc.isDefault) {
+                    MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.2f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                },
+                border = BorderStroke(
+                    width = if (svc.isDefault) 1.5.dp else 1.dp,
+                    color = if (svc.isDefault) MaterialTheme.colorScheme.tertiary else agentColors.cardBorder
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("stt_service_card_${svc.id}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SettingsIconBadge(
+                            icon = Icons.Default.GraphicEq,
+                            tint = if (svc.isDefault) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = svc.displayName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (svc.isDefault) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "Default",
+                                        tint = agentColors.verified,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = svc.baseUrl.ifBlank { svcType?.displayName ?: svc.serviceType },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (hasWarning) agentColors.warning.copy(alpha = 0.16f) else agentColors.verified.copy(alpha = 0.15f)
+                        ) {
+                            Text(
+                                text = svc.connectionStatus,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (hasWarning) agentColors.warning else agentColors.verified,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ProviderMetaChip(label = svc.defaultModelId)
+                        ProviderMetaChip(label = svc.maskedApiKey)
+                        svcType?.let { ProviderMetaChip(label = it.displayName) }
+                    }
+
+                    sttServiceTestStatus[svc.id]?.let { st ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = st,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = agentColors.cardBorder.copy(alpha = 0.45f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FlowRow(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            TextButton(
+                                onClick = { onTestSttService(svc.id) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(strings.testConnection)
+                            }
+                            TextButton(
+                                onClick = { onRefreshSttServiceModels(svc.id) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.refreshModels)
+                            }
+                            if (!svc.isDefault) {
+                                TextButton(
+                                    onClick = { onSetDefaultSttService(svc.id) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text(strings.setDefaultProvider)
+                                }
+                            }
+                        }
+                        IconButton(
+                            onClick = { onEditSttService(svc) },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = strings.edit, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = { onDeleteSttService(svc.id) },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         ) {
                             Icon(
@@ -2591,4 +2845,513 @@ private fun AppAgentStepperRow(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun VideoAgentSettingsSubpage(
+    settings: AgentSettingsState,
+    imageServices: List<ImageServiceEntity> = emptyList(),
+    pollinationsActiveModel: String = "flux",
+    preferPollinationsDefault: Boolean = false,
+    onSetLimits: (Int, Int, Long) -> Unit,
+    onSetTokenLimits: (Int, Int) -> Unit,
+    onSetDefaults: (String, String, Boolean, Boolean) -> Unit,
+    onSetToolsConfig: (Boolean, Boolean, String, String) -> Unit,
+    onResetTokenNotice: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val agentColors = LocalAgentColors.current
+
+    var inputTokensText by remember(settings.videoAgentMaxInputTokens) {
+        mutableStateOf(settings.videoAgentMaxInputTokens.toString())
+    }
+    var outputTokensText by remember(settings.videoAgentMaxOutputTokens) {
+        mutableStateOf(settings.videoAgentMaxOutputTokens.toString())
+    }
+    var imageServiceId by remember(settings.videoAgentImageGenServiceId) {
+        mutableStateOf(settings.videoAgentImageGenServiceId)
+    }
+    var imageModelIdText by remember(settings.videoAgentImageGenModelId) {
+        mutableStateOf(settings.videoAgentImageGenModelId)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Isolated Studio Description
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                SettingsIconBadge(icon = Icons.Default.MovieCreation, tint = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = strings.settingsVideoAgentTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = strings.videoAgentSettingsDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // High Token Warning Advisory Card
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = agentColors.warning.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, agentColors.warning.copy(alpha = 0.48f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("video_agent_token_warning_card")
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(
+                    imageVector = Icons.Default.WarningAmber,
+                    contentDescription = null,
+                    tint = agentColors.warning,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = strings.videoAgentTokenNoticeTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = strings.videoAgentTokenNoticeBody,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = onResetTokenNotice,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("video_agent_reset_token_notice_button")
+                    ) {
+                        Text(strings.videoAgentResetTokenNotice)
+                    }
+                }
+            }
+        }
+
+        // Execution & Render Timeout Limits
+        SettingsGroupContainer(title = strings.videoAgentExecutionLimitsTitle) {
+            AppAgentStepperRow(
+                icon = Icons.Default.FormatListNumbered,
+                accent = MaterialTheme.colorScheme.primary,
+                title = strings.videoAgentMaxStepsLabel,
+                valueText = "${settings.videoAgentMaxSteps}",
+                canDecrement = settings.videoAgentMaxSteps > 12,
+                canIncrement = settings.videoAgentMaxSteps < 100,
+                onDecrement = {
+                    onSetLimits(
+                        (settings.videoAgentMaxSteps - 4).coerceAtLeast(12),
+                        settings.videoAgentMaxRetries,
+                        settings.videoAgentToolTimeoutMs
+                    )
+                },
+                onIncrement = {
+                    onSetLimits(
+                        (settings.videoAgentMaxSteps + 4).coerceAtMost(100),
+                        settings.videoAgentMaxRetries,
+                        settings.videoAgentToolTimeoutMs
+                    )
+                },
+                testTagPrefix = "video_agent_steps"
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 64.dp),
+                color = agentColors.cardBorder.copy(alpha = 0.5f)
+            )
+            AppAgentStepperRow(
+                icon = Icons.Default.Refresh,
+                accent = agentColors.info,
+                title = strings.videoAgentMaxRetriesLabel,
+                valueText = "${settings.videoAgentMaxRetries}",
+                canDecrement = settings.videoAgentMaxRetries > 1,
+                canIncrement = settings.videoAgentMaxRetries < 10,
+                onDecrement = {
+                    onSetLimits(
+                        settings.videoAgentMaxSteps,
+                        (settings.videoAgentMaxRetries - 1).coerceAtLeast(1),
+                        settings.videoAgentToolTimeoutMs
+                    )
+                },
+                onIncrement = {
+                    onSetLimits(
+                        settings.videoAgentMaxSteps,
+                        (settings.videoAgentMaxRetries + 1).coerceAtMost(10),
+                        settings.videoAgentToolTimeoutMs
+                    )
+                },
+                testTagPrefix = "video_agent_retries"
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 64.dp),
+                color = agentColors.cardBorder.copy(alpha = 0.5f)
+            )
+            val currentSec = (settings.videoAgentToolTimeoutMs / 1000L).toInt().coerceIn(60, 3600)
+            AppAgentStepperRow(
+                icon = Icons.Default.Timer,
+                accent = MaterialTheme.colorScheme.secondary,
+                title = strings.videoAgentTimeoutSecLabel,
+                valueText = "${currentSec}s",
+                canDecrement = currentSec > 60,
+                canIncrement = currentSec < 3600,
+                onDecrement = {
+                    onSetLimits(
+                        settings.videoAgentMaxSteps,
+                        settings.videoAgentMaxRetries,
+                        ((currentSec - 120).coerceAtLeast(60) * 1000L)
+                    )
+                },
+                onIncrement = {
+                    onSetLimits(
+                        settings.videoAgentMaxSteps,
+                        settings.videoAgentMaxRetries,
+                        ((currentSec + 120).coerceAtMost(3600) * 1000L)
+                    )
+                },
+                testTagPrefix = "video_agent_timeout"
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(300, 600, 1200, 1800).forEach { presetSec ->
+                    FilterChip(
+                        selected = currentSec == presetSec,
+                        onClick = {
+                            onSetLimits(
+                                settings.videoAgentMaxSteps,
+                                settings.videoAgentMaxRetries,
+                                presetSec * 1000L
+                            )
+                        },
+                        label = { Text("${presetSec}s") },
+                        modifier = Modifier.testTag("video_agent_timeout_preset_$presetSec")
+                    )
+                }
+            }
+        }
+
+        // Dedicated Video Agent Token Limits
+        SettingsGroupContainer(title = strings.videoAgentTokenLimitsTitle) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = inputTokensText,
+                        onValueChange = { inputTokensText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text(strings.maxInputTokens) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("video_agent_input_tokens_field")
+                    )
+                    OutlinedTextField(
+                        value = outputTokensText,
+                        onValueChange = { outputTokensText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text(strings.maxOutputTokens) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("video_agent_output_tokens_field")
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(32768 to 16384, 65536 to 32768, 131072 to 32768).forEach { (inVal, outVal) ->
+                        FilterChip(
+                            selected = settings.videoAgentMaxInputTokens == inVal && settings.videoAgentMaxOutputTokens == outVal,
+                            onClick = {
+                                inputTokensText = inVal.toString()
+                                outputTokensText = outVal.toString()
+                                onSetTokenLimits(inVal, outVal)
+                            },
+                            label = { Text("${inVal / 1024}K / ${outVal / 1024}K") }
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        val inTok = inputTokensText.toIntOrNull()?.coerceIn(8000, 200000) ?: settings.videoAgentMaxInputTokens
+                        val outTok = outputTokensText.toIntOrNull()?.coerceIn(4096, 65536) ?: settings.videoAgentMaxOutputTokens
+                        onSetTokenLimits(inTok, outTok)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("video_agent_save_tokens_button")
+                ) {
+                    Text(strings.save)
+                }
+            }
+        }
+
+        // Export & Timeline Defaults
+        SettingsGroupContainer(title = strings.videoAgentExportDefaultsTitle) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = strings.videoAgentResolutionLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("720p", "1080p").forEach { res ->
+                        FilterChip(
+                            selected = settings.videoAgentDefaultResolution == res,
+                            onClick = {
+                                onSetDefaults(
+                                    res,
+                                    settings.videoAgentDefaultSubtitleStyle,
+                                    settings.videoAgentDefaultAutoDucking,
+                                    settings.videoAgentAutoSaveToGallery
+                                )
+                            },
+                            label = { Text(res) },
+                            modifier = Modifier.testTag("video_agent_resolution_$res")
+                        )
+                    }
+                }
+
+                Text(
+                    text = strings.videoAgentSubtitleStyleLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SubtitleStylePreset.entries.forEach { preset ->
+                        val label = when (preset) {
+                            SubtitleStylePreset.VAZIRMATN_BOX -> strings.videoAgentSubtitleModernBox
+                            SubtitleStylePreset.MODERN_CLEAN -> strings.videoAgentSubtitleCleanOutline
+                            SubtitleStylePreset.YELLOW_CINEMA -> strings.videoAgentSubtitleYellowPop
+                            SubtitleStylePreset.MINIMAL_SHADOW -> strings.videoAgentSubtitleMinimalTop
+                        }
+                        FilterChip(
+                            selected = settings.videoAgentDefaultSubtitleStyle == preset.name,
+                            onClick = {
+                                onSetDefaults(
+                                    settings.videoAgentDefaultResolution,
+                                    preset.name,
+                                    settings.videoAgentDefaultAutoDucking,
+                                    settings.videoAgentAutoSaveToGallery
+                                )
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("video_agent_sub_preset_${preset.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 64.dp),
+                color = agentColors.cardBorder.copy(alpha = 0.5f)
+            )
+            SettingsPreferenceSwitchRow(
+                title = strings.videoAgentAutoDucking,
+                checked = settings.videoAgentDefaultAutoDucking,
+                onCheckedChange = { enabled ->
+                    onSetDefaults(
+                        settings.videoAgentDefaultResolution,
+                        settings.videoAgentDefaultSubtitleStyle,
+                        enabled,
+                        settings.videoAgentAutoSaveToGallery
+                    )
+                },
+                icon = Icons.Default.MusicNote,
+                accent = MaterialTheme.colorScheme.secondary,
+                switchTestTag = "video_agent_auto_ducking_switch"
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 64.dp),
+                color = agentColors.cardBorder.copy(alpha = 0.5f)
+            )
+            SettingsPreferenceSwitchRow(
+                title = strings.videoAgentAutoSaveGallery,
+                checked = settings.videoAgentAutoSaveToGallery,
+                onCheckedChange = { enabled ->
+                    onSetDefaults(
+                        settings.videoAgentDefaultResolution,
+                        settings.videoAgentDefaultSubtitleStyle,
+                        settings.videoAgentDefaultAutoDucking,
+                        enabled
+                    )
+                },
+                icon = Icons.Default.SaveAlt,
+                accent = agentColors.verified,
+                switchTestTag = "video_agent_auto_save_gallery_switch"
+            )
+        }
+
+        // Allowed External Tools (Strictly Web Search & Image Generation ONLY)
+        SettingsGroupContainer(title = strings.videoAgentToolsTitle) {
+            SettingsPreferenceSwitchRow(
+                title = strings.videoAgentAllowWebSearch,
+                subtitle = strings.videoAgentAllowWebSearchDesc,
+                checked = settings.videoAgentWebSearchEnabled,
+                onCheckedChange = { enabled ->
+                    onSetToolsConfig(
+                        enabled,
+                        settings.videoAgentImageGenEnabled,
+                        imageServiceId,
+                        imageModelIdText
+                    )
+                },
+                icon = Icons.Default.TravelExplore,
+                accent = agentColors.info,
+                switchTestTag = "video_agent_web_search_switch"
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 64.dp),
+                color = agentColors.cardBorder.copy(alpha = 0.5f)
+            )
+            SettingsPreferenceSwitchRow(
+                title = strings.videoAgentAllowImageGen,
+                subtitle = strings.videoAgentAllowImageGenDesc,
+                checked = settings.videoAgentImageGenEnabled,
+                onCheckedChange = { enabled ->
+                    onSetToolsConfig(
+                        settings.videoAgentWebSearchEnabled,
+                        enabled,
+                        imageServiceId,
+                        imageModelIdText
+                    )
+                },
+                icon = Icons.Default.Image,
+                accent = MaterialTheme.colorScheme.secondary,
+                switchTestTag = "video_agent_image_gen_switch"
+            )
+
+            AnimatedVisibility(visible = settings.videoAgentImageGenEnabled) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HorizontalDivider(color = agentColors.cardBorder.copy(alpha = 0.5f))
+
+                    Text(
+                        text = strings.videoAgentImageServiceLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = imageServiceId.isBlank(),
+                            onClick = {
+                                imageServiceId = ""
+                                onSetToolsConfig(
+                                    settings.videoAgentWebSearchEnabled,
+                                    settings.videoAgentImageGenEnabled,
+                                    "",
+                                    imageModelIdText
+                                )
+                            },
+                            label = { Text(strings.appBuilderIconGenAutoService) },
+                            modifier = Modifier.testTag("video_agent_image_service_auto")
+                        )
+                        FilterChip(
+                            selected = imageServiceId == ImageServiceProtocolHelpers.POLLINATIONS_SERVICE_ID,
+                            onClick = {
+                                imageServiceId = ImageServiceProtocolHelpers.POLLINATIONS_SERVICE_ID
+                                onSetToolsConfig(
+                                    settings.videoAgentWebSearchEnabled,
+                                    settings.videoAgentImageGenEnabled,
+                                    ImageServiceProtocolHelpers.POLLINATIONS_SERVICE_ID,
+                                    imageModelIdText
+                                )
+                            },
+                            label = { Text(strings.imageFallbackActiveTitle) },
+                            modifier = Modifier.testTag("video_agent_image_service_pollinations")
+                        )
+                        imageServices.forEach { svc ->
+                            FilterChip(
+                                selected = imageServiceId == svc.id,
+                                onClick = {
+                                    imageServiceId = svc.id
+                                    onSetToolsConfig(
+                                        settings.videoAgentWebSearchEnabled,
+                                        settings.videoAgentImageGenEnabled,
+                                        svc.id,
+                                        imageModelIdText
+                                    )
+                                },
+                                label = { Text(svc.displayName) },
+                                modifier = Modifier.testTag("video_agent_image_service_${svc.id}")
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = imageModelIdText,
+                        onValueChange = { imageModelIdText = it },
+                        label = { Text(strings.videoAgentImageModelLabel) },
+                        placeholder = { Text(strings.appBuilderIconGenModelPlaceholder) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("video_agent_image_model_field")
+                    )
+
+                    Button(
+                        onClick = {
+                            onSetToolsConfig(
+                                settings.videoAgentWebSearchEnabled,
+                                settings.videoAgentImageGenEnabled,
+                                imageServiceId,
+                                imageModelIdText
+                            )
+                        },
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("video_agent_save_tools_config_button")
+                    ) {
+                        Text(strings.save)
+                    }
+                }
+            }
+        }
+    }
+}
+
 

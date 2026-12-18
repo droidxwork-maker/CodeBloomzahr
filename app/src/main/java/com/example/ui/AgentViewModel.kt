@@ -17,6 +17,7 @@ import com.example.ai.models.TokenValidationResult
 import com.example.ai.providers.AudioGenerationResult
 import com.example.ai.providers.ImageServiceType
 import com.example.ai.providers.ProviderRepository
+import com.example.ai.providers.SttServiceType
 import com.example.appagent.AppAgentProjectManager
 import com.example.appagent.BuildForegroundState
 import com.example.appagent.icons.LocalIconBrowsePage
@@ -33,6 +34,7 @@ import com.example.data.db.ImageServiceEntity
 import com.example.data.db.MemoryEntity
 import com.example.data.db.MessageEntity
 import com.example.data.db.ProviderConnectionEntity
+import com.example.data.db.SttServiceEntity
 import com.example.data.db.TaskEntity
 import com.example.data.db.TaskStepEntity
 import com.example.data.db.UsageLedgerEntity
@@ -49,6 +51,9 @@ import com.example.settings.ApprovalMode
 import com.example.tool.engine.ToolManifest
 import com.example.ui.theme.FontScalePreset
 import com.example.ui.theme.ThemeMode
+import com.example.videoagent.OfflineVideoAsset
+import com.example.videoagent.VideoRenderState
+import com.example.videoagent.VideoWorkspaceSummary
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -63,6 +68,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 data class AttachedImageItem(
@@ -129,7 +135,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         },
         _chatSearchQuery
     ) { list, query ->
-        val standardAndAcc = list.filter { !it.isAppAgentSession }
+        val standardAndAcc = list.filter { !it.isAppAgentSession && !it.isVideoAgentSession }
         if (query.isBlank()) standardAndAcc
         else standardAndAcc.filter { it.title.contains(query, ignoreCase = true) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -158,6 +164,24 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         else container.database.conversationDao().observeMessages(conv.id)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val videoAgentConversations: StateFlow<List<ConversationEntity>> = allConversationsUnarchived
+        .map { list -> list.filter { it.isVideoAgentSession } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val currentVideoAgentConversationId: StateFlow<String?> = container.currentVideoAgentConversationId
+
+    val currentVideoAgentConversation: StateFlow<ConversationEntity?> = combine(
+        videoAgentConversations,
+        currentVideoAgentConversationId
+    ) { list, id ->
+        list.firstOrNull { it.id == id } ?: list.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val videoAgentMessages: StateFlow<List<MessageEntity>> = currentVideoAgentConversation.flatMapLatest { conv ->
+        if (conv == null) flowOf(emptyList())
+        else container.database.conversationDao().observeMessages(conv.id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _currentConversationId = MutableStateFlow<String?>(null)
     val currentConversationId: StateFlow<String?> = _currentConversationId.asStateFlow()
 
@@ -165,7 +189,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         conversations,
         _currentConversationId
     ) { list, id ->
-        list.firstOrNull { it.id == id && !it.isAccessibilitySession && !it.isAppAgentSession }
+        list.firstOrNull { it.id == id && !it.isAccessibilitySession && !it.isAppAgentSession && !it.isVideoAgentSession }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val messages: StateFlow<List<MessageEntity>> = _currentConversationId.flatMapLatest { convId ->
@@ -178,6 +202,12 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
 
     val imageServices: StateFlow<List<ImageServiceEntity>> = container.imageGenRepository.imageServicesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val sttServices: StateFlow<List<SttServiceEntity>> = container.sttRepository.sttServicesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val hasConfiguredSttService: StateFlow<Boolean> = container.sttRepository.hasConfiguredSttFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val pollinationsActiveModel: StateFlow<String> = container.imageGenRepository.pollinationsActiveModel
     val preferPollinationsFallback: StateFlow<Boolean> = container.imageGenRepository.preferPollinationsFallback
@@ -206,8 +236,8 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         container.incompleteRecoveryTasks,
         allConversationsUnarchived
     ) { tasksList, convs ->
-        val appAgentIds = convs.filter { it.isAppAgentSession }.map { it.id }.toSet()
-        tasksList.filterNot { it.conversationId in appAgentIds }
+        val isolatedIds = convs.filter { it.isAppAgentSession || it.isVideoAgentSession }.map { it.id }.toSet()
+        tasksList.filterNot { it.conversationId in isolatedIds }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val appAgentRecoveryTasks: StateFlow<List<TaskEntity>> = combine(
@@ -218,8 +248,20 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         tasksList.filter { it.conversationId in appAgentIds }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val videoAgentRecoveryTasks: StateFlow<List<TaskEntity>> = combine(
+        container.incompleteRecoveryTasks,
+        videoAgentConversations
+    ) { tasksList, videoConvs ->
+        val videoIds = videoConvs.map { it.id }.toSet()
+        tasksList.filter { it.conversationId in videoIds }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val activeAppAgentProject: StateFlow<AppProjectSummary?> = container.appAgentProjectManager.activeProjectSummary
     val appAgentBuildState: StateFlow<BuildForegroundState> = container.appAgentProjectManager.buildState
+
+    val videoWorkspaceSummary: StateFlow<VideoWorkspaceSummary> = container.videoAgentProjectManager.activeWorkspaceSummary
+    val videoRenderState: StateFlow<VideoRenderState> = container.videoAgentProjectManager.renderState
+    val videoOfflineAssets: StateFlow<List<OfflineVideoAsset>> = container.videoAgentProjectManager.offlineAssets
 
     private val _appProjects = MutableStateFlow<List<AppProjectSummary>>(emptyList())
     val appProjects: StateFlow<List<AppProjectSummary>> = _appProjects.asStateFlow()
@@ -271,6 +313,9 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _imageServiceTestStatus = MutableStateFlow<Map<String, String>>(emptyMap())
     val imageServiceTestStatus: StateFlow<Map<String, String>> = _imageServiceTestStatus.asStateFlow()
+
+    private val _sttServiceTestStatus = MutableStateFlow<Map<String, String>>(emptyMap())
+    val sttServiceTestStatus: StateFlow<Map<String, String>> = _sttServiceTestStatus.asStateFlow()
 
     private val _tokenValidationError = MutableStateFlow<String?>(null)
     val tokenValidationError: StateFlow<String?> = _tokenValidationError.asStateFlow()
@@ -333,9 +378,13 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
     private fun launchInitWatchers() {
         viewModelScope.launch {
             conversations.collect { list ->
-                val firstStandard = list.firstOrNull { !it.isAccessibilitySession && !it.isAppAgentSession }
+                val firstStandard = list.firstOrNull {
+                    !it.isAccessibilitySession && !it.isAppAgentSession && !it.isVideoAgentSession
+                }
                 val currentIsValidStandard = _currentConversationId.value?.let { id ->
-                    list.any { it.id == id && !it.isAccessibilitySession && !it.isAppAgentSession }
+                    list.any {
+                        it.id == id && !it.isAccessibilitySession && !it.isAppAgentSession && !it.isVideoAgentSession
+                    }
                 } ?: false
                 if (!currentIsValidStandard) {
                     _currentConversationId.value = firstStandard?.id
@@ -358,7 +407,17 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
+            videoAgentConversations.collect { list ->
+                val cur = container.currentVideoAgentConversationId.value
+                val valid = cur != null && list.any { it.id == cur }
+                if (!valid) {
+                    container.setCurrentVideoAgentConversationId(list.firstOrNull()?.id)
+                }
+            }
+        }
+        viewModelScope.launch {
             refreshAppProjectsInternal(autoSelectMostRecent = true)
+            container.videoAgentProjectManager.refreshOfflineAssets()
         }
     }
 
@@ -477,7 +536,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
     fun selectConversation(id: String) {
         val target = conversations.value.firstOrNull { it.id == id }
             ?: allConversationsUnarchived.value.firstOrNull { it.id == id }
-        if (target?.isAppAgentSession == true) {
+        if (target?.isAppAgentSession == true || target?.isVideoAgentSession == true) {
             return
         }
         if (target?.isAccessibilitySession == true) {
@@ -781,12 +840,14 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         val taskConv = allConversationsUnarchived.value.firstOrNull { it.id == task.conversationId }
             ?: conversations.value.firstOrNull { it.id == task.conversationId }
             ?: appAgentConversations.value.firstOrNull { it.id == task.conversationId }
+            ?: videoAgentConversations.value.firstOrNull { it.id == task.conversationId }
         val taskConn = connections.value.firstOrNull { it.id == taskConv?.providerConnectionId }
             ?: connections.value.firstOrNull { it.isDefault }
             ?: connections.value.firstOrNull()
         if (taskConn == null || !container.providerRepository.hasValidCredentials(taskConn)) {
             when {
                 taskConv?.isAppAgentSession == true -> container.setCurrentAppAgentConversationId(task.conversationId)
+                taskConv?.isVideoAgentSession == true -> container.setCurrentVideoAgentConversationId(task.conversationId)
                 taskConv?.isAccessibilitySession == true -> container.setCurrentAccessibilityConversationId(task.conversationId)
                 else -> _currentConversationId.value = task.conversationId
             }
@@ -795,6 +856,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         }
         when {
             taskConv?.isAppAgentSession == true -> container.setCurrentAppAgentConversationId(task.conversationId)
+            taskConv?.isVideoAgentSession == true -> container.setCurrentVideoAgentConversationId(task.conversationId)
             taskConv?.isAccessibilitySession == true -> container.setCurrentAccessibilityConversationId(task.conversationId)
             else -> _currentConversationId.value = task.conversationId
         }
@@ -981,6 +1043,57 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val models = container.imageGenRepository.refreshModels(serviceId)
             _imageServiceTestStatus.value = _imageServiceTestStatus.value + (
+                serviceId to if (models.isNotEmpty()) "Loaded ${models.size} model(s)" else "Using default model catalog"
+            )
+        }
+    }
+
+    // Dedicated Speech-to-Text (STT) Services CRUD (Required for Video Agent)
+    fun saveSttService(
+        id: String?,
+        serviceType: SttServiceType,
+        displayName: String,
+        rawApiKey: String?,
+        baseUrl: String,
+        customEndpointPath: String,
+        defaultModelId: String,
+        setAsDefault: Boolean
+    ) {
+        viewModelScope.launch {
+            container.sttRepository.saveSttService(
+                id = id,
+                serviceType = serviceType,
+                displayName = displayName,
+                rawApiKey = rawApiKey,
+                baseUrl = baseUrl,
+                customEndpointPath = customEndpointPath,
+                defaultModelId = defaultModelId,
+                setAsDefault = setAsDefault
+            )
+            _snackbarMessage.value = "STT service saved"
+        }
+    }
+
+    fun setDefaultSttService(serviceId: String) {
+        viewModelScope.launch { container.sttRepository.setDefault(serviceId) }
+    }
+
+    fun deleteSttService(serviceId: String) {
+        viewModelScope.launch { container.sttRepository.deleteSttService(serviceId) }
+    }
+
+    fun testSttService(serviceId: String) {
+        viewModelScope.launch {
+            _sttServiceTestStatus.value = _sttServiceTestStatus.value + (serviceId to "Testing...")
+            val res = container.sttRepository.testSttService(serviceId)
+            _sttServiceTestStatus.value = _sttServiceTestStatus.value + (serviceId to "${res.status.name}: ${res.message}")
+        }
+    }
+
+    fun refreshSttServiceModels(serviceId: String) {
+        viewModelScope.launch {
+            val models = container.sttRepository.refreshModels(serviceId)
+            _sttServiceTestStatus.value = _sttServiceTestStatus.value + (
                 serviceId to if (models.isNotEmpty()) "Loaded ${models.size} model(s)" else "Using default model catalog"
             )
         }
@@ -1665,6 +1778,283 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         styleHint: String
     ) = viewModelScope.launch {
         container.settingsRepo.setAppAgentIconGenConfig(enabled, serviceId, modelId, styleHint)
+    }
+
+    // Dedicated Video Agent Studio Actions & Settings
+
+    fun selectVideoAgentConversation(id: String) {
+        container.setCurrentVideoAgentConversationId(id)
+    }
+
+    fun createNewVideoAgentConversation() {
+        viewModelScope.launch {
+            container.createVideoAgentConversation()
+        }
+    }
+
+    fun deleteVideoAgentConversation(id: String) {
+        viewModelScope.launch {
+            container.database.conversationDao().deleteById(id)
+            container.database.memoryDao().deleteForConversation(id)
+            container.videoAgentProjectManager.deleteProjectData(id)
+            if (container.currentVideoAgentConversationId.value == id) {
+                container.setCurrentVideoAgentConversationId(null)
+            }
+        }
+    }
+
+    fun setVideoAgentConversationProviderAndModel(connectionId: String, modelId: String) {
+        viewModelScope.launch {
+            val conv = currentVideoAgentConversation.value ?: container.createVideoAgentConversation()
+            container.setConversationProviderAndModel(conv.id, connectionId, modelId)
+        }
+    }
+
+    private fun activeConnectionForVideoAgentChat(): ProviderConnectionEntity? {
+        val conv = currentVideoAgentConversation.value
+        return connections.value.firstOrNull { it.id == conv?.providerConnectionId }
+            ?: connections.value.firstOrNull { it.isDefault }
+            ?: connections.value.firstOrNull()
+    }
+
+    fun sendVideoAgentMessage(rawText: String) {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return
+
+        refreshCapabilities()
+        val strings = LocalizationRegistry.getStrings(AppLanguage.resolveEffective(settings.value.language))
+        if (!container.permissionManager.areAllPermissionsGranted()) {
+            _snackbarMessage.value = strings.allPermissionsRequiredWarning
+            return
+        }
+
+        val activeConn = activeConnectionForVideoAgentChat()
+        if (activeConn == null || !container.providerRepository.hasValidCredentials(activeConn)) {
+            notifyMissingApiKey(activeConn?.displayName)
+            return
+        }
+
+        viewModelScope.launch {
+            if (!container.sttRepository.hasConfiguredSttService()) {
+                _snackbarMessage.value = strings.videoAgentSttRequiredGateMessage
+                return@launch
+            }
+            container.submitUserMessage(
+                initialConvId = currentVideoAgentConversation.value?.id,
+                trimmedInput = trimmed,
+                attachedImages = emptyList(),
+                fileHints = emptyList(),
+                settingsSnapshot = settings.value,
+                sessionType = ConversationEntity.SESSION_TYPE_VIDEO_AGENT,
+                onConversationReady = { createdId -> container.setCurrentVideoAgentConversationId(createdId) },
+                onSnackbar = { msg -> _snackbarMessage.value = msg }
+            )
+        }
+    }
+
+    fun retryFailedVideoAgentMessage(errorMessageId: String) {
+        val convId = currentVideoAgentConversation.value?.id ?: return
+        refreshCapabilities()
+        val strings = LocalizationRegistry.getStrings(AppLanguage.resolveEffective(settings.value.language))
+        if (!container.permissionManager.areAllPermissionsGranted()) {
+            _snackbarMessage.value = strings.allPermissionsRequiredWarning
+            return
+        }
+        val activeConn = activeConnectionForVideoAgentChat()
+        if (activeConn == null || !container.providerRepository.hasValidCredentials(activeConn)) {
+            notifyMissingApiKey(activeConn?.displayName)
+            return
+        }
+        viewModelScope.launch {
+            if (!container.sttRepository.hasConfiguredSttService()) {
+                _snackbarMessage.value = strings.videoAgentSttRequiredGateMessage
+                return@launch
+            }
+            container.retryFailedMessage(
+                convId = convId,
+                errorMessageId = errorMessageId,
+                settingsSnapshot = settings.value,
+                onSnackbar = { msg -> _snackbarMessage.value = msg }
+            )
+        }
+    }
+
+    fun resumeVideoAgentWithProviderModel(
+        connectionId: String,
+        modelId: String,
+        errorMessageId: String? = null
+    ) {
+        val convId = currentVideoAgentConversation.value?.id ?: return
+        refreshCapabilities()
+        val strings = LocalizationRegistry.getStrings(AppLanguage.resolveEffective(settings.value.language))
+        if (!container.permissionManager.areAllPermissionsGranted()) {
+            _snackbarMessage.value = strings.allPermissionsRequiredWarning
+            return
+        }
+        val targetConn = connections.value.firstOrNull { it.id == connectionId }
+        if (targetConn == null || !container.providerRepository.hasValidCredentials(targetConn)) {
+            notifyMissingApiKey(targetConn?.displayName)
+            return
+        }
+        viewModelScope.launch {
+            if (!container.sttRepository.hasConfiguredSttService()) {
+                _snackbarMessage.value = strings.videoAgentSttRequiredGateMessage
+                return@launch
+            }
+            container.resumeWithProviderAndModel(
+                convId = convId,
+                connectionId = connectionId,
+                modelId = modelId,
+                errorMessageId = errorMessageId,
+                settingsSnapshot = settings.value,
+                onSnackbar = { msg -> _snackbarMessage.value = msg }
+            )
+        }
+    }
+
+    fun importVideoToActiveSession(uri: Uri) {
+        viewModelScope.launch {
+            val s = settings.value
+            val conv = currentVideoAgentConversation.value ?: container.createVideoAgentConversation()
+            container.videoAgentProjectManager.importVideoFromUri(conv.id, uri, s)
+                .onSuccess { proj ->
+                    val clip = proj.sourceClip
+                    _snackbarMessage.value = if (clip != null) {
+                        "${clip.fileName} (${clip.width}x${clip.height})"
+                    } else {
+                        "Video imported"
+                    }
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = localizedErrorMessage(err.localizedMessage, err)
+                }
+        }
+    }
+
+    fun importAudioAsset(uri: Uri, titleOverride: String? = null) {
+        viewModelScope.launch {
+            container.videoAgentProjectManager.importAudioAssetFromUri(uri, titleOverride)
+                .onSuccess { asset ->
+                    _snackbarMessage.value = "${asset.title} (${asset.durationMs / 1000}s)"
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = localizedErrorMessage(err.localizedMessage, err)
+                }
+        }
+    }
+
+    fun deleteOfflineVideoAsset(assetId: String) {
+        viewModelScope.launch {
+            container.videoAgentProjectManager.deleteOfflineAsset(assetId)
+        }
+    }
+
+    fun renderCurrentTimelineToMp4() {
+        val convId = currentVideoAgentConversation.value?.id ?: return
+        if (videoRenderState.value is VideoRenderState.Rendering) return
+        viewModelScope.launch {
+            val s = settings.value
+            val project = container.videoAgentProjectManager.loadOrCreateProject(convId, s)
+            if (project.sourceClip == null) {
+                _snackbarMessage.value = "Pick a source video first."
+                return@launch
+            }
+            val outFile = File(
+                container.videoAgentProjectManager.exportsDir(convId),
+                "edited_${System.currentTimeMillis()}.mp4"
+            )
+            container.videoAgentProjectManager.setRenderState(VideoRenderState.Rendering(0f, "Starting MP4 render..."))
+            val res = container.videoRenderEngine.renderProjectToMp4(
+                project = project,
+                outputMp4File = outFile,
+                tempDir = container.videoAgentProjectManager.projectDir(convId)
+            ) { progress, stage ->
+                container.videoAgentProjectManager.setRenderState(VideoRenderState.Rendering(progress, stage))
+            }
+            res.onSuccess { renderedFile ->
+                val updated = project.copy(lastRenderedPath = renderedFile.absolutePath)
+                container.videoAgentProjectManager.saveProject(updated)
+                val galleryPath = if (s.videoAgentAutoSaveToGallery) {
+                    container.videoAgentProjectManager.saveRenderedVideoToGallery(renderedFile).getOrNull()
+                } else null
+                container.videoAgentProjectManager.setRenderState(
+                    VideoRenderState.Completed(
+                        outputFilePath = renderedFile.absolutePath,
+                        durationMs = updated.computeOutputDurationMs(),
+                        sizeBytes = renderedFile.length()
+                    )
+                )
+                _snackbarMessage.value = if (!galleryPath.isNullOrBlank()) {
+                    "MP4 rendered & saved: $galleryPath"
+                } else {
+                    "MP4 rendered (${renderedFile.length() / 1024} KB)"
+                }
+            }.onFailure { err ->
+                val msg = localizedErrorMessage(err.localizedMessage, err)
+                container.videoAgentProjectManager.setRenderState(VideoRenderState.Failed(msg))
+                _snackbarMessage.value = msg
+            }
+        }
+    }
+
+    fun saveRenderedVideoToGallery() {
+        val path = videoWorkspaceSummary.value.renderedOutputPath ?: return
+        viewModelScope.launch {
+            val strings = LocalizationRegistry.getStrings(AppLanguage.resolveEffective(settings.value.language))
+            container.videoAgentProjectManager.saveRenderedVideoToGallery(File(path))
+                .onSuccess { savedLabel ->
+                    _snackbarMessage.value = "${strings.videoAgentSavedGalleryPrefix} $savedLabel"
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = localizedErrorMessage(err.localizedMessage, err)
+                }
+        }
+    }
+
+    fun buildRenderedVideoShareIntent(): Intent? {
+        val path = videoWorkspaceSummary.value.renderedOutputPath ?: return null
+        return container.videoAgentProjectManager.buildShareIntent(File(path))
+    }
+
+    fun acknowledgeVideoAgentTokenNotice() = viewModelScope.launch {
+        container.settingsRepo.setVideoAgentTokenNoticeAcknowledged(true)
+    }
+
+    fun resetVideoAgentTokenNotice() = viewModelScope.launch {
+        container.settingsRepo.setVideoAgentTokenNoticeAcknowledged(false)
+    }
+
+    fun setVideoAgentLimits(maxSteps: Int, maxRetries: Int, toolTimeoutMs: Long) =
+        viewModelScope.launch {
+            container.settingsRepo.setVideoAgentLimits(maxSteps, maxRetries, toolTimeoutMs)
+        }
+
+    fun setVideoAgentTokenLimits(maxInput: Int, maxOutput: Int) =
+        viewModelScope.launch {
+            container.settingsRepo.setVideoAgentTokenLimits(maxInput, maxOutput)
+        }
+
+    fun setVideoAgentDefaults(
+        resolution: String,
+        subtitleStyle: String,
+        autoDucking: Boolean,
+        autoSaveToGallery: Boolean
+    ) = viewModelScope.launch {
+        container.settingsRepo.setVideoAgentDefaults(resolution, subtitleStyle, autoDucking, autoSaveToGallery)
+    }
+
+    fun setVideoAgentToolsConfig(
+        webSearchEnabled: Boolean,
+        imageGenEnabled: Boolean,
+        imageGenServiceId: String,
+        imageGenModelId: String
+    ) = viewModelScope.launch {
+        container.settingsRepo.setVideoAgentToolsConfig(
+            webSearchEnabled,
+            imageGenEnabled,
+            imageGenServiceId,
+            imageGenModelId
+        )
     }
 
     override fun onCleared() {

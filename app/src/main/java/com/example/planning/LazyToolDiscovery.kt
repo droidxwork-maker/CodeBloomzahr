@@ -84,6 +84,17 @@ object LazyToolDiscovery {
         "app_read_build_log" to "Read paginated or error-filtered .ide/last-build.log",
         "app_install_apk" to "Install built APK onto device via PackageInstaller/FileProvider",
 
+        // Video Agent Studio
+        "video_inspect_project" to "Inspect video metadata, timeline edits, silences & transcript",
+        "video_transcribe_audio" to "Transcribe video speech via STT with ms timestamps & silences",
+        "video_analyze_scenes" to "Detect speaker faces (ML Kit) & safe non-overlapping graphic zones",
+        "video_edit_timeline" to "Apply cuts, speed, crop, subtitles, overlays, filters & music mix",
+        "video_preview_frame" to "Render composite PNG preview frame at timestamp for check",
+        "video_generate_overlay_image" to "Generate AI sticker/graphic PNG saved to offline overlays library",
+        "video_download_audio_asset" to "Download HTTPS audio track into persistent offline music folder",
+        "video_list_saved_assets" to "List saved offline music & overlay graphics for reuse",
+        "video_render_export" to "Render final edited H.264/AAC MP4 & optionally save to gallery",
+
         // Companion Actions
         "share_content" to "Open Android Share Sheet for text or 1+ workspace/device files",
         "compose_communication_intent" to "Pre-fill dialer, SMS, or Email composer for user to send",

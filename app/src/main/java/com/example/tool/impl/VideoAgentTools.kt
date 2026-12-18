@@ -1,0 +1,1196 @@
+package com.example.tool.impl
+
+import com.example.ai.providers.ImageGenerationRepository
+import com.example.ai.providers.SttRepository
+import com.example.security.SecurityGuards
+import com.example.settings.SettingsPreferencesRepository
+import com.example.tool.engine.AgentTool
+import com.example.tool.engine.RiskLevel
+import com.example.tool.engine.ToolCategory
+import com.example.tool.engine.ToolExecutionContext
+import com.example.tool.engine.ToolExecutionOutput
+import com.example.tool.engine.ToolExecutionType
+import com.example.tool.engine.ToolManifest
+import com.example.tool.engine.VerificationStrategy
+import com.example.videoagent.AnimationPreset
+import com.example.videoagent.AspectRatioPreset
+import com.example.videoagent.ColorFilterPreset
+import com.example.videoagent.CutRange
+import com.example.videoagent.ImageOverlayItem
+import com.example.videoagent.OfflineAssetType
+import com.example.videoagent.SpeedSegment
+import com.example.videoagent.SubtitleSegment
+import com.example.videoagent.SubtitleStylePreset
+import com.example.videoagent.TextCalloutItem
+import com.example.videoagent.TimelineAnchorSpace
+import com.example.videoagent.VideoAgentProjectManager
+import com.example.videoagent.VideoAnalysisEngine
+import com.example.videoagent.VideoRenderEngine
+import com.example.videoagent.VideoRenderState
+import com.example.videoagent.VideoTimelineProject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.withContext
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.InetAddress
+import java.net.URI
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.math.max
+import kotlin.math.min
+
+val VIDEO_AGENT_ONLY_TOOL_IDS = setOf(
+    "video_inspect_project",
+    "video_transcribe_audio",
+    "video_analyze_scenes",
+    "video_edit_timeline",
+    "video_preview_frame",
+    "video_generate_overlay_image",
+    "video_download_audio_asset",
+    "video_list_saved_assets",
+    "video_render_export"
+)
+
+val VIDEO_AGENT_WEB_TOOL_IDS = setOf(
+    "web_search",
+    "extract_page_content",
+    "search_within_page"
+)
+
+val VIDEO_AGENT_ALLOWED_TOOL_IDS: Set<String> =
+    VIDEO_AGENT_ONLY_TOOL_IDS + VIDEO_AGENT_WEB_TOOL_IDS
+
+private fun vidSchema(
+    props: Map<String, JSONObject>,
+    required: List<String> = emptyList()
+): JSONObject {
+    val p = JSONObject()
+    props.forEach { (k, v) -> p.put(k, v) }
+    return JSONObject()
+        .put("type", "object")
+        .put("properties", p)
+        .put("required", JSONArray(required))
+}
+
+private fun vidStr(desc: String) = JSONObject().put("type", "string").put("description", desc)
+private fun vidInt(desc: String) = JSONObject().put("type", "integer").put("description", desc)
+private fun vidNum(desc: String) = JSONObject().put("type", "number").put("description", desc)
+private fun vidBool(desc: String) = JSONObject().put("type", "boolean").put("description", desc)
+private fun vidArr(desc: String, itemObj: JSONObject) = JSONObject()
+    .put("type", "array")
+    .put("description", desc)
+    .put("items", itemObj)
+
+private fun vidFail(context: ToolExecutionContext, userMsg: String, err: String): ToolExecutionOutput =
+    ToolExecutionOutput(
+        callId = context.executionId,
+        executionId = context.executionId,
+        success = false,
+        structuredJson = JSONObject().put("error", err),
+        summaryForUser = userMsg,
+        summaryForModel = err,
+        errorMessage = err
+    )
+
+fun buildVideoAgentTools(
+    projectManager: VideoAgentProjectManager,
+    analysisEngine: VideoAnalysisEngine,
+    renderEngine: VideoRenderEngine,
+    sttRepository: SttRepository,
+    imageGenRepository: ImageGenerationRepository? = null,
+    settingsRepo: SettingsPreferencesRepository? = null
+): List<AgentTool> = listOf(
+
+    // 1. Inspect project metadata, timeline, silence peaks & transcript
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_inspect_project",
+            displayName = "Inspect Video Project",
+            description = "Inspects the active Video Agent project: source video metadata (duration, width, height, audio), current timeline edits (cuts, speeds, subtitles, overlays, callouts, color, music), cached transcript status, and optional audio silence/peak analysis.",
+            category = ToolCategory.VIDEO,
+            executionType = ToolExecutionType.LOCAL_NATIVE,
+            inputSchema = vidSchema(
+                mapOf(
+                    "include_audio_analysis" to vidBool("If true, runs fast PCM RMS energy analysis to report silence intervals and beat/energy peak timestamps (default true).")
+                )
+            ),
+            riskLevel = RiskLevel.READ_ONLY,
+            verificationStrategy = VerificationStrategy.NONE_READ_ONLY
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val convId = context.conversationId.ifBlank { return vidFail(context, "Missing conversation ID", "conversationId is blank") }
+            val settings = settingsRepo?.settingsFlow?.firstOrNull()
+            val project = projectManager.loadOrCreateProject(convId, settings)
+            val clip = project.sourceClip
+                ?: return vidFail(
+                    context,
+                    "No source video uploaded yet.",
+                    "No video has been attached to this Video Agent chat yet. Ask the user to attach or upload a video using the Pick Video button."
+                )
+            val srcFile = File(clip.filePath)
+            if (!srcFile.exists()) {
+                return vidFail(context, "Source video missing on disk", "Source video file missing at ${clip.filePath}")
+            }
+
+            val includeAudio = args.optBoolean("include_audio_analysis", true)
+            val wavTmp = projectManager.tempWavFile(convId, "inspect_pcm.wav")
+            val audioSummary = if (includeAudio && clip.hasAudio) {
+                val (ok, summary) = analysisEngine.extractAudioWavForStt(srcFile, wavTmp)
+                runCatching { wavTmp.delete() }
+                if (ok) summary else null
+            } else null
+
+            val transcript = projectManager.loadTranscript(convId)
+            val sttConfigured = sttRepository.hasConfiguredSttService()
+            val out = JSONObject()
+                .put("conversation_id", convId)
+                .put("stt_configured", sttConfigured)
+                .put("source_video", clip.toJson())
+                .put("output_duration_ms", project.computeOutputDurationMs())
+                .put("aspect_ratio", project.aspectRatio.name)
+                .put("export_resolution", project.exportResolution)
+                .put("subtitle_style", project.subtitleStyle.name)
+                .put("color_grade", project.colorGrade.toJson())
+                .put("audio_mix", project.audioMix.toJson())
+                .put("cuts_count", project.cuts.size)
+                .put("speed_segments_count", project.speedSegments.size)
+                .put("subtitles_count", project.subtitles.size)
+                .put("image_overlays_count", project.imageOverlays.size)
+                .put("text_callouts_count", project.textCallouts.size)
+                .put("has_transcript", transcript != null)
+                .put("last_rendered_path", project.lastRenderedPath ?: JSONObject.NULL)
+
+            if (transcript != null) {
+                out.put("transcript_language", transcript.language)
+                    .put("transcript_segments_count", transcript.segments.size)
+                    .put("transcript_preview", transcript.fullText.take(400))
+            }
+            if (audioSummary != null) {
+                val silArr = JSONArray().apply {
+                    audioSummary.silenceIntervals.forEach { s ->
+                        put(JSONObject().put("start_ms", s.startMs).put("end_ms", s.endMs).put("duration_ms", s.durationMs))
+                    }
+                }
+                val peaksArr = JSONArray().apply { audioSummary.peakMomentsMs.forEach { put(it) } }
+                out.put("silence_intervals", silArr)
+                out.put("audio_peak_moments_ms", peaksArr)
+            }
+
+            return ToolExecutionOutput(
+                callId = context.executionId,
+                executionId = context.executionId,
+                success = true,
+                structuredJson = out,
+                summaryForUser = "Inspected '${clip.fileName}' (${clip.durationMs / 1000}s, ${clip.width}x${clip.height})",
+                summaryForModel = out.toString(),
+                targetPathOrScope = clip.filePath
+            )
+        }
+    },
+
+    // 2. Transcribe speech audio via configured STT provider (HARD-GATED)
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_transcribe_audio",
+            displayName = "Transcribe Video Audio (STT)",
+            description = "Extracts the video's spoken audio and transcribes it using the user's configured Speech-to-Text (STT) provider with exact millisecond timestamps and silence gaps for subtitles and jump-cuts.",
+            category = ToolCategory.VIDEO,
+            executionType = ToolExecutionType.AI_MODEL,
+            networkRequirement = true,
+            offlineCapable = false,
+            timeoutMs = 180_000L,
+            inputSchema = vidSchema(
+                mapOf(
+                    "language_hint" to vidStr("Optional ISO language code (e.g., 'fa' for Persian, 'en' for English, 'ar' for Arabic) or empty for auto-detect."),
+                    "prompt_hint" to vidStr("Optional domain terms or speaker names to improve transcription spelling."),
+                    "force_refresh" to vidBool("If true, ignores cached transcript and re-runs STT (default false).")
+                )
+            ),
+            riskLevel = RiskLevel.LOW_RISK,
+            verificationStrategy = VerificationStrategy.STATE_PERSISTED
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val convId = context.conversationId.ifBlank { return vidFail(context, "Missing conversation ID", "conversationId is blank") }
+            if (!sttRepository.hasConfiguredSttService()) {
+                return vidFail(
+                    context,
+                    "Speech-to-Text provider not configured.",
+                    "STT provider is required before video editing or transcription can run. Instruct the user to add an STT API key in Settings -> AI Providers -> Speech-to-Text."
+                )
+            }
+            val project = projectManager.loadOrCreateProject(convId)
+            val clip = project.sourceClip
+                ?: return vidFail(context, "No video attached.", "No source video attached to this conversation.")
+            val srcFile = File(clip.filePath)
+            if (!srcFile.exists()) return vidFail(context, "Video missing on disk.", "Source video file missing.")
+            if (!clip.hasAudio) return vidFail(context, "Video has no audio track.", "The uploaded video has no audio track to transcribe.")
+
+            val forceRefresh = args.optBoolean("force_refresh", false)
+            if (!forceRefresh) {
+                val cached = projectManager.loadTranscript(convId)
+                if (cached != null && cached.segments.isNotEmpty()) {
+                    val cachedJson = transcriptToJson(cached, null)
+                    return ToolExecutionOutput(
+                        callId = context.executionId,
+                        executionId = context.executionId,
+                        success = true,
+                        structuredJson = cachedJson,
+                        summaryForUser = "Loaded cached STT transcript (${cached.segments.size} segments, ${cached.language})",
+                        summaryForModel = cachedJson.toString(),
+                        targetPathOrScope = convId,
+                        evidenceJson = JSONObject().put("cached", true).put("segments", cached.segments.size)
+                    )
+                }
+            }
+
+            val wavFile = projectManager.tempWavFile(convId, "stt_extract.wav")
+            return try {
+                val (extractedOk, audioSummary) = analysisEngine.extractAudioWavForStt(srcFile, wavFile)
+                if (!extractedOk || !wavFile.exists()) {
+                    return vidFail(context, "Audio extraction failed.", "Could not decode audio track from video.")
+                }
+                val sttResult = sttRepository.transcribeAudioFile(
+                    audioFile = wavFile,
+                    languageHint = args.optString("language_hint").takeIf { it.isNotBlank() },
+                    promptHint = args.optString("prompt_hint").takeIf { it.isNotBlank() },
+                    fallbackDurationMs = clip.durationMs
+                ).getOrElse { err ->
+                    return vidFail(context, "STT failed: ${err.message}", err.message ?: "STT transcription failed")
+                }
+
+                projectManager.saveTranscript(convId, sttResult)
+                val outJson = transcriptToJson(sttResult, audioSummary)
+                ToolExecutionOutput(
+                    callId = context.executionId,
+                    executionId = context.executionId,
+                    success = true,
+                    structuredJson = outJson,
+                    summaryForUser = "Transcribed ${sttResult.segments.size} timestamped segments (${sttResult.language}) via ${sttResult.serviceName}",
+                    summaryForModel = outJson.toString(),
+                    targetPathOrScope = convId,
+                    evidenceJson = JSONObject()
+                        .put("service", sttResult.serviceName)
+                        .put("model", sttResult.modelId)
+                        .put("segments", sttResult.segments.size)
+                )
+            } finally {
+                runCatching { wavFile.delete() }
+            }
+        }
+
+        private fun transcriptToJson(
+            transcript: com.example.ai.providers.SttTranscriptResult,
+            audioSummary: com.example.videoagent.AudioAnalysisSummary?
+        ): JSONObject {
+            val segArr = JSONArray().apply {
+                transcript.segments.forEach { s ->
+                    put(
+                        JSONObject()
+                            .put("index", s.index)
+                            .put("start_ms", s.startMs)
+                            .put("end_ms", s.endMs)
+                            .put("text", s.text)
+                    )
+                }
+            }
+            val out = JSONObject()
+                .put("language", transcript.language)
+                .put("duration_ms", transcript.durationMs)
+                .put("service", transcript.serviceName)
+                .put("model", transcript.modelId)
+                .put("full_text", transcript.fullText)
+                .put("segments_count", transcript.segments.size)
+                .put("segments", segArr)
+            if (audioSummary != null) {
+                val silArr = JSONArray().apply {
+                    audioSummary.silenceIntervals.forEach { s ->
+                        put(JSONObject().put("start_ms", s.startMs).put("end_ms", s.endMs).put("duration_ms", s.durationMs))
+                    }
+                }
+                out.put("silence_intervals", silArr)
+                out.put("audio_peak_moments_ms", JSONArray().apply { audioSummary.peakMomentsMs.forEach { put(it) } })
+            }
+            return out
+        }
+    },
+
+    // 3. ML Kit Face Detection & Safe Overlay Zones
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_analyze_scenes",
+            displayName = "Analyze Scenes & Faces (ML Kit)",
+            description = "Runs on-device ML Kit Face Detection across sampled keyframes to return normalized speaker face bounding boxes, safe non-overlapping graphic zones (x_fraction, y_fraction), and recommended subtitle vertical position.",
+            category = ToolCategory.VIDEO,
+            executionType = ToolExecutionType.LOCAL_LIBRARY,
+            inputSchema = vidSchema(
+                mapOf(
+                    "sample_count" to vidInt("Number of keyframes to sample evenly across the video (1..10, default 5).")
+                )
+            ),
+            riskLevel = RiskLevel.READ_ONLY,
+            verificationStrategy = VerificationStrategy.NONE_READ_ONLY
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val convId = context.conversationId.ifBlank { return vidFail(context, "Missing conversation ID", "conversationId is blank") }
+            val project = projectManager.loadOrCreateProject(convId)
+            val clip = project.sourceClip ?: return vidFail(context, "No source video.", "No source video attached.")
+            val srcFile = File(clip.filePath)
+            if (!srcFile.exists()) return vidFail(context, "Source video missing.", "Source video file missing.")
+
+            val samples = args.optInt("sample_count", 5).coerceIn(1, 10)
+            val analyses = analysisEngine.analyzeScenesWithMlKit(srcFile, samples)
+
+            val keyframesJson = JSONArray().apply {
+                analyses.forEach { kf ->
+                    put(
+                        JSONObject()
+                            .put("timestamp_ms", kf.timestampMs)
+                            .put("recommended_subtitle_y_fraction", kf.recommendedSubtitleYFraction.toDouble())
+                            .put("faces", JSONArray().apply {
+                                kf.faces.forEach { f ->
+                                    put(
+                                        JSONObject()
+                                            .put("left", f.left.toDouble())
+                                            .put("top", f.top.toDouble())
+                                            .put("right", f.right.toDouble())
+                                            .put("bottom", f.bottom.toDouble())
+                                    )
+                                }
+                            })
+                            .put("safe_zones", JSONArray().apply {
+                                kf.safeZones.forEach { z ->
+                                    put(
+                                        JSONObject()
+                                            .put("name", z.name)
+                                            .put("x_fraction", z.xFraction.toDouble())
+                                            .put("y_fraction", z.yFraction.toDouble())
+                                    )
+                                }
+                            })
+                    )
+                }
+            }
+
+            // Compute consensus safe zone & subtitle Y across all keyframes
+            val allSubY = analyses.map { it.recommendedSubtitleYFraction }
+            val consensusSubtitleY = if (allSubY.any { it < 0.3f }) 0.14f else 0.84f
+            val allZoneCounts = analyses.flatMap { it.safeZones }.groupingBy { it.name }.eachCount()
+            val bestZoneName = allZoneCounts.maxByOrNull { it.value }?.key
+            val bestZone = analyses.flatMap { it.safeZones }.firstOrNull { it.name == bestZoneName }
+
+            val out = JSONObject()
+                .put("keyframes_analyzed", analyses.size)
+                .put("consensus_subtitle_y_fraction", consensusSubtitleY.toDouble())
+                .put(
+                    "top_recommended_overlay_zone",
+                    bestZone?.let {
+                        JSONObject()
+                            .put("name", it.name)
+                            .put("x_fraction", it.xFraction.toDouble())
+                            .put("y_fraction", it.yFraction.toDouble())
+                    } ?: JSONObject().put("name", "TOP_RIGHT").put("x_fraction", 0.78).put("y_fraction", 0.18)
+                )
+                .put("keyframes", keyframesJson)
+
+            val totalFaces = analyses.sumOf { it.faces.size }
+            return ToolExecutionOutput(
+                callId = context.executionId,
+                executionId = context.executionId,
+                success = true,
+                structuredJson = out,
+                summaryForUser = "Analyzed ${analyses.size} keyframes via ML Kit ($totalFaces face detection(s))",
+                summaryForModel = out.toString(),
+                targetPathOrScope = clip.filePath
+            )
+        }
+    },
+
+    // 4. Unified Non-Destructive Timeline Editor
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_edit_timeline",
+            displayName = "Edit Video Timeline",
+            description = "Applies non-destructive edits to the active video project timeline: trim, cut ranges or auto-cut silences, speed segments, aspect ratio (ORIGINAL/9:16/16:9/1:1), subtitles & style (or auto-fill from transcript), animated PNG image overlays, animated text callout cards, color filters, and background music with speech auto-ducking.",
+            category = ToolCategory.VIDEO,
+            executionType = ToolExecutionType.LOCAL_NATIVE,
+            inputSchema = vidSchema(
+                mapOf(
+                    "trim_start_ms" to vidInt("Trim video start in source ms."),
+                    "trim_end_ms" to vidInt("Trim video end in source ms."),
+                    "clear_cuts" to vidBool("If true, clears existing cut ranges before adding new ones."),
+                    "auto_cut_silences" to vidBool("If true, automatically adds cuts for silence intervals longer than min_silence_cut_ms."),
+                    "min_silence_cut_ms" to vidInt("Minimum silence duration to auto-cut when auto_cut_silences=true (default 700ms)."),
+                    "add_cuts" to vidArr("Array of {start_ms, end_ms, reason} source intervals to remove.", JSONObject().put("type", "object")),
+                    "remove_cut_ids" to vidArr("Array of cut IDs to remove.", JSONObject().put("type", "string")),
+                    "clear_speed_segments" to vidBool("If true, clears existing speed segments."),
+                    "add_speed_segments" to vidArr("Array of {start_ms, end_ms, speed} (0.25..4.0).", JSONObject().put("type", "object")),
+                    "aspect_ratio" to vidStr("ORIGINAL, 9:16, 16:9, or 1:1."),
+                    "export_resolution" to vidStr("720p or 1080p."),
+                    "subtitle_style" to vidStr("VAZIRMATN_BOX, MODERN_CLEAN, YELLOW_CINEMA, or MINIMAL_SHADOW."),
+                    "clear_subtitles" to vidBool("If true, removes existing subtitles before applying new ones."),
+                    "auto_fill_subtitles_from_transcript" to vidBool("If true, populates subtitles automatically from the saved STT transcript."),
+                    "subtitle_y_fraction" to vidNum("Optional vertical center fraction for auto-filled subtitles (0.10..0.92, default 0.84)."),
+                    "add_subtitles" to vidArr("Array of {start_ms, end_ms, text, y_fraction, font_scale, anchor_space}.", JSONObject().put("type", "object")),
+                    "clear_image_overlays" to vidBool("If true, removes existing image overlays before adding new ones."),
+                    "add_image_overlays" to vidArr("Array of {asset_id, start_ms, end_ms, x_fraction, y_fraction, width_fraction, opacity, animation(NONE/FADE/POP/SLIDE_UP/SLIDE_DOWN/SLIDE_LEFT/SLIDE_RIGHT), anchor_space}.", JSONObject().put("type", "object")),
+                    "clear_text_callouts" to vidBool("If true, removes existing text callout cards before adding new ones."),
+                    "add_text_callouts" to vidArr("Array of {text, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, animation, anchor_space}.", JSONObject().put("type", "object")),
+                    "color_preset" to vidStr("NONE, CINEMATIC_WARM, COOL_TEAL, VINTAGE_FILM, HIGH_CONTRAST_BW, or VIBRANT_POP."),
+                    "brightness" to vidNum("Brightness adjustment (-0.4 to 0.4)."),
+                    "contrast" to vidNum("Contrast multiplier (0.6 to 1.6)."),
+                    "saturation" to vidNum("Saturation multiplier (0.0 to 1.8)."),
+                    "original_volume" to vidNum("Original video audio gain (0.0 to 2.0)."),
+                    "music_asset_id" to vidStr("Saved offline music asset ID or filename from video_list_saved_assets / video_download_audio_asset."),
+                    "clear_music" to vidBool("If true, removes attached background music."),
+                    "music_volume" to vidNum("Background music volume (0.0 to 1.2, default 0.35)."),
+                    "music_start_offset_ms" to vidInt("Offset into music track in ms."),
+                    "auto_duck_on_speech" to vidBool("Automatically lower music volume during speech/subtitles."),
+                    "fade_in_ms" to vidInt("Music fade-in duration in ms."),
+                    "fade_out_ms" to vidInt("Music fade-out duration in ms.")
+                )
+            ),
+            riskLevel = RiskLevel.LOW_RISK,
+            verificationStrategy = VerificationStrategy.STATE_PERSISTED
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val convId = context.conversationId.ifBlank { return vidFail(context, "Missing conversation ID", "conversationId is blank") }
+            val settings = settingsRepo?.settingsFlow?.firstOrNull()
+            var project = projectManager.loadOrCreateProject(convId, settings)
+            var clip = project.sourceClip
+                ?: return vidFail(context, "No source video.", "Attach a video first before editing the timeline.")
+
+            // Trim
+            val nextTrimStart = if (args.has("trim_start_ms")) {
+                args.optLong("trim_start_ms", clip.trimStartMs).coerceIn(0L, clip.durationMs)
+            } else clip.trimStartMs
+            val nextTrimEnd = if (args.has("trim_end_ms")) {
+                args.optLong("trim_end_ms", clip.trimEndMs).coerceIn(nextTrimStart + 200L, clip.durationMs)
+            } else clip.trimEndMs
+            clip = clip.copy(trimStartMs = nextTrimStart, trimEndMs = nextTrimEnd)
+
+            // Cuts
+            val cuts = if (args.optBoolean("clear_cuts", false)) mutableListOf() else project.cuts.toMutableList()
+            args.optJSONArray("remove_cut_ids")?.let { rmArr ->
+                val toRemove = (0 until rmArr.length()).map { rmArr.optString(it) }.toSet()
+                cuts.removeAll { it.id in toRemove }
+            }
+            if (args.optBoolean("auto_cut_silences", false) && clip.hasAudio) {
+                val minSilMs = args.optLong("min_silence_cut_ms", 700L).coerceIn(350L, 5000L)
+                val wavTmp = projectManager.tempWavFile(convId, "autocut_pcm.wav")
+                val (ok, summary) = analysisEngine.extractAudioWavForStt(File(clip.filePath), wavTmp)
+                runCatching { wavTmp.delete() }
+                if (ok) {
+                    summary.silenceIntervals
+                        .filter { it.durationMs >= minSilMs }
+                        .forEach { sil ->
+                            // Leave 120ms breathing room on each edge so speech isn't clipped abruptly
+                            val cs = (sil.startMs + 120L).coerceAtLeast(clip.trimStartMs)
+                            val ce = (sil.endMs - 120L).coerceAtMost(clip.trimEndMs)
+                            if (ce - cs >= 250L) {
+                                cuts += CutRange(startMs = cs, endMs = ce, reason = "auto_silence")
+                            }
+                        }
+                }
+            }
+            args.optJSONArray("add_cuts")?.let { addArr ->
+                for (i in 0 until addArr.length()) {
+                    val cObj = addArr.optJSONObject(i) ?: continue
+                    val s = cObj.optLong("start_ms", -1L)
+                    val e = cObj.optLong("end_ms", -1L)
+                    if (s >= 0L && e > s + 60L) {
+                        cuts += CutRange(
+                            startMs = s.coerceIn(0L, clip.durationMs),
+                            endMs = e.coerceIn(0L, clip.durationMs),
+                            reason = cObj.optString("reason", "manual")
+                        )
+                    }
+                }
+            }
+
+            // Speeds
+            val speeds = if (args.optBoolean("clear_speed_segments", false)) mutableListOf() else project.speedSegments.toMutableList()
+            args.optJSONArray("add_speed_segments")?.let { spdArr ->
+                for (i in 0 until spdArr.length()) {
+                    val sObj = spdArr.optJSONObject(i) ?: continue
+                    val s = sObj.optLong("start_ms", -1L)
+                    val e = sObj.optLong("end_ms", -1L)
+                    val spd = sObj.optDouble("speed", 1.0).toFloat().coerceIn(0.25f, 4.0f)
+                    if (s >= 0L && e > s + 100L) {
+                        speeds += SpeedSegment(startMs = s, endMs = e, speed = spd)
+                    }
+                }
+            }
+
+            // Format / Style
+            val nextAspect = if (args.has("aspect_ratio")) {
+                AspectRatioPreset.fromString(args.optString("aspect_ratio"))
+            } else project.aspectRatio
+            val nextRes = if (args.has("export_resolution")) {
+                if (args.optString("export_resolution").contains("720")) "720p" else "1080p"
+            } else project.exportResolution
+            val nextSubStyle = if (args.has("subtitle_style")) {
+                SubtitleStylePreset.fromString(args.optString("subtitle_style"))
+            } else project.subtitleStyle
+
+            // Subtitles
+            val subs = if (args.optBoolean("clear_subtitles", false)) mutableListOf() else project.subtitles.toMutableList()
+            if (args.optBoolean("auto_fill_subtitles_from_transcript", false)) {
+                val transcript = projectManager.loadTranscript(convId)
+                    ?: return vidFail(
+                        context,
+                        "No transcript saved yet.",
+                        "Cannot auto-fill subtitles because video_transcribe_audio has not been run yet."
+                    )
+                val yFrac = args.optDouble("subtitle_y_fraction", 0.84).toFloat().coerceIn(0.10f, 0.92f)
+                subs.clear()
+                transcript.segments.forEach { seg ->
+                    if (seg.text.isNotBlank()) {
+                        subs += SubtitleSegment(
+                            startMs = seg.startMs,
+                            endMs = max(seg.startMs + 250L, seg.endMs),
+                            text = seg.text,
+                            yFraction = yFrac,
+                            anchorSpace = TimelineAnchorSpace.SOURCE_TIME
+                        )
+                    }
+                }
+            }
+            args.optJSONArray("add_subtitles")?.let { subArr ->
+                for (i in 0 until subArr.length()) {
+                    val sObj = subArr.optJSONObject(i) ?: continue
+                    val txt = sObj.optString("text", "").trim()
+                    val s = sObj.optLong("start_ms", 0L).coerceAtLeast(0L)
+                    val e = sObj.optLong("end_ms", s + 1800L)
+                    if (txt.isNotEmpty() && e > s) {
+                        subs += SubtitleSegment(
+                            startMs = s,
+                            endMs = e,
+                            text = txt,
+                            highlightWord = sObj.optString("highlight_word", ""),
+                            yFraction = sObj.optDouble("y_fraction", 0.84).toFloat().coerceIn(0.1f, 0.94f),
+                            fontScale = sObj.optDouble("font_scale", 1.0).toFloat().coerceIn(0.6f, 2.0f),
+                            anchorSpace = TimelineAnchorSpace.fromString(sObj.optString("anchor_space", "SOURCE_TIME"))
+                        )
+                    }
+                }
+            }
+
+            // Image Overlays
+            val imgs = if (args.optBoolean("clear_image_overlays", false)) mutableListOf() else project.imageOverlays.toMutableList()
+            args.optJSONArray("add_image_overlays")?.let { imgArr ->
+                for (i in 0 until imgArr.length()) {
+                    val iObj = imgArr.optJSONObject(i) ?: continue
+                    val assetRef = iObj.optString("asset_id", "").ifBlank { iObj.optString("image_path", "") }
+                    if (assetRef.isBlank()) continue
+                    val asset = projectManager.findOfflineAsset(assetRef, OfflineAssetType.OVERLAY_IMAGE)
+                    val resolvedPath = asset?.filePath ?: assetRef
+                    if (!File(resolvedPath).exists()) {
+                        return vidFail(context, "Overlay image not found: $assetRef", "Overlay asset '$assetRef' was not found on disk.")
+                    }
+                    val s = iObj.optLong("start_ms", 0L).coerceAtLeast(0L)
+                    val e = max(s + 300L, iObj.optLong("end_ms", s + 3000L))
+                    imgs += ImageOverlayItem(
+                        assetId = asset?.id.orEmpty(),
+                        imagePath = resolvedPath,
+                        label = asset?.title ?: iObj.optString("label", "Sticker"),
+                        startMs = s,
+                        endMs = e,
+                        xFraction = iObj.optDouble("x_fraction", 0.5).toFloat().coerceIn(0.08f, 0.92f),
+                        yFraction = iObj.optDouble("y_fraction", 0.22).toFloat().coerceIn(0.08f, 0.92f),
+                        widthFraction = iObj.optDouble("width_fraction", 0.28).toFloat().coerceIn(0.08f, 0.85f),
+                        opacity = iObj.optDouble("opacity", 1.0).toFloat().coerceIn(0.1f, 1.0f),
+                        animation = AnimationPreset.fromString(iObj.optString("animation", "POP")),
+                        anchorSpace = TimelineAnchorSpace.fromString(iObj.optString("anchor_space", "SOURCE_TIME"))
+                    )
+                }
+            }
+
+            // Text Callouts
+            val callouts = if (args.optBoolean("clear_text_callouts", false)) mutableListOf() else project.textCallouts.toMutableList()
+            args.optJSONArray("add_text_callouts")?.let { cArr ->
+                for (i in 0 until cArr.length()) {
+                    val cObj = cArr.optJSONObject(i) ?: continue
+                    val txt = cObj.optString("text", "").trim()
+                    if (txt.isEmpty()) continue
+                    val s = cObj.optLong("start_ms", 0L).coerceAtLeast(0L)
+                    val e = max(s + 300L, cObj.optLong("end_ms", s + 2500L))
+                    callouts += TextCalloutItem(
+                        text = txt,
+                        startMs = s,
+                        endMs = e,
+                        xFraction = cObj.optDouble("x_fraction", 0.5).toFloat().coerceIn(0.08f, 0.92f),
+                        yFraction = cObj.optDouble("y_fraction", 0.16).toFloat().coerceIn(0.06f, 0.94f),
+                        style = cObj.optString("style", "BADGE"),
+                        accentColorHex = cObj.optString("accent_color_hex", "#00C896"),
+                        animation = AnimationPreset.fromString(cObj.optString("animation", "SLIDE_DOWN")),
+                        anchorSpace = TimelineAnchorSpace.fromString(cObj.optString("anchor_space", "SOURCE_TIME"))
+                    )
+                }
+            }
+
+            // Color grade
+            val nextColor = project.colorGrade.copy(
+                preset = if (args.has("color_preset")) ColorFilterPreset.fromString(args.optString("color_preset")) else project.colorGrade.preset,
+                brightness = if (args.has("brightness")) args.optDouble("brightness", 0.0).toFloat().coerceIn(-0.45f, 0.45f) else project.colorGrade.brightness,
+                contrast = if (args.has("contrast")) args.optDouble("contrast", 1.0).toFloat().coerceIn(0.55f, 1.75f) else project.colorGrade.contrast,
+                saturation = if (args.has("saturation")) args.optDouble("saturation", 1.0).toFloat().coerceIn(0f, 1.9f) else project.colorGrade.saturation
+            )
+
+            // Audio mix
+            var nextMix = project.audioMix
+            if (args.optBoolean("clear_music", false)) {
+                nextMix = nextMix.copy(musicAssetId = null, musicFilePath = null, musicTitle = "")
+            }
+            if (args.has("music_asset_id")) {
+                val musicRef = args.optString("music_asset_id", "").trim()
+                if (musicRef.isNotBlank()) {
+                    val asset = projectManager.findOfflineAsset(musicRef, OfflineAssetType.MUSIC)
+                        ?: return vidFail(context, "Music asset not found: $musicRef", "Music asset '$musicRef' not found in offline assets. Call video_list_saved_assets or video_download_audio_asset.")
+                    nextMix = nextMix.copy(
+                        musicAssetId = asset.id,
+                        musicFilePath = asset.filePath,
+                        musicTitle = asset.title
+                    )
+                }
+            }
+            nextMix = nextMix.copy(
+                originalVolume = if (args.has("original_volume")) args.optDouble("original_volume", 1.0).toFloat().coerceIn(0f, 2f) else nextMix.originalVolume,
+                musicVolume = if (args.has("music_volume")) args.optDouble("music_volume", 0.35).toFloat().coerceIn(0f, 1.5f) else nextMix.musicVolume,
+                musicStartOffsetMs = if (args.has("music_start_offset_ms")) args.optLong("music_start_offset_ms", 0L).coerceAtLeast(0L) else nextMix.musicStartOffsetMs,
+                autoDuckOnSpeech = if (args.has("auto_duck_on_speech")) args.optBoolean("auto_duck_on_speech", true) else nextMix.autoDuckOnSpeech,
+                fadeInMs = if (args.has("fade_in_ms")) args.optLong("fade_in_ms", 500L).coerceIn(0L, 5000L) else nextMix.fadeInMs,
+                fadeOutMs = if (args.has("fade_out_ms")) args.optLong("fade_out_ms", 800L).coerceIn(0L, 5000L) else nextMix.fadeOutMs
+            )
+
+            val updatedProject = project.copy(
+                sourceClip = clip,
+                cuts = cuts,
+                speedSegments = speeds,
+                aspectRatio = nextAspect,
+                exportResolution = nextRes,
+                subtitleStyle = nextSubStyle,
+                subtitles = subs,
+                imageOverlays = imgs,
+                textCallouts = callouts,
+                colorGrade = nextColor,
+                audioMix = nextMix
+            )
+            projectManager.saveProject(updatedProject)
+
+            val outDur = updatedProject.computeOutputDurationMs()
+            val summaryJson = JSONObject()
+                .put("output_duration_ms", outDur)
+                .put("cuts_count", cuts.size)
+                .put("speed_segments_count", speeds.size)
+                .put("subtitles_count", subs.size)
+                .put("image_overlays_count", imgs.size)
+                .put("text_callouts_count", callouts.size)
+                .put("aspect_ratio", nextAspect.name)
+                .put("color_preset", nextColor.preset.name)
+                .put("music_title", nextMix.musicTitle)
+                .put("auto_duck_on_speech", nextMix.autoDuckOnSpeech)
+
+            return ToolExecutionOutput(
+                callId = context.executionId,
+                executionId = context.executionId,
+                success = true,
+                structuredJson = summaryJson,
+                summaryForUser = "Updated timeline (${outDur / 1000}s, ${subs.size} subtitles, ${imgs.size + callouts.size} graphics, ${cuts.size} cuts)",
+                summaryForModel = summaryJson.toString(),
+                targetPathOrScope = convId,
+                evidenceJson = summaryJson
+            )
+        }
+    },
+
+    // 5. Render Composited Preview Frame PNG
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_preview_frame",
+            displayName = "Render Preview Frame",
+            description = "Renders a composite PNG preview frame at the specified output timestamp showing exact aspect crop, color grading, subtitles, callout cards, and image overlays for verification.",
+            category = ToolCategory.VIDEO,
+            executionType = ToolExecutionType.LOCAL_NATIVE,
+            inputSchema = vidSchema(
+                mapOf(
+                    "timestamp_ms" to vidInt("Output timeline timestamp in ms (default 1500ms).")
+                )
+            ),
+            riskLevel = RiskLevel.READ_ONLY,
+            verificationStrategy = VerificationStrategy.STATE_PERSISTED
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val convId = context.conversationId.ifBlank { return vidFail(context, "Missing conversation ID", "conversationId is blank") }
+            val project = projectManager.loadOrCreateProject(convId)
+            if (project.sourceClip == null) return vidFail(context, "No source video.", "No source video attached.")
+            val outDur = project.computeOutputDurationMs().coerceAtLeast(1000L)
+            val ts = args.optLong("timestamp_ms", min(1500L, outDur / 2L)).coerceIn(0L, outDur - 1L)
+            val pngFile = File(projectManager.previewsDir(convId), "preview_${ts}_${System.currentTimeMillis()}.png")
+
+            val resFile = renderEngine.renderPreviewFrame(project, ts, pngFile).getOrElse { err ->
+                return vidFail(context, "Preview failed: ${err.message}", err.message ?: "Preview frame failed")
+            }
+            projectManager.updatePreviewFramePath(resFile.absolutePath)
+
+            val slices = project.buildPlaybackSlices()
+            val activeSubs = project.subtitles.count {
+                val interval = project.resolveInterval(it.startMs, it.endMs, it.anchorSpace, slices)
+                interval != null && ts in interval.startMs..interval.endMs
+            }
+            val activeOverlays = project.imageOverlays.count {
+                val interval = project.resolveInterval(it.startMs, it.endMs, it.anchorSpace, slices)
+                interval != null && ts in interval.startMs..interval.endMs
+            } + project.textCallouts.count {
+                val interval = project.resolveInterval(it.startMs, it.endMs, it.anchorSpace, slices)
+                interval != null && ts in interval.startMs..interval.endMs
+            }
+            val (outW, outH) = project.resolveOutputDimensions()
+
+            val json = JSONObject()
+                .put("preview_png_path", resFile.absolutePath)
+                .put("timestamp_ms", ts)
+                .put("output_width", outW)
+                .put("output_height", outH)
+                .put("active_subtitles_at_frame", activeSubs)
+                .put("active_graphics_at_frame", activeOverlays)
+                .put("file_size_bytes", resFile.length())
+
+            return ToolExecutionOutput(
+                callId = context.executionId,
+                executionId = context.executionId,
+                success = true,
+                structuredJson = json,
+                summaryForUser = "Preview frame rendered at ${ts}ms (${outW}x${outH})",
+                summaryForModel = json.toString(),
+                targetPathOrScope = resFile.absolutePath,
+                evidenceJson = json
+            )
+        }
+    },
+
+    // 6. Generate AI Overlay Image into Persistent Offline Overlays Folder
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_generate_overlay_image",
+            displayName = "Generate Video Overlay Graphic",
+            description = "Generates an illustration, sticker, product badge, or visual scene card via the configured AI Image Service (or free Pollinations.ai fallback) and saves it into the persistent internal Video Agent overlays folder for immediate and offline reuse.",
+            category = ToolCategory.IMAGE,
+            executionType = ToolExecutionType.AI_MODEL,
+            networkRequirement = true,
+            offlineCapable = false,
+            timeoutMs = 95_000L,
+            inputSchema = vidSchema(
+                mapOf(
+                    "prompt" to vidStr("Detailed English visual prompt describing the overlay graphic, illustration, or icon."),
+                    "title" to vidStr("Short readable asset title for offline library (e.g., 'Rocket Launch Sticker')."),
+                    "width" to vidInt("Optional width in px (256..1536, default 768)."),
+                    "height" to vidInt("Optional height in px (256..1536, default 768).")
+                ),
+                required = listOf("prompt", "title")
+            ),
+            riskLevel = RiskLevel.LOW_RISK,
+            verificationStrategy = VerificationStrategy.STATE_PERSISTED
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val repo = imageGenRepository
+                ?: return vidFail(context, "Image service unavailable", "ImageGenerationRepository is not configured.")
+            val settings = settingsRepo?.settingsFlow?.firstOrNull()
+            if (settings != null && !settings.videoAgentImageGenEnabled) {
+                return vidFail(
+                    context,
+                    "Video Agent image generation is disabled in Settings.",
+                    "Image generation for Video Agent is disabled in Settings -> Video Agent."
+                )
+            }
+            val prompt = args.optString("prompt").trim()
+            if (prompt.isEmpty()) return vidFail(context, "Prompt required", "prompt cannot be empty.")
+            val title = args.optString("title").trim().ifBlank { "Video Graphic" }
+            val w = args.optInt("width", 768).coerceIn(256, 1536)
+            val h = args.optInt("height", 768).coerceIn(256, 1536)
+
+            val serviceId = settings?.videoAgentImageGenServiceId?.takeIf { it.isNotBlank() }
+            val modelId = settings?.videoAgentImageGenModelId?.takeIf { it.isNotBlank() }
+
+            val payload = repo.generateImage(
+                prompt = prompt,
+                serviceId = serviceId,
+                modelId = modelId,
+                width = w,
+                height = h
+            ).getOrElse { err ->
+                return vidFail(context, "Image generation failed: ${err.message}", err.message ?: "Image generation failed")
+            }
+
+            val saved = projectManager.saveGeneratedOverlayAsset(
+                bytes = payload.bytes,
+                title = title,
+                promptUsed = prompt
+            )
+
+            val out = JSONObject()
+                .put("asset_id", saved.id)
+                .put("type", saved.type.name)
+                .put("title", saved.title)
+                .put("file_path", saved.filePath)
+                .put("width", saved.width)
+                .put("height", saved.height)
+                .put("size_bytes", saved.sizeBytes)
+                .put("service_name", payload.serviceName)
+                .put("model_id", payload.modelId)
+
+            return ToolExecutionOutput(
+                callId = context.executionId,
+                executionId = context.executionId,
+                success = true,
+                structuredJson = out,
+                summaryForUser = "Generated overlay '${saved.title}' (${saved.id}) via ${payload.serviceName}",
+                summaryForModel = out.toString(),
+                targetPathOrScope = saved.filePath,
+                evidenceJson = out
+            )
+        }
+    },
+
+    // 7. Download Royalty-Free Music / SFX from Public HTTPS into Persistent Offline Music Folder
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_download_audio_asset",
+            displayName = "Download Audio / Music Asset",
+            description = "Downloads a direct public HTTPS audio file (.mp3, .wav, .m4a, .ogg) into the persistent offline Video Agent music library so it can be attached to this edit and reused offline in future projects.",
+            category = ToolCategory.AUDIO,
+            executionType = ToolExecutionType.LOCAL_NATIVE,
+            networkRequirement = true,
+            offlineCapable = false,
+            timeoutMs = 75_000L,
+            inputSchema = vidSchema(
+                mapOf(
+                    "url" to vidStr("Direct public HTTPS URL pointing to an audio file (MP3, WAV, M4A, OGG). Do NOT pass HTML webpages."),
+                    "title" to vidStr("Friendly track title for the offline library (e.g., 'Lo-Fi Ambient Beat').")
+                ),
+                required = listOf("url", "title")
+            ),
+            riskLevel = RiskLevel.LOW_RISK,
+            verificationStrategy = VerificationStrategy.STATE_PERSISTED
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val url = args.optString("url").trim()
+            val title = args.optString("title").trim().ifBlank { "Music Track" }
+            if (url.isEmpty()) return vidFail(context, "URL required", "url cannot be empty.")
+
+            return try {
+                val downloaded = downloadPublicAudioSafely(url, maxBytes = 20L * 1024L * 1024L)
+                if (looksLikeHtml(downloaded.bytes)) {
+                    return vidFail(
+                        context,
+                        "URL returned an HTML webpage instead of an audio file.",
+                        "The URL returned HTML instead of a binary audio stream. Find a direct .mp3/.wav/.m4a/.ogg link via web_search or extract_page_content."
+                    )
+                }
+                val ext = resolveAudioExtension(downloaded.finalUrl, downloaded.mimeType, downloaded.bytes)
+                val saved = projectManager.saveDownloadedAudioAsset(
+                    bytes = downloaded.bytes,
+                    extension = ext,
+                    title = title,
+                    sourceUrl = downloaded.finalUrl
+                )
+                val out = JSONObject()
+                    .put("asset_id", saved.id)
+                    .put("type", saved.type.name)
+                    .put("title", saved.title)
+                    .put("file_path", saved.filePath)
+                    .put("extension", ext)
+                    .put("duration_ms", saved.durationMs)
+                    .put("size_bytes", saved.sizeBytes)
+                    .put("final_url", downloaded.finalUrl)
+
+                ToolExecutionOutput(
+                    callId = context.executionId,
+                    executionId = context.executionId,
+                    success = true,
+                    structuredJson = out,
+                    summaryForUser = "Saved offline audio '${saved.title}' (${saved.durationMs / 1000}s, ${saved.sizeBytes / 1024} KB)",
+                    summaryForModel = out.toString(),
+                    targetPathOrScope = saved.filePath,
+                    evidenceJson = out
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                vidFail(context, "Audio download failed: ${e.message}", e.message ?: "Audio download failed")
+            }
+        }
+    },
+
+    // 8. List Offline Music & Overlay Assets Saved in Device Internal Storage
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_list_saved_assets",
+            displayName = "List Saved Video Assets",
+            description = "Lists all music tracks and AI-generated overlay graphics saved offline in the Video Agent internal asset library for reuse without internet.",
+            category = ToolCategory.VIDEO,
+            executionType = ToolExecutionType.LOCAL_NATIVE,
+            inputSchema = vidSchema(
+                mapOf(
+                    "asset_type" to vidStr("Optional filter: ALL, MUSIC, or OVERLAY_IMAGE (default ALL).")
+                )
+            ),
+            riskLevel = RiskLevel.READ_ONLY,
+            verificationStrategy = VerificationStrategy.NONE_READ_ONLY
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val filterStr = args.optString("asset_type", "ALL").trim().uppercase()
+            val filter = when (filterStr) {
+                "MUSIC" -> OfflineAssetType.MUSIC
+                "OVERLAY_IMAGE" -> OfflineAssetType.OVERLAY_IMAGE
+                else -> null
+            }
+            val assets = projectManager.listOfflineAssets(filter)
+            val arr = JSONArray().apply {
+                assets.forEach { a ->
+                    put(
+                        JSONObject()
+                            .put("asset_id", a.id)
+                            .put("type", a.type.name)
+                            .put("title", a.title)
+                            .put("file_name", a.fileName)
+                            .put("duration_ms", a.durationMs)
+                            .put("width", a.width)
+                            .put("height", a.height)
+                            .put("size_bytes", a.sizeBytes)
+                    )
+                }
+            }
+            val out = JSONObject()
+                .put("count", assets.size)
+                .put("assets", arr)
+            return ToolExecutionOutput(
+                callId = context.executionId,
+                executionId = context.executionId,
+                success = true,
+                structuredJson = out,
+                summaryForUser = "Found ${assets.size} saved offline asset(s)",
+                summaryForModel = out.toString(),
+                targetPathOrScope = projectManager.musicAssetsDir.parentFile?.absolutePath.orEmpty()
+            )
+        }
+    },
+
+    // 9. Final Hardware-Accelerated MP4 Export (Media3 Transformer)
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_render_export",
+            displayName = "Render & Export Edited Video",
+            description = "Renders the complete edited VideoTimelineProject (cuts, speeds, crop/aspect ratio, color grading, animated overlays, RTL subtitles, and speech-ducked music mix) into a playable H.264/AAC MP4 file and updates the live in-app player.",
+            category = ToolCategory.VIDEO,
+            executionType = ToolExecutionType.LOCAL_LIBRARY,
+            timeoutMs = 600_000L,
+            inputSchema = vidSchema(
+                mapOf(
+                    "save_to_gallery" to vidBool("If true, also exports a copy into the phone's Movies/MyPersonalAgent gallery folder."),
+                    "output_name_prefix" to vidStr("Optional filename prefix (default 'edited_video').")
+                )
+            ),
+            riskLevel = RiskLevel.LOW_RISK,
+            verificationStrategy = VerificationStrategy.STATE_PERSISTED
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val convId = context.conversationId.ifBlank { return vidFail(context, "Missing conversation ID", "conversationId is blank") }
+            val settings = settingsRepo?.settingsFlow?.firstOrNull()
+            val project = projectManager.loadOrCreateProject(convId, settings)
+            if (project.sourceClip == null) {
+                return vidFail(context, "No source video.", "Upload a video before exporting.")
+            }
+
+            val prefix = args.optString("output_name_prefix", "edited_video")
+                .replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                .ifBlank { "edited_video" }
+            val outFile = File(projectManager.exportsDir(convId), "${prefix}_${System.currentTimeMillis()}.mp4")
+            projectManager.setRenderState(VideoRenderState.Preparing("Preparing video pipeline..."))
+
+            val resultFile = renderEngine.renderProjectToMp4(
+                project = project,
+                outputMp4File = outFile,
+                tempDir = projectManager.projectDir(convId)
+            ) { pct, stage ->
+                projectManager.setRenderState(VideoRenderState.Rendering(pct, stage))
+            }.getOrElse { err ->
+                projectManager.setRenderState(VideoRenderState.Failed(err.message ?: "Export failed"))
+                return vidFail(context, "Export failed: ${err.message}", err.message ?: "Media3 Transformer render failed")
+            }
+
+            val outDurationMs = project.computeOutputDurationMs()
+            val updated = project.copy(
+                lastRenderedPath = resultFile.absolutePath,
+                lastRenderedAt = System.currentTimeMillis()
+            )
+            projectManager.saveProject(updated)
+
+            var galleryPath: String? = null
+            val shouldSaveGallery = args.optBoolean("save_to_gallery", settings?.videoAgentAutoSaveToGallery == true)
+            if (shouldSaveGallery) {
+                galleryPath = projectManager.saveRenderedVideoToGallery(resultFile, prefix).getOrNull()
+            }
+
+            projectManager.setRenderState(
+                VideoRenderState.Completed(
+                    outputFilePath = resultFile.absolutePath,
+                    durationMs = outDurationMs,
+                    sizeBytes = resultFile.length()
+                )
+            )
+
+            val out = JSONObject()
+                .put("rendered_mp4_path", resultFile.absolutePath)
+                .put("output_duration_ms", outDurationMs)
+                .put("size_bytes", resultFile.length())
+                .put("saved_to_gallery_path", galleryPath ?: JSONObject.NULL)
+
+            return ToolExecutionOutput(
+                callId = context.executionId,
+                executionId = context.executionId,
+                success = true,
+                structuredJson = out,
+                summaryForUser = "Exported playable MP4 (${outDurationMs / 1000}s, ${resultFile.length() / 1024} KB)" +
+                    (galleryPath?.let { " • Saved to $it" }.orEmpty()),
+                summaryForModel = out.toString(),
+                targetPathOrScope = resultFile.absolutePath,
+                evidenceJson = out
+            )
+        }
+    }
+)
+
+private data class DownloadedAudioPayload(
+    val bytes: ByteArray,
+    val finalUrl: String,
+    val mimeType: String
+)
+
+private suspend fun downloadPublicAudioSafely(
+    rawUrl: String,
+    maxBytes: Long,
+    maxRedirects: Int = 5
+): DownloadedAudioPayload = withContext(Dispatchers.IO) {
+    val safeDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val check = SecurityGuards.validatePublicResolvedIps(hostname)
+            if (check is SecurityGuards.UrlValidationResult.Invalid) {
+                throw SecurityException(check.reason)
+            }
+            return Dns.SYSTEM.lookup(hostname)
+        }
+    }
+    val client = OkHttpClient.Builder()
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(25, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .dns(safeDns)
+        .build()
+
+    var currentUrl = rawUrl.trim()
+    for (hop in 0..maxRedirects) {
+        coroutineContext.ensureActive()
+        val safeUrl = when (val urlCheck = SecurityGuards.validateWebUrl(currentUrl)) {
+            is SecurityGuards.UrlValidationResult.Valid -> urlCheck.normalizedUrl
+            is SecurityGuards.UrlValidationResult.Invalid -> throw SecurityException(urlCheck.reason)
+        }
+        val parsedUri = runCatching { URI(safeUrl) }.getOrElse {
+            throw IllegalArgumentException("Malformed URL: $currentUrl")
+        }
+        val host = parsedUri.host?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("URL missing host: $currentUrl")
+        val dnsCheck = SecurityGuards.validatePublicResolvedIps(host)
+        if (dnsCheck is SecurityGuards.UrlValidationResult.Invalid) {
+            throw SecurityException(dnsCheck.reason)
+        }
+
+        val req = Request.Builder()
+            .url(safeUrl)
+            .header("User-Agent", "Mozilla/5.0 (Android; VideoAgent-AudioDownloader)")
+            .get()
+            .build()
+
+        client.newCall(req).execute().use { resp ->
+            val code = resp.code
+            if (code in setOf(301, 302, 303, 307, 308)) {
+                val loc = resp.header("Location")?.trim().orEmpty()
+                if (loc.isBlank()) throw IllegalStateException("Redirect missing Location.")
+                if (hop >= maxRedirects) throw IllegalStateException("Too many redirects.")
+                currentUrl = parsedUri.resolve(loc).toString()
+                return@use
+            }
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("HTTP $code downloading audio from ${parsedUri.host}")
+            }
+            val body = resp.body ?: throw IllegalStateException("Empty audio response body.")
+            val len = body.contentLength()
+            if (len > maxBytes) {
+                throw IllegalStateException("Audio file exceeds ${maxBytes / (1024 * 1024)} MB limit.")
+            }
+            val mime = resp.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase(Locale.US).orEmpty()
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0L
+            body.byteStream().use { input ->
+                while (true) {
+                    coroutineContext.ensureActive()
+                    val n = input.read(buf)
+                    if (n == -1) break
+                    total += n
+                    if (total > maxBytes) throw IllegalStateException("Downloaded audio exceeds size limit.")
+                    out.write(buf, 0, n)
+                }
+            }
+            return@withContext DownloadedAudioPayload(out.toByteArray(), safeUrl, mime)
+        }
+    }
+    throw IllegalStateException("Too many redirects.")
+}
+
+private fun looksLikeHtml(bytes: ByteArray): Boolean {
+    if (bytes.isEmpty()) return false
+    val head = String(bytes, 0, min(bytes.size, 256), Charsets.UTF_8)
+        .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        .lowercase(Locale.US)
+    return head.startsWith("<!doctype html") || head.startsWith("<html")
+}
+
+private fun resolveAudioExtension(url: String, mime: String, bytes: ByteArray): String {
+    val cleanName = url.substringBefore('?').substringBefore('#').substringAfterLast('/')
+    if (cleanName.contains('.')) {
+        val ext = cleanName.substringAfterLast('.').lowercase(Locale.US)
+        if (ext in setOf("mp3", "wav", "m4a", "ogg", "aac", "flac")) return ext
+    }
+    when (mime) {
+        "audio/mpeg", "audio/mp3" -> return "mp3"
+        "audio/wav", "audio/x-wav", "audio/wave" -> return "wav"
+        "audio/mp4", "audio/x-m4a", "audio/m4a" -> return "m4a"
+        "audio/ogg", "application/ogg" -> return "ogg"
+        "audio/aac" -> return "aac"
+        "audio/flac", "audio/x-flac" -> return "flac"
+    }
+    if (bytes.size >= 3 && String(bytes, 0, 3, Charsets.US_ASCII) == "ID3") return "mp3"
+    if (bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" && String(bytes, 8, 4, Charsets.US_ASCII) == "WAVE") return "wav"
+    if (bytes.size >= 4 && String(bytes, 0, 4, Charsets.US_ASCII) == "OggS") return "ogg"
+    if (bytes.size >= 8 && String(bytes, 4, 4, Charsets.US_ASCII) == "ftyp") return "m4a"
+    return "mp3"
+}

@@ -98,7 +98,8 @@ data class ToolExecutionContext(
     val executionId: String,
     val connectionId: String = "",
     val modelId: String = "",
-    val isAppAgentSession: Boolean = false
+    val isAppAgentSession: Boolean = false,
+    val isVideoAgentSession: Boolean = false
 )
 
 data class ToolExecutionOutput(

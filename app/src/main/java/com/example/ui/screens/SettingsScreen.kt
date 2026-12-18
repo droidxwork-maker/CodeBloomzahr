@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Search
@@ -74,8 +75,10 @@ import com.example.ai.models.CapabilityRegistry
 import com.example.ai.models.ModelCapabilities
 import com.example.ai.models.ProviderType
 import com.example.ai.providers.ImageServiceType
+import com.example.ai.providers.SttServiceType
 import com.example.data.db.ImageServiceEntity
 import com.example.data.db.ProviderConnectionEntity
+import com.example.data.db.SttServiceEntity
 import com.example.data.db.UsageLedgerEntity
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
@@ -85,6 +88,7 @@ import com.example.settings.ApprovalMode
 import com.example.tool.engine.ToolManifest
 import com.example.ui.components.AddEditImageServiceDialog
 import com.example.ui.components.AddEditProviderDialog
+import com.example.ui.components.AddEditSttServiceDialog
 import com.example.ui.components.rememberFullStorageAccessLauncher
 import com.example.ui.theme.FontScalePreset
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -149,6 +153,19 @@ fun SettingsScreen(
     onSetAppAgentBuildDefaults: (Int, Int, String, String) -> Unit = { _, _, _, _ -> },
     onSetAppAgentToggles: (Boolean, Boolean, Boolean, Boolean) -> Unit = { _, _, _, _ -> },
     onSetAppAgentIconGenConfig: (Boolean, String, String, String) -> Unit = { _, _, _, _ -> },
+    sttServices: List<SttServiceEntity> = emptyList(),
+    sttServiceTestStatus: Map<String, String> = emptyMap(),
+    hasConfiguredSttService: Boolean = false,
+    onSaveSttService: (String?, SttServiceType, String, String?, String, String, String, Boolean) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onSetDefaultSttService: (String) -> Unit = {},
+    onDeleteSttService: (String) -> Unit = {},
+    onTestSttService: (String) -> Unit = {},
+    onRefreshSttServiceModels: (String) -> Unit = {},
+    onSetVideoAgentLimits: (Int, Int, Long) -> Unit = { _, _, _ -> },
+    onSetVideoAgentTokenLimits: (Int, Int) -> Unit = { _, _ -> },
+    onSetVideoAgentDefaults: (String, String, Boolean, Boolean) -> Unit = { _, _, _, _ -> },
+    onSetVideoAgentToolsConfig: (Boolean, Boolean, String, String) -> Unit = { _, _, _, _ -> },
+    onResetVideoAgentTokenNotice: () -> Unit = {},
     requestedCategory: SettingsCategory? = null,
     onConsumeRequestedCategory: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -169,6 +186,8 @@ fun SettingsScreen(
     var editingProvider by remember { mutableStateOf<ProviderConnectionEntity?>(null) }
     var showImageServiceDialog by remember { mutableStateOf(false) }
     var editingImageService by remember { mutableStateOf<ImageServiceEntity?>(null) }
+    var showSttServiceDialog by remember { mutableStateOf(false) }
+    var editingSttService by remember { mutableStateOf<SttServiceEntity?>(null) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showSearchEngineSheet by remember { mutableStateOf(false) }
     var showMaxResultsSheet by remember { mutableStateOf(false) }
@@ -214,8 +233,8 @@ fun SettingsScreen(
             title = strings.settingsAiProviders,
             subtitle = activeConn?.let { "${it.displayName} • ${it.defaultModelId}" } ?: strings.providerNotConfigured,
             badgeText = "${connections.size}",
-            badgeIsWarning = providerNeedsSetup,
-            searchKeywords = "ai provider api key gemini openai anthropic mistral groq custom url model image generation pollinations flux dall-e تصویر عکس"
+            badgeIsWarning = providerNeedsSetup || !hasConfiguredSttService,
+            searchKeywords = "ai provider api key gemini openai anthropic mistral groq custom url model image generation pollinations flux dall-e stt speech to text whisper تشخیص گفتار زیرنویس تصویر عکس"
         ),
         HubCategorySpec(
             category = SettingsCategory.TOKEN_CONTEXT,
@@ -264,6 +283,16 @@ fun SettingsScreen(
             searchKeywords = "app agent studio android apk java xml sdk build d8 aapt2 icon image generator آیکون تصویر اپ ساز اندروید"
         ),
         HubCategorySpec(
+            category = SettingsCategory.VIDEO_AGENT,
+            icon = Icons.Default.MovieCreation,
+            accent = MaterialTheme.colorScheme.tertiary,
+            title = strings.settingsVideoAgentTitle,
+            subtitle = "${settings.videoAgentDefaultResolution} • ${settings.videoAgentMaxSteps} steps • ${if (hasConfiguredSttService) "STT OK" else "STT !"}",
+            badgeText = settings.videoAgentDefaultResolution,
+            badgeIsWarning = !hasConfiguredSttService,
+            searchKeywords = "video agent editor subtitles stt music ducking overlays mp4 render 1080p 720p ویدیو ایجنت زیرنویس تدوین"
+        ),
+        HubCategorySpec(
             category = SettingsCategory.PERMISSIONS_NOTIFICATIONS,
             icon = Icons.Default.Security,
             accent = if (grantedPermsCount == capabilities.size) agentColors.verified else agentColors.warning,
@@ -304,6 +333,7 @@ fun SettingsScreen(
             SettingsCategory.WEB_RESEARCH to strings.settingsWebResearch,
             SettingsCategory.TOOLS to strings.settingsTools,
             SettingsCategory.APP_AGENT to strings.settingsAppAgentTitle,
+            SettingsCategory.VIDEO_AGENT to strings.settingsVideoAgentTitle,
             SettingsCategory.PERMISSIONS_NOTIFICATIONS to "${strings.settingsPermissionsSecurity} • ${strings.settingsNotifications}",
             SettingsCategory.ABOUT to strings.settingsAbout
         )
@@ -387,7 +417,26 @@ fun SettingsScreen(
                 onSetAppAgentTokenLimits = onSetAppAgentTokenLimits,
                 onSetAppAgentBuildDefaults = onSetAppAgentBuildDefaults,
                 onSetAppAgentToggles = onSetAppAgentToggles,
-                onSetAppAgentIconGenConfig = onSetAppAgentIconGenConfig
+                onSetAppAgentIconGenConfig = onSetAppAgentIconGenConfig,
+                sttServices = sttServices,
+                sttServiceTestStatus = sttServiceTestStatus,
+                onAddSttService = {
+                    editingSttService = null
+                    showSttServiceDialog = true
+                },
+                onEditSttService = { svc ->
+                    editingSttService = svc
+                    showSttServiceDialog = true
+                },
+                onSetDefaultSttService = onSetDefaultSttService,
+                onDeleteSttService = onDeleteSttService,
+                onTestSttService = onTestSttService,
+                onRefreshSttServiceModels = onRefreshSttServiceModels,
+                onSetVideoAgentLimits = onSetVideoAgentLimits,
+                onSetVideoAgentTokenLimits = onSetVideoAgentTokenLimits,
+                onSetVideoAgentDefaults = onSetVideoAgentDefaults,
+                onSetVideoAgentToolsConfig = onSetVideoAgentToolsConfig,
+                onResetVideoAgentTokenNotice = onResetVideoAgentTokenNotice
             )
         }
 
@@ -536,6 +585,14 @@ fun SettingsScreen(
             initialService = editingImageService,
             onSave = onSaveImageService,
             onDismiss = { showImageServiceDialog = false }
+        )
+    }
+
+    if (showSttServiceDialog) {
+        AddEditSttServiceDialog(
+            initialService = editingSttService,
+            onSave = onSaveSttService,
+            onDismiss = { showSttServiceDialog = false }
         )
     }
 
@@ -873,7 +930,20 @@ private fun SettingsCategoryDetailContent(
     onSetAppAgentTokenLimits: (Int, Int) -> Unit,
     onSetAppAgentBuildDefaults: (Int, Int, String, String) -> Unit,
     onSetAppAgentToggles: (Boolean, Boolean, Boolean, Boolean) -> Unit,
-    onSetAppAgentIconGenConfig: (Boolean, String, String, String) -> Unit
+    onSetAppAgentIconGenConfig: (Boolean, String, String, String) -> Unit,
+    sttServices: List<SttServiceEntity>,
+    sttServiceTestStatus: Map<String, String>,
+    onAddSttService: () -> Unit,
+    onEditSttService: (SttServiceEntity) -> Unit,
+    onSetDefaultSttService: (String) -> Unit,
+    onDeleteSttService: (String) -> Unit,
+    onTestSttService: (String) -> Unit,
+    onRefreshSttServiceModels: (String) -> Unit,
+    onSetVideoAgentLimits: (Int, Int, Long) -> Unit,
+    onSetVideoAgentTokenLimits: (Int, Int) -> Unit,
+    onSetVideoAgentDefaults: (String, String, Boolean, Boolean) -> Unit,
+    onSetVideoAgentToolsConfig: (Boolean, Boolean, String, String) -> Unit,
+    onResetVideoAgentTokenNotice: () -> Unit
 ) {
     when (category) {
         SettingsCategory.AI_PROVIDERS -> AiProvidersSubpage(
@@ -894,7 +964,15 @@ private fun SettingsCategoryDetailContent(
             onSetDefaultImageService = onSetDefaultImageService,
             onDeleteImageService = onDeleteImageService,
             onTestImageService = onTestImageService,
-            onRefreshImageServiceModels = onRefreshImageServiceModels
+            onRefreshImageServiceModels = onRefreshImageServiceModels,
+            sttServices = sttServices,
+            sttServiceTestStatus = sttServiceTestStatus,
+            onAddSttService = onAddSttService,
+            onEditSttService = onEditSttService,
+            onSetDefaultSttService = onSetDefaultSttService,
+            onDeleteSttService = onDeleteSttService,
+            onTestSttService = onTestSttService,
+            onRefreshSttServiceModels = onRefreshSttServiceModels
         )
         SettingsCategory.APPEARANCE -> AppearanceLanguageSubpage(
             settings = settings,
@@ -947,6 +1025,17 @@ private fun SettingsCategoryDetailContent(
             onSetBuildDefaults = onSetAppAgentBuildDefaults,
             onSetToggles = onSetAppAgentToggles,
             onSetIconGenConfig = onSetAppAgentIconGenConfig
+        )
+        SettingsCategory.VIDEO_AGENT -> VideoAgentSettingsSubpage(
+            settings = settings,
+            imageServices = imageServices,
+            pollinationsActiveModel = pollinationsActiveModel,
+            preferPollinationsDefault = preferPollinationsDefault,
+            onSetLimits = onSetVideoAgentLimits,
+            onSetTokenLimits = onSetVideoAgentTokenLimits,
+            onSetDefaults = onSetVideoAgentDefaults,
+            onSetToolsConfig = onSetVideoAgentToolsConfig,
+            onResetTokenNotice = onResetVideoAgentTokenNotice
         )
         SettingsCategory.PERMISSIONS_NOTIFICATIONS -> PermissionsNotificationsSubpage(
             capabilities = capabilities,

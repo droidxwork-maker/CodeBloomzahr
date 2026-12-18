@@ -64,6 +64,7 @@ enum class SettingsCategory {
     WEB_RESEARCH,
     TOOLS,
     APP_AGENT,
+    VIDEO_AGENT,
     PERMISSIONS_NOTIFICATIONS,
     ABOUT
 }

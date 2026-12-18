@@ -71,7 +71,22 @@ data class AgentSettingsState(
     val appAgentIconGenEnabled: Boolean = true,
     val appAgentIconGenServiceId: String = "",
     val appAgentIconGenModelId: String = "",
-    val appAgentIconGenStyleHint: String = ""
+    val appAgentIconGenStyleHint: String = "",
+    // Dedicated Video Agent Settings (strictly isolated from Chat / App Agent)
+    val videoAgentMaxSteps: Int = 40,
+    val videoAgentMaxRetries: Int = 3,
+    val videoAgentToolTimeoutMs: Long = SettingsPreferencesRepository.DEFAULT_VIDEO_AGENT_TOOL_TIMEOUT_MS,
+    val videoAgentMaxInputTokens: Int = 32_768,
+    val videoAgentMaxOutputTokens: Int = 16_384,
+    val videoAgentDefaultResolution: String = "1080p",
+    val videoAgentDefaultSubtitleStyle: String = "VAZIRMATN_BOX",
+    val videoAgentDefaultAutoDucking: Boolean = true,
+    val videoAgentAutoSaveToGallery: Boolean = false,
+    val videoAgentWebSearchEnabled: Boolean = true,
+    val videoAgentImageGenEnabled: Boolean = true,
+    val videoAgentImageGenServiceId: String = "",
+    val videoAgentImageGenModelId: String = "",
+    val videoAgentTokenNoticeAcknowledged: Boolean = false
 )
 
 class SettingsPreferencesRepository(private val context: Context) {
@@ -86,6 +101,9 @@ class SettingsPreferencesRepository(private val context: Context) {
         const val MIN_APP_AGENT_TOOL_TIMEOUT_MS = 30_000L
         const val MAX_APP_AGENT_TOOL_TIMEOUT_MS = 4_000_000L
         const val DEFAULT_APP_AGENT_TOOL_TIMEOUT_MS = 1_000_000L
+        const val MIN_VIDEO_AGENT_TOOL_TIMEOUT_MS = 60_000L
+        const val MAX_VIDEO_AGENT_TOOL_TIMEOUT_MS = 3_600_000L
+        const val DEFAULT_VIDEO_AGENT_TOOL_TIMEOUT_MS = 600_000L
     }
 
     private val startupCache: SharedPreferences by lazy {
@@ -150,6 +168,21 @@ class SettingsPreferencesRepository(private val context: Context) {
         val APP_AGENT_ICON_GEN_SERVICE_ID = stringPreferencesKey("app_agent_icon_gen_service_id")
         val APP_AGENT_ICON_GEN_MODEL_ID = stringPreferencesKey("app_agent_icon_gen_model_id")
         val APP_AGENT_ICON_GEN_STYLE_HINT = stringPreferencesKey("app_agent_icon_gen_style_hint")
+        // Video Agent isolated keys
+        val VIDEO_AGENT_MAX_STEPS = intPreferencesKey("video_agent_max_steps")
+        val VIDEO_AGENT_MAX_RETRIES = intPreferencesKey("video_agent_max_retries")
+        val VIDEO_AGENT_TOOL_TIMEOUT_MS = longPreferencesKey("video_agent_tool_timeout_ms")
+        val VIDEO_AGENT_MAX_INPUT_TOKENS = intPreferencesKey("video_agent_max_input_tokens")
+        val VIDEO_AGENT_MAX_OUTPUT_TOKENS = intPreferencesKey("video_agent_max_output_tokens")
+        val VIDEO_AGENT_DEFAULT_RESOLUTION = stringPreferencesKey("video_agent_default_resolution")
+        val VIDEO_AGENT_DEFAULT_SUBTITLE_STYLE = stringPreferencesKey("video_agent_default_subtitle_style")
+        val VIDEO_AGENT_DEFAULT_AUTO_DUCKING = booleanPreferencesKey("video_agent_default_auto_ducking")
+        val VIDEO_AGENT_AUTO_SAVE_TO_GALLERY = booleanPreferencesKey("video_agent_auto_save_to_gallery")
+        val VIDEO_AGENT_WEB_SEARCH_ENABLED = booleanPreferencesKey("video_agent_web_search_enabled")
+        val VIDEO_AGENT_IMAGE_GEN_ENABLED = booleanPreferencesKey("video_agent_image_gen_enabled")
+        val VIDEO_AGENT_IMAGE_GEN_SERVICE_ID = stringPreferencesKey("video_agent_image_gen_service_id")
+        val VIDEO_AGENT_IMAGE_GEN_MODEL_ID = stringPreferencesKey("video_agent_image_gen_model_id")
+        val VIDEO_AGENT_TOKEN_NOTICE_ACK = booleanPreferencesKey("video_agent_token_notice_ack")
     }
 
     fun readFastStartupSnapshot(): AgentSettingsState? {
@@ -234,7 +267,22 @@ class SettingsPreferencesRepository(private val context: Context) {
             appAgentIconGenEnabled = prefs[Keys.APP_AGENT_ICON_GEN_ENABLED] ?: true,
             appAgentIconGenServiceId = prefs[Keys.APP_AGENT_ICON_GEN_SERVICE_ID] ?: "",
             appAgentIconGenModelId = prefs[Keys.APP_AGENT_ICON_GEN_MODEL_ID] ?: "",
-            appAgentIconGenStyleHint = prefs[Keys.APP_AGENT_ICON_GEN_STYLE_HINT] ?: ""
+            appAgentIconGenStyleHint = prefs[Keys.APP_AGENT_ICON_GEN_STYLE_HINT] ?: "",
+            videoAgentMaxSteps = (prefs[Keys.VIDEO_AGENT_MAX_STEPS] ?: 40).coerceIn(12, 100),
+            videoAgentMaxRetries = (prefs[Keys.VIDEO_AGENT_MAX_RETRIES] ?: 3).coerceIn(1, 10),
+            videoAgentToolTimeoutMs = (prefs[Keys.VIDEO_AGENT_TOOL_TIMEOUT_MS] ?: DEFAULT_VIDEO_AGENT_TOOL_TIMEOUT_MS)
+                .coerceIn(MIN_VIDEO_AGENT_TOOL_TIMEOUT_MS, MAX_VIDEO_AGENT_TOOL_TIMEOUT_MS),
+            videoAgentMaxInputTokens = (prefs[Keys.VIDEO_AGENT_MAX_INPUT_TOKENS] ?: 32_768).coerceIn(8_000, 200_000),
+            videoAgentMaxOutputTokens = (prefs[Keys.VIDEO_AGENT_MAX_OUTPUT_TOKENS] ?: 16_384).coerceIn(4_096, 65_536),
+            videoAgentDefaultResolution = prefs[Keys.VIDEO_AGENT_DEFAULT_RESOLUTION] ?: "1080p",
+            videoAgentDefaultSubtitleStyle = prefs[Keys.VIDEO_AGENT_DEFAULT_SUBTITLE_STYLE] ?: "VAZIRMATN_BOX",
+            videoAgentDefaultAutoDucking = prefs[Keys.VIDEO_AGENT_DEFAULT_AUTO_DUCKING] ?: true,
+            videoAgentAutoSaveToGallery = prefs[Keys.VIDEO_AGENT_AUTO_SAVE_TO_GALLERY] ?: false,
+            videoAgentWebSearchEnabled = prefs[Keys.VIDEO_AGENT_WEB_SEARCH_ENABLED] ?: true,
+            videoAgentImageGenEnabled = prefs[Keys.VIDEO_AGENT_IMAGE_GEN_ENABLED] ?: true,
+            videoAgentImageGenServiceId = prefs[Keys.VIDEO_AGENT_IMAGE_GEN_SERVICE_ID] ?: "",
+            videoAgentImageGenModelId = prefs[Keys.VIDEO_AGENT_IMAGE_GEN_MODEL_ID] ?: "",
+            videoAgentTokenNoticeAcknowledged = prefs[Keys.VIDEO_AGENT_TOKEN_NOTICE_ACK] ?: false
         )
     }
 
@@ -418,5 +466,59 @@ class SettingsPreferencesRepository(private val context: Context) {
             it[Keys.APP_AGENT_ICON_GEN_MODEL_ID] = modelId.trim()
             it[Keys.APP_AGENT_ICON_GEN_STYLE_HINT] = styleHint.trim()
         }
+    }
+
+    suspend fun setVideoAgentLimits(
+        maxSteps: Int,
+        maxRetries: Int,
+        toolTimeoutMs: Long
+    ) {
+        context.agentSettingsStore.edit {
+            it[Keys.VIDEO_AGENT_MAX_STEPS] = maxSteps.coerceIn(12, 100)
+            it[Keys.VIDEO_AGENT_MAX_RETRIES] = maxRetries.coerceIn(1, 10)
+            it[Keys.VIDEO_AGENT_TOOL_TIMEOUT_MS] = toolTimeoutMs.coerceIn(
+                MIN_VIDEO_AGENT_TOOL_TIMEOUT_MS,
+                MAX_VIDEO_AGENT_TOOL_TIMEOUT_MS
+            )
+        }
+    }
+
+    suspend fun setVideoAgentTokenLimits(maxInput: Int, maxOutput: Int) {
+        context.agentSettingsStore.edit {
+            it[Keys.VIDEO_AGENT_MAX_INPUT_TOKENS] = maxInput.coerceIn(8_000, 200_000)
+            it[Keys.VIDEO_AGENT_MAX_OUTPUT_TOKENS] = maxOutput.coerceIn(4_096, 65_536)
+        }
+    }
+
+    suspend fun setVideoAgentDefaults(
+        resolution: String,
+        subtitleStyle: String,
+        autoDucking: Boolean,
+        autoSaveToGallery: Boolean
+    ) {
+        context.agentSettingsStore.edit {
+            it[Keys.VIDEO_AGENT_DEFAULT_RESOLUTION] = resolution
+            it[Keys.VIDEO_AGENT_DEFAULT_SUBTITLE_STYLE] = subtitleStyle
+            it[Keys.VIDEO_AGENT_DEFAULT_AUTO_DUCKING] = autoDucking
+            it[Keys.VIDEO_AGENT_AUTO_SAVE_TO_GALLERY] = autoSaveToGallery
+        }
+    }
+
+    suspend fun setVideoAgentToolsConfig(
+        webSearchEnabled: Boolean,
+        imageGenEnabled: Boolean,
+        imageGenServiceId: String,
+        imageGenModelId: String
+    ) {
+        context.agentSettingsStore.edit {
+            it[Keys.VIDEO_AGENT_WEB_SEARCH_ENABLED] = webSearchEnabled
+            it[Keys.VIDEO_AGENT_IMAGE_GEN_ENABLED] = imageGenEnabled
+            it[Keys.VIDEO_AGENT_IMAGE_GEN_SERVICE_ID] = imageGenServiceId.trim()
+            it[Keys.VIDEO_AGENT_IMAGE_GEN_MODEL_ID] = imageGenModelId.trim()
+        }
+    }
+
+    suspend fun setVideoAgentTokenNoticeAcknowledged(acknowledged: Boolean) {
+        context.agentSettingsStore.edit { it[Keys.VIDEO_AGENT_TOKEN_NOTICE_ACK] = acknowledged }
     }
 }
