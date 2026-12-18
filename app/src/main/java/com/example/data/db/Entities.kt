@@ -119,6 +119,23 @@ data class SttServiceEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "vision_services")
+data class VisionServiceEntity(
+    @PrimaryKey val id: String,
+    val serviceType: String, // GEMINI_VISION, OPENAI_VISION, OPENROUTER_VISION, CUSTOM_VISION_API
+    val displayName: String,
+    val encryptedApiKey: String,
+    val maskedApiKey: String,
+    val baseUrl: String,
+    val customEndpointPath: String = "chat/completions",
+    val defaultModelId: String,
+    val isDefault: Boolean = false,
+    val connectionStatus: String = "NOT_CONFIGURED",
+    val lastVerifiedAt: Long? = null,
+    val availableModelsJson: String = "[]",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 @Entity(
     tableName = "tasks",
     indices = [Index("conversationId"), Index("currentState")]

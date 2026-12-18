@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -60,7 +64,9 @@ import kotlin.math.roundToInt
 @Immutable
 data class AgentTabItem(
     val label: String,
-    val testTag: String? = null
+    val testTag: String? = null,
+    val icon: ImageVector? = null,
+    val badgeCount: Int = 0
 )
 
 @Immutable
@@ -119,6 +125,8 @@ fun AgentTabRow(
                     tabs.forEachIndexed { idx, item ->
                         AgentTabButton(
                             label = item.label,
+                            icon = item.icon,
+                            badgeCount = item.badgeCount,
                             selected = selectedTabIndex == idx,
                             onClick = { onSelectTab(idx) },
                             horizontalPadding = tabHorizontalPad,
@@ -290,6 +298,8 @@ fun AgentScrollableTabRow(
 @Composable
 private fun AgentTabButton(
     label: String,
+    icon: ImageVector? = null,
+    badgeCount: Int = 0,
     selected: Boolean,
     onClick: () -> Unit,
     horizontalPadding: Dp,
@@ -322,17 +332,33 @@ private fun AgentTabButton(
             .onGloballyPositioned(onTabPositioned)
             .padding(horizontal = horizontalPadding, vertical = 12.dp)
     ) {
-        Text(
-            text = label,
-            style = if (compactLabel) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier.onGloballyPositioned { coords ->
                 onLabelWidthMeasured(coords.size.width.toFloat())
             }
-        )
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = textColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = if (compactLabel) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (badgeCount > 0) {
+                Badge { Text(badgeCount.toString()) }
+            }
+        }
     }
 }
 

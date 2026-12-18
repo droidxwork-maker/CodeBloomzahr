@@ -18,6 +18,7 @@ import com.example.ai.providers.AudioGenerationResult
 import com.example.ai.providers.ImageServiceType
 import com.example.ai.providers.ProviderRepository
 import com.example.ai.providers.SttServiceType
+import com.example.ai.providers.VisionServiceType
 import com.example.appagent.AppAgentProjectManager
 import com.example.appagent.BuildForegroundState
 import com.example.appagent.icons.LocalIconBrowsePage
@@ -35,6 +36,7 @@ import com.example.data.db.MemoryEntity
 import com.example.data.db.MessageEntity
 import com.example.data.db.ProviderConnectionEntity
 import com.example.data.db.SttServiceEntity
+import com.example.data.db.VisionServiceEntity
 import com.example.data.db.TaskEntity
 import com.example.data.db.TaskStepEntity
 import com.example.data.db.UsageLedgerEntity
@@ -209,6 +211,9 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
     val hasConfiguredSttService: StateFlow<Boolean> = container.sttRepository.hasConfiguredSttFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val visionServices: StateFlow<List<VisionServiceEntity>> = container.visionAnalysisRepository.visionServicesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val pollinationsActiveModel: StateFlow<String> = container.imageGenRepository.pollinationsActiveModel
     val preferPollinationsFallback: StateFlow<Boolean> = container.imageGenRepository.preferPollinationsFallback
 
@@ -316,6 +321,9 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _sttServiceTestStatus = MutableStateFlow<Map<String, String>>(emptyMap())
     val sttServiceTestStatus: StateFlow<Map<String, String>> = _sttServiceTestStatus.asStateFlow()
+
+    private val _visionServiceTestStatus = MutableStateFlow<Map<String, String>>(emptyMap())
+    val visionServiceTestStatus: StateFlow<Map<String, String>> = _visionServiceTestStatus.asStateFlow()
 
     private val _tokenValidationError = MutableStateFlow<String?>(null)
     val tokenValidationError: StateFlow<String?> = _tokenValidationError.asStateFlow()
@@ -1096,6 +1104,52 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
             _sttServiceTestStatus.value = _sttServiceTestStatus.value + (
                 serviceId to if (models.isNotEmpty()) "Loaded ${models.size} model(s)" else "Using default model catalog"
             )
+        }
+    }
+
+    // Dedicated Vision Analysis Services CRUD (Optional Pro boost for Video Agent)
+    fun saveVisionService(
+        id: String?,
+        serviceType: VisionServiceType,
+        displayName: String,
+        rawApiKey: String?,
+        baseUrl: String,
+        customEndpointPath: String,
+        defaultModelId: String,
+        setAsDefault: Boolean
+    ) {
+        viewModelScope.launch {
+            val res = container.visionAnalysisRepository.saveVisionService(
+                id = id,
+                type = serviceType,
+                displayName = displayName,
+                rawApiKey = rawApiKey,
+                baseUrl = baseUrl,
+                endpointPath = customEndpointPath,
+                defaultModelId = defaultModelId,
+                setAsDefault = setAsDefault
+            )
+            _snackbarMessage.value = if (res.isSuccess) {
+                "Vision service saved"
+            } else {
+                res.exceptionOrNull()?.message ?: "Failed to save Vision service"
+            }
+        }
+    }
+
+    fun setDefaultVisionService(serviceId: String) {
+        viewModelScope.launch { container.visionAnalysisRepository.setDefaultVisionService(serviceId) }
+    }
+
+    fun deleteVisionService(serviceId: String) {
+        viewModelScope.launch { container.visionAnalysisRepository.deleteVisionService(serviceId) }
+    }
+
+    fun testVisionService(serviceId: String) {
+        viewModelScope.launch {
+            _visionServiceTestStatus.value = _visionServiceTestStatus.value + (serviceId to "Testing...")
+            val res = container.visionAnalysisRepository.testVisionService(serviceId)
+            _visionServiceTestStatus.value = _visionServiceTestStatus.value + (serviceId to "${res.status.name}: ${res.message}")
         }
     }
 

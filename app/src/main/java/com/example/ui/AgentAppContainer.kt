@@ -13,6 +13,7 @@ import com.example.ai.providers.AudioGenerationService
 import com.example.ai.providers.ImageGenerationRepository
 import com.example.ai.providers.ProviderRepository
 import com.example.ai.providers.SttRepository
+import com.example.ai.providers.VisionAnalysisRepository
 import com.example.background.AgentExecutionService
 import com.example.background.NetworkConnectivityMonitor
 import com.example.data.db.AgentDatabase
@@ -75,6 +76,10 @@ class AgentAppContainer(context: Context) {
         sttServiceDao = database.sttServiceDao(),
         vault = vault
     )
+    val visionAnalysisRepository: VisionAnalysisRepository = VisionAnalysisRepository(
+        visionServiceDao = database.visionServiceDao(),
+        secretVault = vault
+    )
     val audioService: AudioGenerationService = AudioGenerationService(appContext)
     val permissionManager: PermissionManager = PermissionManager(appContext, database.governanceDao())
     val fileRepo: FileAccessRepository = FileAccessRepository(appContext, database.governanceDao())
@@ -97,7 +102,8 @@ class AgentAppContainer(context: Context) {
         taskDao = database.taskDao(),
         providerRepository = providerRepository,
         imageGenRepository = imageGenRepository,
-        sttRepository = sttRepository
+        sttRepository = sttRepository,
+        visionAnalysisRepository = visionAnalysisRepository
     )
     val verificationEngine: VerificationEngine = VerificationEngine(fileRepo)
     val toolEngine: ToolEngine = ToolEngine(

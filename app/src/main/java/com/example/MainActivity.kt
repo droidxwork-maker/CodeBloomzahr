@@ -216,6 +216,8 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
     val sttServices by viewModel.sttServices.collectAsStateWithLifecycle()
     val sttServiceTestStatus by viewModel.sttServiceTestStatus.collectAsStateWithLifecycle()
     val hasConfiguredSttService by viewModel.hasConfiguredSttService.collectAsStateWithLifecycle()
+    val visionServices by viewModel.visionServices.collectAsStateWithLifecycle()
+    val visionServiceTestStatus by viewModel.visionServiceTestStatus.collectAsStateWithLifecycle()
     val videoWorkspaceSummary by viewModel.videoWorkspaceSummary.collectAsStateWithLifecycle()
     val videoRenderState by viewModel.videoRenderState.collectAsStateWithLifecycle()
     val videoOfflineAssets by viewModel.videoOfflineAssets.collectAsStateWithLifecycle()
@@ -677,6 +679,12 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                         onDeleteSttService = viewModel::deleteSttService,
                         onTestSttService = viewModel::testSttService,
                         onRefreshSttServiceModels = viewModel::refreshSttServiceModels,
+                        visionServices = visionServices,
+                        visionServiceTestStatus = visionServiceTestStatus,
+                        onSaveVisionService = viewModel::saveVisionService,
+                        onSetDefaultVisionService = viewModel::setDefaultVisionService,
+                        onDeleteVisionService = viewModel::deleteVisionService,
+                        onTestVisionService = viewModel::testVisionService,
                         onSetVideoAgentLimits = viewModel::setVideoAgentLimits,
                         onSetVideoAgentTokenLimits = viewModel::setVideoAgentTokenLimits,
                         onSetVideoAgentDefaults = viewModel::setVideoAgentDefaults,

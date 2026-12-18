@@ -10,6 +10,8 @@ import com.example.ai.models.UnifiedToolSchema
 import com.example.ai.providers.ImageServiceProtocolHelpers
 import com.example.ai.providers.ImageServiceType
 import com.example.ai.providers.SttProtocolHelpers
+import com.example.ai.providers.SttSegment
+import com.example.ai.providers.SttWord
 import com.example.localization.ArabicStrings
 import com.example.localization.ChineseStrings
 import com.example.localization.EnglishStrings
@@ -49,11 +51,29 @@ import com.example.ui.components.parseMarkdownBlocks
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.VazirmatnFontFamily
 import com.example.ui.theme.buildAgentTypography
+import com.example.videoagent.AnimationPreset
+import com.example.videoagent.AudioMixConfig
 import com.example.videoagent.CutRange
+import com.example.videoagent.IconBackdropShape
+import com.example.videoagent.IconOverlayItem
+import com.example.videoagent.NormalizedPoint
+import com.example.videoagent.OverlayKeyframe
+import com.example.videoagent.PoseFrameAnalysis
+import com.example.videoagent.ProgressBarConfig
+import com.example.videoagent.SfxCueItem
+import com.example.videoagent.SfxType
 import com.example.videoagent.SpeedSegment
+import com.example.videoagent.VideoSfxLibrary
+import com.example.videoagent.interpolateKeyframes
 import com.example.videoagent.SubtitleSegment
+import com.example.videoagent.SubtitleStylePreset
+import com.example.videoagent.SubtitleTimingHelpers
+import com.example.videoagent.SubtitleWordTiming
+import com.example.videoagent.TextCalloutItem
 import com.example.videoagent.TimelineAnchorSpace
+import com.example.videoagent.TimelineSegmentSlice
 import com.example.videoagent.VideoAudioSignalHelpers
+import com.example.videoagent.VideoAudioStreaming
 import com.example.videoagent.VideoSourceClip
 import com.example.videoagent.VideoTimelineProject
 import org.json.JSONObject
@@ -64,9 +84,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
 import java.util.Base64
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import kotlin.math.PI
+import kotlin.math.sin
 import org.junit.Test
 
 /**
@@ -581,8 +607,8 @@ class ExampleUnitTest {
 
     @Test
     fun lazyToolDiscovery_unlocksMultipleToolsGuardsStudioAndSlashesOverhead() {
-        // 1. All 119 built-in tools have crisp half-line summaries much shorter than full manifests
-        assertEquals(119, LazyToolDiscovery.SHORT_SUMMARIES.size)
+        // 1. All 122 built-in tools have crisp half-line summaries much shorter than full manifests
+        assertEquals(122, LazyToolDiscovery.SHORT_SUMMARIES.size)
         assertTrue(LazyToolDiscovery.SHORT_SUMMARIES.containsKey("app_manage_repositories"))
         assertTrue(LazyToolDiscovery.SHORT_SUMMARIES.containsKey("app_browse_local_icons"))
         assertTrue(LazyToolDiscovery.SHORT_SUMMARIES.containsKey("app_add_local_icon"))
@@ -767,8 +793,11 @@ class ExampleUnitTest {
 
     @Test
     fun videoAgentToolIsolation_strictlyAllowsOnlyVideoAndApprovedWebTools() {
-        assertEquals(9, VIDEO_AGENT_ONLY_TOOL_IDS.size)
-        assertEquals(12, VIDEO_AGENT_ALLOWED_TOOL_IDS.size)
+        assertEquals(12, VIDEO_AGENT_ONLY_TOOL_IDS.size)
+        assertEquals(15, VIDEO_AGENT_ALLOWED_TOOL_IDS.size)
+        assertTrue(VIDEO_AGENT_ONLY_TOOL_IDS.contains("video_list_graphic_assets"))
+        assertTrue(VIDEO_AGENT_ONLY_TOOL_IDS.contains("video_read_editing_playbook"))
+        assertTrue(VIDEO_AGENT_ONLY_TOOL_IDS.contains("video_analyze_frames_vision"))
         assertTrue(VIDEO_AGENT_ALLOWED_TOOL_IDS.containsAll(VIDEO_AGENT_ONLY_TOOL_IDS))
         assertTrue(VIDEO_AGENT_ALLOWED_TOOL_IDS.contains("web_search"))
         assertTrue(VIDEO_AGENT_ALLOWED_TOOL_IDS.contains("extract_page_content"))
@@ -920,5 +949,220 @@ class ExampleUnitTest {
         assertTrue(EnglishStrings.navWorkspace.isNotBlank())
         assertTrue(EnglishStrings.agentsHubTitle.isNotBlank())
         assertTrue(EnglishStrings.videoAgentSttRequiredGateMessage.isNotBlank())
+    }
+
+    @Test
+    fun videoAgent_subtitleChunkingAndWordSafeSilenceCutWorkAccurately() {
+        val seg = SttSegment(
+            index = 0,
+            startMs = 0L,
+            endMs = 3600L,
+            text = "سلام دوستان، امروز یک ترفند عالی یاد می‌گیریم!",
+            words = listOf(
+                SttWord("سلام", 0L, 450L),
+                SttWord("دوستان،", 450L, 950L),
+                SttWord("امروز", 1050L, 1450L),
+                SttWord("یک", 1450L, 1700L),
+                SttWord("ترفند", 1700L, 2200L),
+                SttWord("عالی", 2200L, 2650L),
+                SttWord("یاد", 2650L, 2950L),
+                SttWord("می‌گیریم!", 2950L, 3600L)
+            )
+        )
+        val chunks = SubtitleTimingHelpers.chunkTranscriptToSubtitles(
+            segments = listOf(seg),
+            maxWordsPerChunk = 4,
+            animation = AnimationPreset.WORD_POP,
+            styleOverride = SubtitleStylePreset.KARAOKE_POP
+        )
+        assertTrue(chunks.size >= 2)
+        assertTrue(chunks.all { it.words.size <= 4 })
+        assertTrue(chunks.all { SubtitleTimingHelpers.containsRtlScript(it.text) })
+        assertFalse(SubtitleTimingHelpers.containsRtlScript("Hello world 123"))
+
+        // Candidate silence overlapping the start/end of spoken words must be trimmed safely
+        val words = listOf(
+            SubtitleWordTiming("سلام", 100L, 600L),
+            SubtitleWordTiming("دنیا", 2000L, 2500L)
+        )
+        val trimmed = SubtitleTimingHelpers.clampSilenceCutAgainstWords(
+            silenceStartMs = 450L,
+            silenceEndMs = 2150L,
+            words = words,
+            edgePaddingMs = 100L,
+            minCutDurationMs = 220L
+        )
+        assertTrue(trimmed != null)
+        assertTrue(trimmed!!.first >= 600L)
+        assertTrue(trimmed.second <= 2000L)
+
+        // Candidate silence containing an entire spoken word must be rejected
+        val rejected = SubtitleTimingHelpers.clampSilenceCutAgainstWords(
+            silenceStartMs = 1000L,
+            silenceEndMs = 3000L,
+            words = listOf(SubtitleWordTiming("مهم", 1800L, 2100L))
+        )
+        assertNull(rejected)
+    }
+
+    @Test
+    fun videoAgent_streamingAudioMixAndWsolaWorkWithoutLargeBuffers() {
+        val tempDir = Files.createTempDirectory("va_stream_test").toFile()
+        try {
+            val sampleRate = 16_000
+            val durationSec = 4
+            val totalFrames = sampleRate * durationSec
+            val origStereo = File(tempDir, "orig.raw")
+            val musicStereo = File(tempDir, "music.raw")
+            val monoFile = File(tempDir, "mono.raw")
+            val outWav = File(tempDir, "mixed.wav")
+
+            // Generate 4s stereo original tone (with a 1s silence between 1.5s and 2.5s)
+            val origBytes = ByteBuffer.allocate(totalFrames * 4).order(ByteOrder.LITTLE_ENDIAN)
+            val musicBytes = ByteBuffer.allocate(sampleRate * 2 * 4).order(ByteOrder.LITTLE_ENDIAN)
+            val monoBytes = ByteBuffer.allocate(totalFrames * 2).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until totalFrames) {
+                val tMs = (i * 1000L) / sampleRate
+                val amp = if (tMs in 1500L..2500L) 0.0 else 0.45
+                val sample = (sin(2.0 * PI * 440.0 * i / sampleRate) * amp * 32767.0).toInt().toShort()
+                origBytes.putShort(sample)
+                origBytes.putShort(sample)
+                monoBytes.putShort(sample)
+            }
+            for (i in 0 until sampleRate * 2) {
+                val m = (sin(2.0 * PI * 220.0 * i / sampleRate) * 0.25 * 32767.0).toInt().toShort()
+                musicBytes.putShort(m)
+                musicBytes.putShort(m)
+            }
+            origStereo.writeBytes(origBytes.array())
+            musicStereo.writeBytes(musicBytes.array())
+            monoFile.writeBytes(monoBytes.array())
+
+            val analysis = VideoAudioStreaming.analyzeRawPcmFileMono(
+                pcmFile = monoFile,
+                sampleRateHz = sampleRate,
+                minSilenceDurationMs = 550L
+            )
+            assertEquals(sampleRate, analysis.sampleRateHz)
+            assertTrue(analysis.silenceIntervals.isNotEmpty())
+
+            val slices = listOf(
+                TimelineSegmentSlice(
+                    sourceStartMs = 0L,
+                    sourceEndMs = 1500L,
+                    speed = 1.0f,
+                    outputStartMs = 0L,
+                    outputEndMs = 1500L
+                ),
+                TimelineSegmentSlice(
+                    sourceStartMs = 1500L,
+                    sourceEndMs = 3000L,
+                    speed = 1.5f,
+                    outputStartMs = 1500L,
+                    outputEndMs = 2500L
+                )
+            )
+            val ok = VideoAudioStreaming.mixAudioStreamingToWav(
+                origRawPcmFile = origStereo,
+                origFramesCount = totalFrames.toLong(),
+                musicRawPcmFile = musicStereo,
+                musicFramesCount = (sampleRate * 2).toLong(),
+                slices = slices,
+                duckIntervals = listOf(0L to 1200L),
+                mix = AudioMixConfig(originalVolume = 1.0f, musicVolume = 0.35f, autoDuckOnSpeech = true),
+                outputWavFile = outWav,
+                sampleRateHz = sampleRate,
+                channels = 2
+            )
+            assertTrue(ok)
+            assertTrue(outWav.exists())
+            // Expected duration = 2500ms at 16kHz stereo 16-bit = 40000 * 4 + 44 bytes
+            val expectedBytes = 2500L * sampleRate / 1000L * 4L + 44L
+            assertEquals(expectedBytes, outWav.length())
+            // Verify RIFF/WAVE header was patched cleanly
+            val header = outWav.inputStream().use { it.readNBytes(12) }
+            assertEquals("RIFF", String(header, 0, 4))
+            assertEquals("WAVE", String(header, 8, 4))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun videoAgent_keyframesInterpolationPoseWindowsAndProceduralSfx() {
+        // 1. Motion keyframe interpolation eases smoothly between start/end anchors
+        val kfs = listOf(
+            OverlayKeyframe(timeOffsetFraction = 0f, xFraction = 0.2f, yFraction = 0.4f, scale = 0.8f, rotationDegrees = -10f, opacity = 0f),
+            OverlayKeyframe(timeOffsetFraction = 1f, xFraction = 0.8f, yFraction = 0.2f, scale = 1.2f, rotationDegrees = 10f, opacity = 1f)
+        )
+        val startPose = interpolateKeyframes(kfs, 0f, 0.5f, 0.5f)
+        assertEquals(0.2f, startPose.xFraction, 0.001f)
+        assertEquals(0f, startPose.opacity, 0.001f)
+        val midPose = interpolateKeyframes(kfs, 0.5f, 0.5f, 0.5f)
+        assertEquals(0.5f, midPose.xFraction, 0.001f)
+        assertEquals(0.3f, midPose.yFraction, 0.001f)
+        assertEquals(1.0f, midPose.scale, 0.001f)
+        assertEquals(0.5f, midPose.opacity, 0.001f)
+        val endPose = interpolateKeyframes(kfs, 1f, 0.5f, 0.5f)
+        assertEquals(0.8f, endPose.xFraction, 0.001f)
+        assertEquals(1f, endPose.opacity, 0.001f)
+
+        // 2. ML Kit pose hand-gesture window grouping
+        val poseFrames = listOf(
+            PoseFrameAnalysis(timestampMs = 500L, isLeftHandRaised = false, isRightHandRaised = false),
+            PoseFrameAnalysis(
+                timestampMs = 1500L,
+                leftWrist = NormalizedPoint(0.22f, 0.35f),
+                rightWrist = NormalizedPoint(0.78f, 0.32f),
+                isLeftHandRaised = true,
+                isRightHandRaised = true
+            ),
+            PoseFrameAnalysis(
+                timestampMs = 2400L,
+                leftWrist = NormalizedPoint(0.24f, 0.30f),
+                rightWrist = NormalizedPoint(0.76f, 0.28f),
+                isLeftHandRaised = true,
+                isRightHandRaised = true
+            ),
+            PoseFrameAnalysis(timestampMs = 4500L, isLeftHandRaised = false, isRightHandRaised = true, rightWrist = NormalizedPoint(0.80f, 0.36f))
+        )
+        val windows = VideoAudioSignalHelpers.computeHandGestureWindows(poseFrames)
+        assertEquals(2, windows.size)
+        assertEquals("BOTH", windows[0].side)
+        assertEquals(1500L, windows[0].startMs)
+        assertEquals(2400L, windows[0].endMs)
+        assertEquals("RIGHT", windows[1].side)
+
+        // 3. All 6 procedural offline SFX synthesize bounded non-silent waveforms
+        SfxType.entries.forEach { sfx ->
+            val pcm = VideoSfxLibrary.synthesizeMono(sfx, 16_000)
+            assertTrue("SFX $sfx should not be empty", pcm.size >= 200)
+            assertTrue("SFX $sfx must stay bounded", pcm.all { it in -1f..1f })
+            assertTrue("SFX $sfx must be audible", pcm.any { kotlin.math.abs(it) > 0.05f })
+        }
+
+        // 4. Streaming mixer succeeds for SFX-only output (no original audio, no music)
+        val tempDir = Files.createTempDirectory("va_sfx_only_test").toFile()
+        try {
+            val outWav = File(tempDir, "sfx_only.wav")
+            val ok = VideoAudioStreaming.mixAudioStreamingToWav(
+                origRawPcmFile = null,
+                origFramesCount = 0L,
+                musicRawPcmFile = null,
+                musicFramesCount = 0L,
+                slices = listOf(TimelineSegmentSlice(0L, 1200L, 1f, 0L, 1200L)),
+                duckIntervals = emptyList(),
+                mix = AudioMixConfig(originalVolume = 0f, musicVolume = 0f),
+                outputWavFile = outWav,
+                sampleRateHz = 16_000,
+                channels = 2,
+                sfxCues = listOf(200L to SfxCueItem(type = SfxType.SPARKLE, startMs = 200L, volume = 0.7f))
+            )
+            assertTrue(ok)
+            assertTrue(outWav.exists())
+            assertEquals(1200L * 16_000L / 1000L * 4L + 44L, outWav.length())
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }

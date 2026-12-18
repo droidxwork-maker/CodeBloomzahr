@@ -1,5 +1,6 @@
 package com.example.videoagent
 
+import com.example.ai.providers.SttSegment
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -11,11 +12,32 @@ enum class SubtitleStylePreset(val label: String) {
     VAZIRMATN_BOX("Bold Dark Box (Vazirmatn)"),
     MODERN_CLEAN("Modern Translucent Pill"),
     YELLOW_CINEMA("Yellow Cinema"),
-    MINIMAL_SHADOW("Clean White + Shadow");
+    MINIMAL_SHADOW("Clean White + Shadow"),
+    KARAOKE_POP("Karaoke Active Word Pop"),
+    MARKER_HIGHLIGHT("Marker Highlight Swipe"),
+    NEON_GLOW("Neon Glow Cyber"),
+    GRADIENT_PILL("Modern Gradient Pill"),
+    REELS_BOLD("Reels / TikTok Punchy"),
+    UNDERLINE_ACCENT("Kinetic Underline"),
+    EDITORIAL_CARD("Editorial Quote Card"),
+    TWO_TONE_DUO("Two-Tone Dynamic");
 
     companion object {
-        fun fromString(raw: String?): SubtitleStylePreset =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: VAZIRMATN_BOX
+        fun fromString(raw: String?): SubtitleStylePreset {
+            val clean = raw?.trim().orEmpty()
+            return entries.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+                ?: when (clean.uppercase()) {
+                    "KARAOKE", "WORD_POP" -> KARAOKE_POP
+                    "MARKER", "HIGHLIGHT" -> MARKER_HIGHLIGHT
+                    "NEON", "GLOW" -> NEON_GLOW
+                    "GRADIENT" -> GRADIENT_PILL
+                    "REELS", "TIKTOK", "HORMOZI" -> REELS_BOLD
+                    "UNDERLINE" -> UNDERLINE_ACCENT
+                    "EDITORIAL", "QUOTE" -> EDITORIAL_CARD
+                    "TWO_TONE", "DUO" -> TWO_TONE_DUO
+                    else -> VAZIRMATN_BOX
+                }
+        }
     }
 }
 
@@ -26,11 +48,234 @@ enum class AnimationPreset(val label: String) {
     SLIDE_UP("Slide Up"),
     SLIDE_DOWN("Slide Down"),
     SLIDE_LEFT("Slide Left"),
-    SLIDE_RIGHT("Slide Right");
+    SLIDE_RIGHT("Slide Right"),
+    BOUNCE("Elastic Bounce"),
+    ZOOM_OUT("Zoom Out Settle"),
+    TYPEWRITER("Typewriter Reveal"),
+    BLUR_FADE("Soft Focus Settle"),
+    WORD_POP("Word-by-Word Pop");
 
     companion object {
-        fun fromString(raw: String?): AnimationPreset =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: FADE
+        fun fromString(raw: String?): AnimationPreset {
+            val clean = raw?.trim().orEmpty()
+            return entries.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+                ?: when (clean.uppercase()) {
+                    "ELASTIC", "SPRING" -> BOUNCE
+                    "ZOOM", "SHRINK" -> ZOOM_OUT
+                    "TYPE", "TYPING" -> TYPEWRITER
+                    "SOFT", "BLUR" -> BLUR_FADE
+                    "KARAOKE", "WORDS" -> WORD_POP
+                    else -> FADE
+                }
+        }
+    }
+}
+
+enum class CalloutFrameStyle(val label: String) {
+    BADGE("Modern Accent Badge"),
+    LOWER_THIRD("Broadcast Lower Third"),
+    GLASS_CARD("Frosted Glass Card"),
+    NEON_FRAME("Neon Cyber Frame"),
+    SPEECH_BUBBLE("Speech Bubble Tail"),
+    RIBBON_TAG("Notched Ribbon Banner"),
+    NUMBER_STEP("Numbered Step Card"),
+    QUOTE_FRAME("Editorial Quote Frame"),
+    STAT_KPI("Stat / KPI Highlight"),
+    POINTER_CALLOUT("Arrow Pointer Callout"),
+    SUBSCRIBE_CTA("Social CTA Pill"),
+    GRADIENT_PILL("Vibrant Gradient Pill");
+
+    companion object {
+        fun fromString(raw: String?): CalloutFrameStyle {
+            val clean = raw?.trim()?.uppercase().orEmpty()
+            return entries.firstOrNull { it.name == clean }
+                ?: when (clean) {
+                    "GLASS", "FROSTED" -> GLASS_CARD
+                    "NEON", "GLOW" -> NEON_FRAME
+                    "BUBBLE", "CHAT" -> SPEECH_BUBBLE
+                    "RIBBON", "TAG", "BANNER" -> RIBBON_TAG
+                    "STEP", "NUMBER", "NUMBERED" -> NUMBER_STEP
+                    "QUOTE" -> QUOTE_FRAME
+                    "STAT", "KPI", "METRIC" -> STAT_KPI
+                    "POINTER", "ARROW" -> POINTER_CALLOUT
+                    "CTA", "SUBSCRIBE", "FOLLOW" -> SUBSCRIBE_CTA
+                    "GRADIENT", "PILL" -> GRADIENT_PILL
+                    "TITLE", "LOWER" -> LOWER_THIRD
+                    else -> BADGE
+                }
+        }
+    }
+}
+
+enum class IconBackdropShape(val label: String) {
+    CIRCLE("Circle Fill"),
+    SQUIRCLE("Rounded Squircle"),
+    HEXAGON("Hexagon Badge"),
+    GLOW("Soft Neon Glow"),
+    OUTLINE("Minimal Ring Outline"),
+    NONE("Raw Vector Icon");
+
+    companion object {
+        fun fromString(raw: String?): IconBackdropShape =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: CIRCLE
+    }
+}
+
+enum class VfxEffectType(val label: String) {
+    GLOW_FLASH("Luminous Glow Flash"),
+    SPARKLE_BURST("4-Point Sparkle Glint"),
+    LIGHT_SWEEP("Specular Light Sweep"),
+    FOCUS_RING("Expanding Focus Ring"),
+    VIGNETTE_PULSE("Subtle Beat Vignette");
+
+    companion object {
+        fun fromString(raw: String?): VfxEffectType =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+                ?: when (raw?.trim()?.uppercase()) {
+                    "FLASH", "GLOW", "BLOOM" -> GLOW_FLASH
+                    "SPARKLE", "GLINT", "STAR" -> SPARKLE_BURST
+                    "SWEEP", "SHINE", "SHEEN" -> LIGHT_SWEEP
+                    "RING", "RIPPLE", "FOCUS", "PULSE" -> FOCUS_RING
+                    "VIGNETTE" -> VIGNETTE_PULSE
+                    else -> GLOW_FLASH
+                }
+    }
+}
+
+/**
+ * Motion keyframe controlling an overlay's normalized position, scale, rotation, and opacity
+ * over its active interval (timeOffsetFraction: 0.0 = start, 1.0 = end).
+ */
+data class OverlayKeyframe(
+    val timeOffsetFraction: Float,
+    val xFraction: Float,
+    val yFraction: Float,
+    val scale: Float = 1.0f,
+    val rotationDegrees: Float = 0f,
+    val opacity: Float = 1.0f
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("t", timeOffsetFraction.toDouble())
+        .put("x", xFraction.toDouble())
+        .put("y", yFraction.toDouble())
+        .put("scale", scale.toDouble())
+        .put("rot", rotationDegrees.toDouble())
+        .put("opacity", opacity.toDouble())
+
+    companion object {
+        fun fromJson(obj: JSONObject): OverlayKeyframe = OverlayKeyframe(
+            timeOffsetFraction = obj.optDouble("t", obj.optDouble("time_offset_fraction", 0.0))
+                .toFloat().coerceIn(0f, 1f),
+            xFraction = obj.optDouble("x", obj.optDouble("x_fraction", 0.5))
+                .toFloat().coerceIn(0.02f, 0.98f),
+            yFraction = obj.optDouble("y", obj.optDouble("y_fraction", 0.5))
+                .toFloat().coerceIn(0.02f, 0.98f),
+            scale = obj.optDouble("scale", 1.0).toFloat().coerceIn(0.15f, 3.0f),
+            rotationDegrees = obj.optDouble("rot", obj.optDouble("rotation_degrees", 0.0))
+                .toFloat().coerceIn(-360f, 360f),
+            opacity = obj.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f)
+        )
+
+        fun parseList(arr: JSONArray?): List<OverlayKeyframe> {
+            if (arr == null || arr.length() == 0) return emptyList()
+            return buildList {
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { add(fromJson(it)) }
+                }
+            }.sortedBy { it.timeOffsetFraction }
+        }
+    }
+}
+
+data class InterpolatedOverlayPose(
+    val xFraction: Float,
+    val yFraction: Float,
+    val scale: Float,
+    val rotationDegrees: Float,
+    val opacity: Float
+)
+
+fun interpolateKeyframes(
+    keyframes: List<OverlayKeyframe>,
+    progress01: Float,
+    baseX: Float,
+    baseY: Float,
+    baseScale: Float = 1f,
+    baseRotation: Float = 0f,
+    baseOpacity: Float = 1f
+): InterpolatedOverlayPose {
+    if (keyframes.isEmpty()) {
+        return InterpolatedOverlayPose(baseX, baseY, baseScale, baseRotation, baseOpacity)
+    }
+    val t = progress01.coerceIn(0f, 1f)
+    val sorted = if (keyframes.size > 1) keyframes.sortedBy { it.timeOffsetFraction } else keyframes
+    if (sorted.size == 1 || t <= sorted.first().timeOffsetFraction) {
+        val k = sorted.first()
+        return InterpolatedOverlayPose(k.xFraction, k.yFraction, k.scale, k.rotationDegrees, k.opacity)
+    }
+    if (t >= sorted.last().timeOffsetFraction) {
+        val k = sorted.last()
+        return InterpolatedOverlayPose(k.xFraction, k.yFraction, k.scale, k.rotationDegrees, k.opacity)
+    }
+    var a = sorted.first()
+    var b = sorted.last()
+    for (i in 0 until sorted.lastIndex) {
+        if (t in sorted[i].timeOffsetFraction..sorted[i + 1].timeOffsetFraction) {
+            a = sorted[i]
+            b = sorted[i + 1]
+            break
+        }
+    }
+    val span = (b.timeOffsetFraction - a.timeOffsetFraction).coerceAtLeast(0.0001f)
+    val linear = ((t - a.timeOffsetFraction) / span).coerceIn(0f, 1f)
+    // Smooth cubic ease-in-out
+    val eased = if (linear < 0.5f) 4f * linear * linear * linear else 1f - (-2f * linear + 2f).let { it * it * it } / 2f
+    return InterpolatedOverlayPose(
+        xFraction = a.xFraction + (b.xFraction - a.xFraction) * eased,
+        yFraction = a.yFraction + (b.yFraction - a.yFraction) * eased,
+        scale = a.scale + (b.scale - a.scale) * eased,
+        rotationDegrees = a.rotationDegrees + (b.rotationDegrees - a.rotationDegrees) * eased,
+        opacity = a.opacity + (b.opacity - a.opacity) * eased
+    )
+}
+
+data class VfxOverlayItem(
+    val id: String = "vfx_${UUID.randomUUID().toString().take(6)}",
+    val effectType: VfxEffectType = VfxEffectType.GLOW_FLASH,
+    val startMs: Long,
+    val endMs: Long,
+    val xFraction: Float = 0.5f,
+    val yFraction: Float = 0.2f,
+    val radiusFraction: Float = 0.24f,
+    val colorHex: String = "#FFD43B",
+    val intensity: Float = 0.85f,
+    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("effectType", effectType.name)
+        .put("startMs", startMs)
+        .put("endMs", endMs)
+        .put("xFraction", xFraction.toDouble())
+        .put("yFraction", yFraction.toDouble())
+        .put("radiusFraction", radiusFraction.toDouble())
+        .put("colorHex", colorHex)
+        .put("intensity", intensity.toDouble())
+        .put("anchorSpace", anchorSpace.name)
+
+    companion object {
+        fun fromJson(obj: JSONObject): VfxOverlayItem = VfxOverlayItem(
+            id = obj.optString("id", "vfx_${UUID.randomUUID().toString().take(6)}"),
+            effectType = VfxEffectType.fromString(obj.optString("effectType", "GLOW_FLASH")),
+            startMs = obj.optLong("startMs", 0L).coerceAtLeast(0L),
+            endMs = obj.optLong("endMs", 600L).coerceAtLeast(0L),
+            xFraction = obj.optDouble("xFraction", 0.5).toFloat().coerceIn(0.02f, 0.98f),
+            yFraction = obj.optDouble("yFraction", 0.2).toFloat().coerceIn(0.02f, 0.98f),
+            radiusFraction = obj.optDouble("radiusFraction", 0.24).toFloat().coerceIn(0.06f, 0.85f),
+            colorHex = obj.optString("colorHex", "#FFD43B"),
+            intensity = obj.optDouble("intensity", 0.85).toFloat().coerceIn(0.1f, 1.0f),
+            anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME"))
+        )
     }
 }
 
@@ -171,6 +416,27 @@ data class SpeedSegment(
     }
 }
 
+data class SubtitleWordTiming(
+    val word: String,
+    val startMs: Long,
+    val endMs: Long
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("word", word)
+        .put("startMs", startMs)
+        .put("endMs", endMs)
+
+    companion object {
+        fun fromJson(obj: JSONObject): SubtitleWordTiming? {
+            val w = obj.optString("word", "").trim()
+            if (w.isEmpty()) return null
+            val s = obj.optLong("startMs", 0L).coerceAtLeast(0L)
+            val e = max(s + 30L, obj.optLong("endMs", s + 150L))
+            return SubtitleWordTiming(word = w, startMs = s, endMs = e)
+        }
+    }
+}
+
 data class SubtitleSegment(
     val id: String = "sub_${UUID.randomUUID().toString().take(6)}",
     val startMs: Long,
@@ -179,7 +445,13 @@ data class SubtitleSegment(
     val highlightWord: String = "",
     val yFraction: Float = 0.84f,
     val fontScale: Float = 1.0f,
-    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME
+    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME,
+    val words: List<SubtitleWordTiming> = emptyList(),
+    val animation: AnimationPreset = AnimationPreset.POP,
+    val accentColorHex: String = "#00E5A3",
+    val highlightColorHex: String = "#FFD43B",
+    val styleOverride: SubtitleStylePreset? = null,
+    val speakerLabel: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -190,18 +462,41 @@ data class SubtitleSegment(
         .put("yFraction", yFraction.toDouble())
         .put("fontScale", fontScale.toDouble())
         .put("anchorSpace", anchorSpace.name)
+        .put("words", JSONArray().apply { words.forEach { put(it.toJson()) } })
+        .put("animation", animation.name)
+        .put("accentColorHex", accentColorHex)
+        .put("highlightColorHex", highlightColorHex)
+        .put("styleOverride", styleOverride?.name ?: JSONObject.NULL)
+        .put("speakerLabel", speakerLabel)
 
     companion object {
-        fun fromJson(obj: JSONObject): SubtitleSegment = SubtitleSegment(
-            id = obj.optString("id", "sub_${UUID.randomUUID().toString().take(6)}"),
-            startMs = obj.optLong("startMs", 0L).coerceAtLeast(0L),
-            endMs = obj.optLong("endMs", 0L).coerceAtLeast(0L),
-            text = obj.optString("text", ""),
-            highlightWord = obj.optString("highlightWord", ""),
-            yFraction = obj.optDouble("yFraction", 0.84).toFloat().coerceIn(0.1f, 0.95f),
-            fontScale = obj.optDouble("fontScale", 1.0).toFloat().coerceIn(0.6f, 2.0f),
-            anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME"))
-        )
+        fun fromJson(obj: JSONObject): SubtitleSegment {
+            val wordsArr = obj.optJSONArray("words")
+            val parsedWords = buildList {
+                if (wordsArr != null) {
+                    for (i in 0 until wordsArr.length()) {
+                        wordsArr.optJSONObject(i)?.let { SubtitleWordTiming.fromJson(it)?.let(::add) }
+                    }
+                }
+            }
+            val overrideRaw = obj.optString("styleOverride", "").takeIf { it.isNotBlank() && it != "null" }
+            return SubtitleSegment(
+                id = obj.optString("id", "sub_${UUID.randomUUID().toString().take(6)}"),
+                startMs = obj.optLong("startMs", 0L).coerceAtLeast(0L),
+                endMs = obj.optLong("endMs", 0L).coerceAtLeast(0L),
+                text = obj.optString("text", ""),
+                highlightWord = obj.optString("highlightWord", ""),
+                yFraction = obj.optDouble("yFraction", 0.84).toFloat().coerceIn(0.1f, 0.95f),
+                fontScale = obj.optDouble("fontScale", 1.0).toFloat().coerceIn(0.6f, 2.0f),
+                anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME")),
+                words = parsedWords,
+                animation = AnimationPreset.fromString(obj.optString("animation", "POP")),
+                accentColorHex = obj.optString("accentColorHex", "#00E5A3"),
+                highlightColorHex = obj.optString("highlightColorHex", "#FFD43B"),
+                styleOverride = overrideRaw?.let { SubtitleStylePreset.fromString(it) },
+                speakerLabel = obj.optString("speakerLabel", "")
+            )
+        }
     }
 }
 
@@ -217,7 +512,10 @@ data class ImageOverlayItem(
     val widthFraction: Float = 0.28f,
     val opacity: Float = 1.0f,
     val animation: AnimationPreset = AnimationPreset.POP,
-    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME
+    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME,
+    val rotationDegrees: Float = 0f,
+    val cornerRadiusFraction: Float = 0.08f,
+    val keyframes: List<OverlayKeyframe> = emptyList()
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -232,6 +530,9 @@ data class ImageOverlayItem(
         .put("opacity", opacity.toDouble())
         .put("animation", animation.name)
         .put("anchorSpace", anchorSpace.name)
+        .put("rotationDegrees", rotationDegrees.toDouble())
+        .put("cornerRadiusFraction", cornerRadiusFraction.toDouble())
+        .put("keyframes", JSONArray().apply { keyframes.forEach { put(it.toJson()) } })
 
     companion object {
         fun fromJson(obj: JSONObject): ImageOverlayItem = ImageOverlayItem(
@@ -246,7 +547,10 @@ data class ImageOverlayItem(
             widthFraction = obj.optDouble("widthFraction", 0.28).toFloat().coerceIn(0.08f, 0.9f),
             opacity = obj.optDouble("opacity", 1.0).toFloat().coerceIn(0.1f, 1.0f),
             animation = AnimationPreset.fromString(obj.optString("animation", "POP")),
-            anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME"))
+            anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME")),
+            rotationDegrees = obj.optDouble("rotationDegrees", 0.0).toFloat().coerceIn(-180f, 180f),
+            cornerRadiusFraction = obj.optDouble("cornerRadiusFraction", 0.08).toFloat().coerceIn(0f, 0.5f),
+            keyframes = OverlayKeyframe.parseList(obj.optJSONArray("keyframes"))
         )
     }
 }
@@ -261,8 +565,17 @@ data class TextCalloutItem(
     val style: String = "BADGE",
     val accentColorHex: String = "#00C896",
     val animation: AnimationPreset = AnimationPreset.SLIDE_DOWN,
-    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME
+    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME,
+    val subtitle: String = "",
+    val iconId: String = "",
+    val iconColorHex: String = "",
+    val badgeNumber: String = "",
+    val scale: Float = 1.0f,
+    val pointerDirection: String = "DOWN",
+    val keyframes: List<OverlayKeyframe> = emptyList()
 ) {
+    val frameStyle: CalloutFrameStyle get() = CalloutFrameStyle.fromString(style)
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("text", text)
@@ -274,6 +587,13 @@ data class TextCalloutItem(
         .put("accentColorHex", accentColorHex)
         .put("animation", animation.name)
         .put("anchorSpace", anchorSpace.name)
+        .put("subtitle", subtitle)
+        .put("iconId", iconId)
+        .put("iconColorHex", iconColorHex)
+        .put("badgeNumber", badgeNumber)
+        .put("scale", scale.toDouble())
+        .put("pointerDirection", pointerDirection)
+        .put("keyframes", JSONArray().apply { keyframes.forEach { put(it.toJson()) } })
 
     companion object {
         fun fromJson(obj: JSONObject): TextCalloutItem = TextCalloutItem(
@@ -286,8 +606,99 @@ data class TextCalloutItem(
             style = obj.optString("style", "BADGE"),
             accentColorHex = obj.optString("accentColorHex", "#00C896"),
             animation = AnimationPreset.fromString(obj.optString("animation", "SLIDE_DOWN")),
-            anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME"))
+            anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME")),
+            subtitle = obj.optString("subtitle", ""),
+            iconId = obj.optString("iconId", ""),
+            iconColorHex = obj.optString("iconColorHex", ""),
+            badgeNumber = obj.optString("badgeNumber", ""),
+            scale = obj.optDouble("scale", 1.0).toFloat().coerceIn(0.55f, 2.0f),
+            pointerDirection = obj.optString("pointerDirection", "DOWN"),
+            keyframes = OverlayKeyframe.parseList(obj.optJSONArray("keyframes"))
         )
+    }
+}
+
+data class IconOverlayItem(
+    val id: String = "ico_${UUID.randomUUID().toString().take(6)}",
+    val iconId: String,
+    val startMs: Long,
+    val endMs: Long,
+    val xFraction: Float = 0.82f,
+    val yFraction: Float = 0.18f,
+    val sizeFraction: Float = 0.13f,
+    val accentColorHex: String = "#00E5A3",
+    val iconColorHex: String = "#FFFFFF",
+    val backdropShape: IconBackdropShape = IconBackdropShape.CIRCLE,
+    val rotationDegrees: Float = 0f,
+    val opacity: Float = 1.0f,
+    val animation: AnimationPreset = AnimationPreset.BOUNCE,
+    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME,
+    val keyframes: List<OverlayKeyframe> = emptyList()
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("iconId", iconId)
+        .put("startMs", startMs)
+        .put("endMs", endMs)
+        .put("xFraction", xFraction.toDouble())
+        .put("yFraction", yFraction.toDouble())
+        .put("sizeFraction", sizeFraction.toDouble())
+        .put("accentColorHex", accentColorHex)
+        .put("iconColorHex", iconColorHex)
+        .put("backdropShape", backdropShape.name)
+        .put("rotationDegrees", rotationDegrees.toDouble())
+        .put("opacity", opacity.toDouble())
+        .put("animation", animation.name)
+        .put("anchorSpace", anchorSpace.name)
+        .put("keyframes", JSONArray().apply { keyframes.forEach { put(it.toJson()) } })
+
+    companion object {
+        fun fromJson(obj: JSONObject): IconOverlayItem? {
+            val iconId = obj.optString("iconId", "").trim()
+            if (iconId.isEmpty()) return null
+            return IconOverlayItem(
+                id = obj.optString("id", "ico_${UUID.randomUUID().toString().take(6)}"),
+                iconId = iconId,
+                startMs = obj.optLong("startMs", 0L).coerceAtLeast(0L),
+                endMs = obj.optLong("endMs", 0L).coerceAtLeast(0L),
+                xFraction = obj.optDouble("xFraction", 0.82).toFloat().coerceIn(0.06f, 0.94f),
+                yFraction = obj.optDouble("yFraction", 0.18).toFloat().coerceIn(0.06f, 0.94f),
+                sizeFraction = obj.optDouble("sizeFraction", 0.13).toFloat().coerceIn(0.05f, 0.45f),
+                accentColorHex = obj.optString("accentColorHex", "#00E5A3"),
+                iconColorHex = obj.optString("iconColorHex", "#FFFFFF"),
+                backdropShape = IconBackdropShape.fromString(obj.optString("backdropShape", "CIRCLE")),
+                rotationDegrees = obj.optDouble("rotationDegrees", 0.0).toFloat().coerceIn(-180f, 180f),
+                opacity = obj.optDouble("opacity", 1.0).toFloat().coerceIn(0.1f, 1.0f),
+                animation = AnimationPreset.fromString(obj.optString("animation", "BOUNCE")),
+                anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME")),
+                keyframes = OverlayKeyframe.parseList(obj.optJSONArray("keyframes"))
+            )
+        }
+    }
+}
+
+data class ProgressBarConfig(
+    val enabled: Boolean = false,
+    val position: String = "BOTTOM", // TOP or BOTTOM
+    val colorHex: String = "#00E5A3",
+    val heightFraction: Float = 0.006f
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("enabled", enabled)
+        .put("position", position)
+        .put("colorHex", colorHex)
+        .put("heightFraction", heightFraction.toDouble())
+
+    companion object {
+        fun fromJson(obj: JSONObject?): ProgressBarConfig {
+            if (obj == null) return ProgressBarConfig()
+            return ProgressBarConfig(
+                enabled = obj.optBoolean("enabled", false),
+                position = obj.optString("position", "BOTTOM").uppercase().let { if (it == "TOP") "TOP" else "BOTTOM" },
+                colorHex = obj.optString("colorHex", "#00E5A3"),
+                heightFraction = obj.optDouble("heightFraction", 0.006).toFloat().coerceIn(0.002f, 0.02f)
+            )
+        }
     }
 }
 
@@ -390,6 +801,10 @@ data class VideoTimelineProject(
     val subtitles: List<SubtitleSegment> = emptyList(),
     val imageOverlays: List<ImageOverlayItem> = emptyList(),
     val textCallouts: List<TextCalloutItem> = emptyList(),
+    val iconOverlays: List<IconOverlayItem> = emptyList(),
+    val vfxOverlays: List<VfxOverlayItem> = emptyList(),
+    val sfxCues: List<SfxCueItem> = emptyList(),
+    val progressBar: ProgressBarConfig = ProgressBarConfig(),
     val colorGrade: ColorGradeSpec = ColorGradeSpec(),
     val audioMix: AudioMixConfig = AudioMixConfig(),
     val lastRenderedPath: String? = null,
@@ -402,7 +817,6 @@ data class VideoTimelineProject(
         val trimEnd = clip.trimEndMs.coerceIn(trimStart, clip.durationMs)
         if (trimEnd <= trimStart) return emptyList()
 
-        // Merge overlapping/adjacent cut intervals inside [trimStart, trimEnd]
         val mergedCuts = cuts
             .mapNotNull { cut ->
                 val s = max(trimStart, cut.startMs)
@@ -423,17 +837,12 @@ data class VideoTimelineProject(
         val keptRanges = mutableListOf<Pair<Long, Long>>()
         var cursor = trimStart
         for ((cutStart, cutEnd) in mergedCuts) {
-            if (cutStart > cursor) {
-                keptRanges += cursor to cutStart
-            }
+            if (cutStart > cursor) keptRanges += cursor to cutStart
             cursor = max(cursor, cutEnd)
         }
-        if (trimEnd > cursor) {
-            keptRanges += cursor to trimEnd
-        }
+        if (trimEnd > cursor) keptRanges += cursor to trimEnd
         if (keptRanges.isEmpty()) return emptyList()
 
-        // Split kept ranges at speed segment boundaries so every slice has uniform speed
         val boundaries = sortedSetOf<Long>()
         keptRanges.forEach { (s, e) ->
             boundaries += s
@@ -474,10 +883,7 @@ data class VideoTimelineProject(
         return rawSlices
     }
 
-    fun computeOutputDurationMs(): Long {
-        val slices = buildPlaybackSlices()
-        return slices.lastOrNull()?.outputEndMs ?: 0L
-    }
+    fun computeOutputDurationMs(): Long = buildPlaybackSlices().lastOrNull()?.outputEndMs ?: 0L
 
     fun mapSourceIntervalToOutput(
         sourceStartMs: Long,
@@ -572,6 +978,10 @@ data class VideoTimelineProject(
             .put("subtitles", JSONArray().apply { subtitles.forEach { put(it.toJson()) } })
             .put("imageOverlays", JSONArray().apply { imageOverlays.forEach { put(it.toJson()) } })
             .put("textCallouts", JSONArray().apply { textCallouts.forEach { put(it.toJson()) } })
+            .put("iconOverlays", JSONArray().apply { iconOverlays.forEach { put(it.toJson()) } })
+            .put("vfxOverlays", JSONArray().apply { vfxOverlays.forEach { put(it.toJson()) } })
+            .put("sfxCues", JSONArray().apply { sfxCues.forEach { put(it.toJson()) } })
+            .put("progressBar", progressBar.toJson())
             .put("colorGrade", colorGrade.toJson())
             .put("audioMix", audioMix.toJson())
             .put("lastRenderedPath", lastRenderedPath ?: JSONObject.NULL)
@@ -589,6 +999,9 @@ data class VideoTimelineProject(
             val subsArr = root.optJSONArray("subtitles") ?: JSONArray()
             val imgsArr = root.optJSONArray("imageOverlays") ?: JSONArray()
             val txtsArr = root.optJSONArray("textCallouts") ?: JSONArray()
+            val iconsArr = root.optJSONArray("iconOverlays") ?: JSONArray()
+            val vfxArr = root.optJSONArray("vfxOverlays") ?: JSONArray()
+            val sfxArr = root.optJSONArray("sfxCues") ?: JSONArray()
 
             return VideoTimelineProject(
                 projectId = root.optString("projectId", UUID.randomUUID().toString().take(8)),
@@ -622,6 +1035,22 @@ data class VideoTimelineProject(
                         txtsArr.optJSONObject(i)?.let { add(TextCalloutItem.fromJson(it)) }
                     }
                 },
+                iconOverlays = buildList {
+                    for (i in 0 until iconsArr.length()) {
+                        iconsArr.optJSONObject(i)?.let { IconOverlayItem.fromJson(it)?.let(::add) }
+                    }
+                },
+                vfxOverlays = buildList {
+                    for (i in 0 until vfxArr.length()) {
+                        vfxArr.optJSONObject(i)?.let { add(VfxOverlayItem.fromJson(it)) }
+                    }
+                },
+                sfxCues = buildList {
+                    for (i in 0 until sfxArr.length()) {
+                        sfxArr.optJSONObject(i)?.let { add(SfxCueItem.fromJson(it)) }
+                    }
+                },
+                progressBar = ProgressBarConfig.fromJson(root.optJSONObject("progressBar")),
                 colorGrade = ColorGradeSpec.fromJson(root.optJSONObject("colorGrade")),
                 audioMix = AudioMixConfig.fromJson(root.optJSONObject("audioMix")),
                 lastRenderedPath = root.optString("lastRenderedPath", "").takeIf { it.isNotBlank() && it != "null" },
@@ -629,6 +1058,171 @@ data class VideoTimelineProject(
                 updatedAt = root.optLong("updatedAt", System.currentTimeMillis())
             )
         }
+    }
+}
+
+/**
+ * Pure-Kotlin subtitle chunking, word-timing interpolation, and word-safe silence cut helpers.
+ * 100% JVM unit-testable.
+ */
+object SubtitleTimingHelpers {
+
+    private val sentencePunctuation = setOf('.', '!', '?', '؟', '؛', '۔')
+    private val softPunctuation = setOf(',', '،', ':')
+
+    fun chunkTranscriptToSubtitles(
+        segments: List<SttSegment>,
+        maxWordsPerChunk: Int = 5,
+        yFraction: Float = 0.84f,
+        animation: AnimationPreset = AnimationPreset.WORD_POP,
+        accentColorHex: String = "#00E5A3",
+        highlightColorHex: String = "#FFD43B",
+        styleOverride: SubtitleStylePreset? = null
+    ): List<SubtitleSegment> {
+        val safeMaxWords = maxWordsPerChunk.coerceIn(1, 12)
+        val out = mutableListOf<SubtitleSegment>()
+
+        for (seg in segments) {
+            val cleanText = seg.text.trim()
+            if (cleanText.isEmpty()) continue
+            val segStart = seg.startMs.coerceAtLeast(0L)
+            val segEnd = max(segStart + 250L, seg.endMs)
+
+            val wordTimings = if (seg.words.isNotEmpty()) {
+                seg.words.mapNotNull { w ->
+                    val wt = w.word.trim()
+                    if (wt.isEmpty()) null
+                    else SubtitleWordTiming(
+                        word = wt,
+                        startMs = w.startMs.coerceIn(segStart, segEnd),
+                        endMs = max(w.startMs.coerceIn(segStart, segEnd) + 40L, w.endMs.coerceAtMost(segEnd + 150L))
+                    )
+                }
+            } else {
+                interpolateWordTimings(cleanText, segStart, segEnd)
+            }
+
+            if (wordTimings.size <= safeMaxWords) {
+                out += SubtitleSegment(
+                    startMs = segStart,
+                    endMs = segEnd,
+                    text = cleanText,
+                    yFraction = yFraction,
+                    anchorSpace = TimelineAnchorSpace.SOURCE_TIME,
+                    words = wordTimings,
+                    animation = animation,
+                    accentColorHex = accentColorHex,
+                    highlightColorHex = highlightColorHex,
+                    styleOverride = styleOverride
+                )
+            } else {
+                var chunk = mutableListOf<SubtitleWordTiming>()
+                for (w in wordTimings) {
+                    chunk += w
+                    val lastChar = w.word.lastOrNull()
+                    val span = w.endMs - chunk.first().startMs
+                    val shouldBreak = chunk.size >= safeMaxWords ||
+                        span >= 2800L ||
+                        lastChar in sentencePunctuation ||
+                        (chunk.size >= 3 && lastChar in softPunctuation)
+                    if (shouldBreak) {
+                        out += buildChunkSegment(chunk, yFraction, animation, accentColorHex, highlightColorHex, styleOverride)
+                        chunk = mutableListOf()
+                    }
+                }
+                if (chunk.isNotEmpty()) {
+                    out += buildChunkSegment(chunk, yFraction, animation, accentColorHex, highlightColorHex, styleOverride)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun buildChunkSegment(
+        words: List<SubtitleWordTiming>,
+        yFraction: Float,
+        animation: AnimationPreset,
+        accentColorHex: String,
+        highlightColorHex: String,
+        styleOverride: SubtitleStylePreset?
+    ): SubtitleSegment {
+        val start = words.first().startMs
+        val end = max(start + 220L, words.last().endMs)
+        return SubtitleSegment(
+            startMs = start,
+            endMs = end,
+            text = words.joinToString(" ") { it.word },
+            yFraction = yFraction,
+            anchorSpace = TimelineAnchorSpace.SOURCE_TIME,
+            words = words.toList(),
+            animation = animation,
+            accentColorHex = accentColorHex,
+            highlightColorHex = highlightColorHex,
+            styleOverride = styleOverride
+        )
+    }
+
+    /**
+     * Weighted character-length interpolation for STT providers that omit word timestamps.
+     * Gives longer words proportionally longer display duration.
+     */
+    fun interpolateWordTimings(text: String, startMs: Long, endMs: Long): List<SubtitleWordTiming> {
+        val tokens = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return emptyList()
+        val totalDur = max(200L, endMs - startMs)
+        val weights = tokens.map { max(2, it.length) }
+        val totalWeight = weights.sum().toDouble()
+        var cursor = startMs
+        return tokens.mapIndexed { idx, tok ->
+            val wDur = if (idx == tokens.lastIndex) {
+                max(40L, (startMs + totalDur) - cursor)
+            } else {
+                max(40L, ((weights[idx] / totalWeight) * totalDur).roundToLong())
+            }
+            val wStart = cursor
+            val wEnd = min(startMs + totalDur, wStart + wDur).coerceAtLeast(wStart + 40L)
+            cursor = wEnd
+            SubtitleWordTiming(word = tok, startMs = wStart, endMs = wEnd)
+        }
+    }
+
+    /**
+     * Trims a candidate silence cut interval away from spoken word timings so jump-cuts never clip syllables.
+     */
+    fun clampSilenceCutAgainstWords(
+        silenceStartMs: Long,
+        silenceEndMs: Long,
+        words: List<SubtitleWordTiming>,
+        edgePaddingMs: Long = 100L,
+        minCutDurationMs: Long = 220L
+    ): Pair<Long, Long>? {
+        var cs = silenceStartMs + edgePaddingMs
+        var ce = silenceEndMs - edgePaddingMs
+        if (ce - cs < minCutDurationMs) return null
+
+        for (w in words) {
+            if (w.endMs <= cs || w.startMs >= ce) continue
+            // If word intrudes into start or end, trim cut range safely
+            if (w.startMs <= cs && w.endMs > cs) {
+                cs = w.endMs + edgePaddingMs / 2L
+            } else if (w.startMs < ce && w.endMs >= ce) {
+                ce = w.startMs - edgePaddingMs / 2L
+            } else {
+                // Word lies completely inside silence candidate -> reject cut to avoid deleting speech
+                return null
+            }
+        }
+        return if (ce - cs >= minCutDurationMs) cs to ce else null
+    }
+
+    fun containsRtlScript(text: String): Boolean {
+        for (ch in text) {
+            val code = ch.code
+            if (code in 0x0590..0x08FF || code in 0xFB1D..0xFDFF || code in 0xFE70..0xFEFF) {
+                return true
+            }
+        }
+        return false
     }
 }
 
@@ -714,6 +1308,9 @@ data class VideoWorkspaceSummary(
     val subtitlesCount: Int = 0,
     val imageOverlaysCount: Int = 0,
     val textCalloutsCount: Int = 0,
+    val iconOverlaysCount: Int = 0,
+    val vfxOverlaysCount: Int = 0,
+    val sfxCuesCount: Int = 0,
     val aspectRatio: AspectRatioPreset = AspectRatioPreset.ORIGINAL,
     val colorPreset: ColorFilterPreset = ColorFilterPreset.NONE,
     val musicTitle: String = "",

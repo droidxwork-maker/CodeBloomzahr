@@ -1,0 +1,35 @@
+{
+  "version": "1.0",
+  "playbooks": [
+    {
+      "id": "tech_comparison",
+      "title": "Tech & AI Model Comparison",
+      "best_for": "Comparing two or more products, AI models, phones, or tools (e.g., GPT vs Claude).",
+      "triggers": ["vs", "versus", "better", "compare", "comparison", "model", "ai", "مقایسه", "بهتره", "یا"]
+    },
+    {
+      "id": "gaming_review",
+      "title": "Gaming Showcase & Review",
+      "best_for": "Introducing games, commentary over gameplay PIP boxes, ratings, and hype reveals.",
+      "triggers": ["game", "gameplay", "fps", "boss", "review", "rating", "بازی", "گیم‌پلی", "گیم"]
+    },
+    {
+      "id": "tutorial_explainer",
+      "title": "Tutorial & Step-by-Step Guide",
+      "best_for": "Educational videos, how-to guides, numbered steps, tips, and software walkthroughs.",
+      "triggers": ["how to", "step", "tip", "guide", "learn", "tutorial", "آموزش", "ترفند", "مرحله"]
+    },
+    {
+      "id": "viral_reels_shorts",
+      "title": "High-Retention Reels / Shorts",
+      "best_for": "Fast-paced vertical clips with a 0-3s hook, kinetic subtitles, punchy cuts, and progress bar.",
+      "triggers": ["reel", "short", "tiktok", "viral", "hook", "fast", "ریلز", "شورتس", "اینستاگرام"]
+    },
+    {
+      "id": "storytelling_podcast",
+      "title": "Storytelling & Podcast Clips",
+      "best_for": "Calm, restrained editorial edits for interviews, opinions, and emotional stories.",
+      "triggers": ["story", "podcast", "interview", "talk", "opinion", "پادکست", "داستان", "مصاحبه"]
+    }
+  ]
+}

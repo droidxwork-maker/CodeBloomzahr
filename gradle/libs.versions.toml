@@ -53,6 +53,7 @@ apkParser = "2.6.10"
 desugarJdkLibsNio = "2.1.5"
 media3 = "1.5.1"
 mlkitFaceDetection = "16.1.7"
+mlkitPoseDetection = "18.0.0-beta5"
 
 
 [libraries]
@@ -125,6 +126,7 @@ androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplaye
 androidx-media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
 androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 mlkit-face-detection = { group = "com.google.mlkit", name = "face-detection", version.ref = "mlkitFaceDetection" }
+mlkit-pose-detection = { group = "com.google.mlkit", name = "pose-detection", version.ref = "mlkitPoseDetection" }
 
 
 [plugins]

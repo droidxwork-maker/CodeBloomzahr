@@ -2,6 +2,7 @@ package com.example.tool.impl
 
 import com.example.ai.providers.ImageGenerationRepository
 import com.example.ai.providers.SttRepository
+import com.example.ai.providers.VisionAnalysisRepository
 import com.example.security.SecurityGuards
 import com.example.settings.SettingsPreferencesRepository
 import com.example.tool.engine.AgentTool
@@ -14,20 +15,36 @@ import com.example.tool.engine.ToolManifest
 import com.example.tool.engine.VerificationStrategy
 import com.example.videoagent.AnimationPreset
 import com.example.videoagent.AspectRatioPreset
+import com.example.videoagent.CalloutFrameStyle
 import com.example.videoagent.ColorFilterPreset
 import com.example.videoagent.CutRange
+import com.example.videoagent.GridFrameTileHint
+import com.example.videoagent.IconBackdropShape
+import com.example.videoagent.IconOverlayItem
 import com.example.videoagent.ImageOverlayItem
 import com.example.videoagent.OfflineAssetType
+import com.example.videoagent.OverlayKeyframe
+import com.example.videoagent.PoseFrameAnalysis
+import com.example.videoagent.ProgressBarConfig
+import com.example.videoagent.SfxCueItem
+import com.example.videoagent.SfxType
 import com.example.videoagent.SpeedSegment
 import com.example.videoagent.SubtitleSegment
 import com.example.videoagent.SubtitleStylePreset
+import com.example.videoagent.SubtitleTimingHelpers
+import com.example.videoagent.SubtitleWordTiming
 import com.example.videoagent.TextCalloutItem
 import com.example.videoagent.TimelineAnchorSpace
+import com.example.videoagent.VfxEffectType
+import com.example.videoagent.VfxOverlayItem
 import com.example.videoagent.VideoAgentProjectManager
 import com.example.videoagent.VideoAnalysisEngine
+import com.example.videoagent.VideoAudioSignalHelpers
+import com.example.videoagent.VideoEditingPlaybookRepository
 import com.example.videoagent.VideoRenderEngine
 import com.example.videoagent.VideoRenderState
 import com.example.videoagent.VideoTimelineProject
+import com.example.videoagent.VideoVisionGridHelpers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -50,7 +67,10 @@ import kotlin.math.min
 val VIDEO_AGENT_ONLY_TOOL_IDS = setOf(
     "video_inspect_project",
     "video_transcribe_audio",
+    "video_read_editing_playbook",
     "video_analyze_scenes",
+    "video_analyze_frames_vision",
+    "video_list_graphic_assets",
     "video_edit_timeline",
     "video_preview_frame",
     "video_generate_overlay_image",
@@ -106,7 +126,9 @@ fun buildVideoAgentTools(
     renderEngine: VideoRenderEngine,
     sttRepository: SttRepository,
     imageGenRepository: ImageGenerationRepository? = null,
-    settingsRepo: SettingsPreferencesRepository? = null
+    settingsRepo: SettingsPreferencesRepository? = null,
+    visionRepository: VisionAnalysisRepository? = null,
+    playbookRepository: VideoEditingPlaybookRepository? = null
 ): List<AgentTool> = listOf(
 
     // 1. Inspect project metadata, timeline, silence peaks & transcript
@@ -142,23 +164,27 @@ fun buildVideoAgentTools(
             }
 
             val includeAudio = args.optBoolean("include_audio_analysis", true)
-            val wavTmp = projectManager.tempWavFile(convId, "inspect_pcm.wav")
             val audioSummary = if (includeAudio && clip.hasAudio) {
-                val (ok, summary) = analysisEngine.extractAudioWavForStt(srcFile, wavTmp)
-                runCatching { wavTmp.delete() }
-                if (ok) summary else null
+                analysisEngine.analyzeAudioSummaryStreaming(srcFile, projectManager.projectDir(convId))
             } else null
 
             val transcript = projectManager.loadTranscript(convId)
             val sttConfigured = sttRepository.hasConfiguredSttService()
+            val visionConfigured = visionRepository?.hasConfiguredVisionService() == true
+            val playbooks = playbookRepository?.listPlaybooks().orEmpty()
             val out = JSONObject()
                 .put("conversation_id", convId)
                 .put("stt_configured", sttConfigured)
+                .put("vision_service_configured", visionConfigured)
+                .put("available_playbooks", JSONArray().apply {
+                    playbooks.forEach { put(JSONObject().put("id", it.id).put("title", it.title).put("best_for", it.bestFor)) }
+                })
                 .put("source_video", clip.toJson())
                 .put("output_duration_ms", project.computeOutputDurationMs())
                 .put("aspect_ratio", project.aspectRatio.name)
                 .put("export_resolution", project.exportResolution)
                 .put("subtitle_style", project.subtitleStyle.name)
+                .put("progress_bar", project.progressBar.toJson())
                 .put("color_grade", project.colorGrade.toJson())
                 .put("audio_mix", project.audioMix.toJson())
                 .put("cuts_count", project.cuts.size)
@@ -166,6 +192,9 @@ fun buildVideoAgentTools(
                 .put("subtitles_count", project.subtitles.size)
                 .put("image_overlays_count", project.imageOverlays.size)
                 .put("text_callouts_count", project.textCallouts.size)
+                .put("icon_overlays_count", project.iconOverlays.size)
+                .put("vfx_overlays_count", project.vfxOverlays.size)
+                .put("sfx_cues_count", project.sfxCues.size)
                 .put("has_transcript", transcript != null)
                 .put("last_rendered_path", project.lastRenderedPath ?: JSONObject.NULL)
 
@@ -300,9 +329,11 @@ fun buildVideoAgentTools(
                             .put("start_ms", s.startMs)
                             .put("end_ms", s.endMs)
                             .put("text", s.text)
+                            .put("word_count", s.words.size)
                     )
                 }
             }
+            val totalWordTimings = transcript.segments.sumOf { it.words.size }
             val out = JSONObject()
                 .put("language", transcript.language)
                 .put("duration_ms", transcript.durationMs)
@@ -310,6 +341,8 @@ fun buildVideoAgentTools(
                 .put("model", transcript.modelId)
                 .put("full_text", transcript.fullText)
                 .put("segments_count", transcript.segments.size)
+                .put("has_word_timestamps", totalWordTimings > 0)
+                .put("word_timestamps_count", totalWordTimings)
                 .put("segments", segArr)
             if (audioSummary != null) {
                 val silArr = JSONArray().apply {
@@ -353,32 +386,68 @@ fun buildVideoAgentTools(
 
             val keyframesJson = JSONArray().apply {
                 analyses.forEach { kf ->
-                    put(
-                        JSONObject()
-                            .put("timestamp_ms", kf.timestampMs)
-                            .put("recommended_subtitle_y_fraction", kf.recommendedSubtitleYFraction.toDouble())
-                            .put("faces", JSONArray().apply {
-                                kf.faces.forEach { f ->
-                                    put(
-                                        JSONObject()
-                                            .put("left", f.left.toDouble())
-                                            .put("top", f.top.toDouble())
-                                            .put("right", f.right.toDouble())
-                                            .put("bottom", f.bottom.toDouble())
-                                    )
-                                }
-                            })
-                            .put("safe_zones", JSONArray().apply {
-                                kf.safeZones.forEach { z ->
-                                    put(
-                                        JSONObject()
-                                            .put("name", z.name)
-                                            .put("x_fraction", z.xFraction.toDouble())
-                                            .put("y_fraction", z.yFraction.toDouble())
-                                    )
-                                }
-                            })
+                    val kfObj = JSONObject()
+                        .put("timestamp_ms", kf.timestampMs)
+                        .put("recommended_subtitle_y_fraction", kf.recommendedSubtitleYFraction.toDouble())
+                        .put("scene_change_score", kf.sceneChangeScore.toDouble())
+                        .put("is_scene_change", kf.isSceneChange)
+                        .put("is_left_hand_raised", kf.isLeftHandRaised)
+                        .put("is_right_hand_raised", kf.isRightHandRaised)
+                        .put("faces", JSONArray().apply {
+                            kf.faces.forEach { f ->
+                                put(
+                                    JSONObject()
+                                        .put("left", f.left.toDouble())
+                                        .put("top", f.top.toDouble())
+                                        .put("right", f.right.toDouble())
+                                        .put("bottom", f.bottom.toDouble())
+                                )
+                            }
+                        })
+                        .put("safe_zones", JSONArray().apply {
+                            kf.safeZones.forEach { z ->
+                                put(
+                                    JSONObject()
+                                        .put("name", z.name)
+                                        .put("x_fraction", z.xFraction.toDouble())
+                                        .put("y_fraction", z.yFraction.toDouble())
+                                )
+                            }
+                        })
+                    kf.leftWrist?.let {
+                        kfObj.put("left_wrist", JSONObject().put("x", it.x.toDouble()).put("y", it.y.toDouble()))
+                    }
+                    kf.rightWrist?.let {
+                        kfObj.put("right_wrist", JSONObject().put("x", it.x.toDouble()).put("y", it.y.toDouble()))
+                    }
+                    put(kfObj)
+                }
+            }
+
+            val handWindows = VideoAudioSignalHelpers.computeHandGestureWindows(
+                analyses.map { kf ->
+                    PoseFrameAnalysis(
+                        timestampMs = kf.timestampMs,
+                        leftWrist = kf.leftWrist,
+                        rightWrist = kf.rightWrist,
+                        isLeftHandRaised = kf.isLeftHandRaised,
+                        isRightHandRaised = kf.isRightHandRaised
                     )
+                }
+            )
+            val handWindowsJson = JSONArray().apply {
+                handWindows.forEach { hw ->
+                    val o = JSONObject()
+                        .put("side", hw.side)
+                        .put("start_ms", hw.startMs)
+                        .put("end_ms", hw.endMs)
+                    hw.peakLeftWrist?.let {
+                        o.put("left_wrist_anchor", JSONObject().put("x", it.x.toDouble()).put("y", it.y.toDouble()))
+                    }
+                    hw.peakRightWrist?.let {
+                        o.put("right_wrist_anchor", JSONObject().put("x", it.x.toDouble()).put("y", it.y.toDouble()))
+                    }
+                    put(o)
                 }
             }
 
@@ -401,6 +470,7 @@ fun buildVideoAgentTools(
                             .put("y_fraction", it.yFraction.toDouble())
                     } ?: JSONObject().put("name", "TOP_RIGHT").put("x_fraction", 0.78).put("y_fraction", 0.18)
                 )
+                .put("hands_raised_intervals", handWindowsJson)
                 .put("keyframes", keyframesJson)
 
             val totalFaces = analyses.sumOf { it.faces.size }
@@ -409,9 +479,285 @@ fun buildVideoAgentTools(
                 executionId = context.executionId,
                 success = true,
                 structuredJson = out,
-                summaryForUser = "Analyzed ${analyses.size} keyframes via ML Kit ($totalFaces face detection(s))",
+                summaryForUser = "Analyzed ${analyses.size} keyframes via ML Kit ($totalFaces face(s), ${handWindows.size} hand-raise interval(s))",
                 summaryForModel = out.toString(),
                 targetPathOrScope = clip.filePath
+            )
+        }
+    },
+
+    // 3a. Read On-Demand English Editing Playbooks
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_read_editing_playbook",
+            displayName = "Read Editing Playbook",
+            description = "Lists or reads bundled English Video Editing Playbooks so the editor adapts pacing, visual hierarchy, subtitle suppression, VFX, SFX, and gesture rules to the video's actual story.",
+            category = ToolCategory.VIDEO,
+            executionType = ToolExecutionType.LOCAL_NATIVE,
+            inputSchema = vidSchema(
+                mapOf(
+                    "action" to vidStr("'list' to browse available playbooks, or 'read' to load a playbook's markdown guide."),
+                    "playbook_id" to vidStr("Playbook ID when action='read' (e.g., 'tech_comparison', 'gaming_review', 'tutorial_explainer', 'viral_reels_shorts', 'storytelling_podcast').")
+                )
+            ),
+            riskLevel = RiskLevel.READ_ONLY,
+            verificationStrategy = VerificationStrategy.NONE_READ_ONLY
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val repo = playbookRepository
+                ?: return vidFail(context, "Playbook library unavailable.", "VideoEditingPlaybookRepository is not attached.")
+            val action = args.optString("action", "list").trim().lowercase()
+            if (action == "read") {
+                val id = args.optString("playbook_id", "").trim()
+                if (id.isEmpty()) return vidFail(context, "playbook_id required.", "Provide playbook_id when action='read'.")
+                val md = repo.readPlaybookMarkdown(id)
+                    ?: return vidFail(context, "Playbook not found: $id", "Playbook '$id' does not exist. Call with action='list'.")
+                val out = JSONObject().put("playbook_id", id).put("content", md)
+                return ToolExecutionOutput(
+                    callId = context.executionId,
+                    executionId = context.executionId,
+                    success = true,
+                    structuredJson = out,
+                    summaryForUser = "Loaded editing playbook: $id",
+                    summaryForModel = out.toString()
+                )
+            }
+            val list = repo.listPlaybooks()
+            val out = JSONObject()
+                .put("count", list.size)
+                .put("playbooks", JSONArray().apply {
+                    list.forEach { pb ->
+                        put(
+                            JSONObject()
+                                .put("id", pb.id)
+                                .put("title", pb.title)
+                                .put("best_for", pb.bestFor)
+                                .put("triggers", JSONArray(pb.triggers))
+                        )
+                    }
+                })
+            return ToolExecutionOutput(
+                callId = context.executionId,
+                executionId = context.executionId,
+                success = true,
+                structuredJson = out,
+                summaryForUser = "Listed ${list.size} editing playbook(s)",
+                summaryForModel = out.toString()
+            )
+        }
+    },
+
+    // 3b. Coordinate-Gridded Multi-Frame Vision Analysis & Preview QA
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_analyze_frames_vision",
+            displayName = "Analyze Video Frames (Vision AI)",
+            description = "Builds a temporary normalized 0.0..1.0 coordinate-gridded contact strip of 1-6 video frames (or a rendered preview frame) with optional ML Kit face/wrist markers, and sends it to the configured Vision Analysis service to judge edit worthiness, track gestures, locate exact anchors, or QA a preview frame.",
+            category = ToolCategory.VIDEO,
+            executionType = ToolExecutionType.AI_MODEL,
+            networkRequirement = true,
+            offlineCapable = false,
+            timeoutMs = 120_000L,
+            inputSchema = vidSchema(
+                mapOf(
+                    "mode" to vidStr("'VIDEO_WINDOW' (default) to analyze source video frames across start_ms..end_ms, or 'PREVIEW' to QA a rendered composite preview frame at timestamp_ms."),
+                    "start_ms" to vidInt("Window start in source ms for VIDEO_WINDOW mode."),
+                    "end_ms" to vidInt("Window end in source ms for VIDEO_WINDOW mode."),
+                    "frame_count" to vidInt("Number of tiles to pack in the contact strip (1..6, default 4)."),
+                    "timestamp_ms" to vidInt("Output timestamp in ms when mode='PREVIEW'."),
+                    "question" to vidStr("Focused visual question (e.g., 'Did speaker raise both hands during comparison? Exact anchor x,y for icons and headline?')."),
+                    "include_mlkit_hints" to vidBool("Overlay dashed pink ML Kit face boxes and cyan L/R wrist dots onto the analysis grid (default true).")
+                )
+            ),
+            riskLevel = RiskLevel.READ_ONLY,
+            verificationStrategy = VerificationStrategy.NONE_READ_ONLY
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val convId = context.conversationId.ifBlank { return vidFail(context, "Missing conversation ID", "conversationId is blank") }
+            val repo = visionRepository
+                ?: return vidFail(
+                    context,
+                    "Vision Analysis service not available.",
+                    "VisionAnalysisRepository is not configured. Ask the user to add a Vision API key in Settings -> AI Providers -> Vision Analysis Services."
+                )
+            val settings = settingsRepo?.settingsFlow?.firstOrNull()
+            if (settings != null && !settings.videoAgentVisionEnabled) {
+                return vidFail(
+                    context,
+                    "Vision analysis is disabled in Video Agent settings.",
+                    "Vision analysis is turned off in Settings -> Video Agent."
+                )
+            }
+            if (!repo.hasConfiguredVisionService()) {
+                return vidFail(
+                    context,
+                    "No Vision API key configured.",
+                    "No Vision Analysis service is configured yet. Instruct the user to add a Vision API key in Settings -> AI Providers -> Vision Analysis Services."
+                )
+            }
+            val project = projectManager.loadOrCreateProject(convId, settings)
+            val clip = project.sourceClip ?: return vidFail(context, "No source video.", "Upload a video before running Vision analysis.")
+            val srcFile = File(clip.filePath)
+            if (!srcFile.exists()) return vidFail(context, "Source video missing.", "Source video file missing.")
+
+            val mode = args.optString("mode", "VIDEO_WINDOW").trim().uppercase()
+            val question = args.optString("question", "").trim()
+            val includeHints = args.optBoolean("include_mlkit_hints", true)
+            val transcript = projectManager.loadTranscript(convId)
+            val tmpGrid = File(projectManager.previewsDir(convId), "vision_grid_${System.currentTimeMillis()}.jpg")
+            val tmpPreview = if (mode == "PREVIEW") {
+                File(projectManager.previewsDir(convId), "vision_qa_${System.currentTimeMillis()}.png")
+            } else null
+
+            return try {
+                val timestampsUsed: List<Long>
+                val contextSnippet: String
+                if (mode == "PREVIEW" && tmpPreview != null) {
+                    val outDur = project.computeOutputDurationMs().coerceAtLeast(1000L)
+                    val ts = args.optLong("timestamp_ms", min(1500L, outDur / 2L)).coerceIn(0L, outDur - 1L)
+                    renderEngine.renderPreviewFrame(project, ts, tmpPreview).getOrElse { err ->
+                        return vidFail(context, "Preview render failed for QA: ${err.message}", err.message ?: "Preview QA failed")
+                    }
+                    VideoVisionGridHelpers.renderCoordinateGridFromImage(
+                        imageFile = tmpPreview,
+                        outputJpegFile = tmpGrid,
+                        timestampMs = ts
+                    ).getOrElse { err ->
+                        return vidFail(context, "Failed to grid preview image: ${err.message}", err.message ?: "Grid error")
+                    }
+                    timestampsUsed = listOf(ts)
+                    contextSnippet = "Rendered composite preview frame QA at ${ts}ms. Check face overlap, RTL alignment, legibility, and graphic balance."
+                } else {
+                    val startMs = args.optLong("start_ms", 0L).coerceIn(0L, clip.durationMs.coerceAtLeast(100L))
+                    val endMs = args.optLong("end_ms", min(clip.durationMs, startMs + 4000L))
+                        .coerceIn(startMs, clip.durationMs.coerceAtLeast(startMs))
+                    val frameCount = args.optInt("frame_count", 4).coerceIn(1, 6)
+                    val hintsMap = if (includeHints) {
+                        val poses = analysisEngine.analyzePoseWindow(srcFile, startMs, endMs, frameCount)
+                        poses.associate { p ->
+                            p.timestampMs to GridFrameTileHint(
+                                timestampMs = p.timestampMs,
+                                leftWrist = p.leftWrist,
+                                rightWrist = p.rightWrist
+                            )
+                        }
+                    } else emptyMap()
+                    timestampsUsed = VideoVisionGridHelpers.renderCoordinateGridFromVideoWindow(
+                        videoFile = srcFile,
+                        startMs = startMs,
+                        endMs = endMs,
+                        frameCount = frameCount,
+                        outputJpegFile = tmpGrid,
+                        hintsByTimestampMs = hintsMap
+                    ).getOrElse { err ->
+                        return vidFail(context, "Failed to render frame grid: ${err.message}", err.message ?: "Grid error")
+                    }
+                    contextSnippet = transcript?.segments
+                        ?.filter { it.endMs >= startMs - 500L && it.startMs <= endMs + 500L }
+                        ?.joinToString(" | ") { "[${it.startMs}-${it.endMs}ms] ${it.text}" }
+                        ?.take(700).orEmpty()
+                }
+
+                val prompt = VideoVisionGridHelpers.buildStructuredVisionPrompt(
+                    userFocusQuestion = question,
+                    transcriptContext = contextSnippet,
+                    timestampsMs = timestampsUsed,
+                    mode = mode
+                )
+                val res = repo.analyzeFrameGridImage(
+                    imageFile = tmpGrid,
+                    prompt = prompt,
+                    preferredServiceId = settings?.videoAgentVisionServiceId.orEmpty(),
+                    preferredModelId = settings?.videoAgentVisionModelId.orEmpty()
+                ).getOrElse { err ->
+                    return vidFail(context, "Vision analysis failed: ${err.message}", err.message ?: "Vision API failed")
+                }
+
+                val out = JSONObject()
+                    .put("mode", mode)
+                    .put("service", res.serviceName)
+                    .put("model", res.modelId)
+                    .put("timestamps_ms", JSONArray(timestampsUsed))
+                    .put("analysis", res.structuredJson ?: JSONObject().put("raw_text", res.rawText))
+
+                val worthy = res.structuredJson?.optBoolean("worthy_to_edit", true) ?: true
+                ToolExecutionOutput(
+                    callId = context.executionId,
+                    executionId = context.executionId,
+                    success = true,
+                    structuredJson = out,
+                    summaryForUser = "Vision analyzed ${timestampsUsed.size} frame(s) via ${res.serviceName} (worthy=$worthy)",
+                    summaryForModel = out.toString(),
+                    evidenceJson = JSONObject().put("mode", mode).put("service", res.serviceName).put("model", res.modelId)
+                )
+            } finally {
+                runCatching { tmpGrid.delete() }
+                runCatching { tmpPreview?.delete() }
+            }
+        }
+    },
+
+    // 3c. Browse Pre-Made Subtitle Styles, Animations, Graphic Frames, VFX, SFX & 132 Bundled Vector Icons (Offline)
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_list_graphic_assets",
+            displayName = "List Graphic Frames & Icons",
+            description = "Lists all built-in offline subtitle styles, animations, modern graphic callout frame templates, luminous VFX overlays, procedural SFX cues, icon backdrop shapes, and searches the 132 bundled vector XML icons (zero internet required).",
+            category = ToolCategory.VIDEO,
+            executionType = ToolExecutionType.LOCAL_NATIVE,
+            inputSchema = vidSchema(
+                mapOf(
+                    "icon_query" to vidStr("Optional keyword to search bundled vector icons (e.g., 'fire', 'star', 'trend', 'check', 'arrow', 'sparkle', 'music', 'warning')."),
+                    "icon_category" to vidStr("Optional category filter (e.g., 'action', 'media', 'navigation', 'communication', 'social', 'finance')."),
+                    "limit" to vidInt("Max number of icons to return (default 35, max 132).")
+                )
+            ),
+            riskLevel = RiskLevel.READ_ONLY,
+            verificationStrategy = VerificationStrategy.NONE_READ_ONLY
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val query = args.optString("icon_query", "")
+            val cat = args.optString("icon_category", "").takeIf { it.isNotBlank() }
+            val limit = args.optInt("limit", 35).coerceIn(1, 132)
+            val page = renderEngine.iconRepository.browse(query = query, category = cat, offset = 0, limit = limit)
+
+            val out = JSONObject()
+                .put("subtitle_styles", JSONArray().apply {
+                    SubtitleStylePreset.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("animations", JSONArray().apply {
+                    AnimationPreset.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("callout_frame_styles", JSONArray().apply {
+                    CalloutFrameStyle.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("icon_backdrop_shapes", JSONArray().apply {
+                    IconBackdropShape.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("vfx_effect_types", JSONArray().apply {
+                    VfxEffectType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("sfx_types", JSONArray().apply {
+                    SfxType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label).put("duration_ms", it.defaultDurationMs)) }
+                })
+                .put("total_icons_in_catalog", page.totalCatalogCount)
+                .put("matched_icons_count", page.totalMatchedCount)
+                .put("icons", JSONArray().apply {
+                    page.icons.forEach { ico ->
+                        put(JSONObject().put("icon_id", ico.id).put("title", ico.title).put("category", ico.category))
+                    }
+                })
+
+            return ToolExecutionOutput(
+                callId = context.executionId,
+                executionId = context.executionId,
+                success = true,
+                structuredJson = out,
+                summaryForUser = "Listed ${SubtitleStylePreset.entries.size} subtitle styles, ${CalloutFrameStyle.entries.size} frames, ${VfxEffectType.entries.size} VFX, ${SfxType.entries.size} SFX & ${page.icons.size}/${page.totalCatalogCount} vector icons",
+                summaryForModel = out.toString()
             )
         }
     },
@@ -429,23 +775,36 @@ fun buildVideoAgentTools(
                     "trim_start_ms" to vidInt("Trim video start in source ms."),
                     "trim_end_ms" to vidInt("Trim video end in source ms."),
                     "clear_cuts" to vidBool("If true, clears existing cut ranges before adding new ones."),
-                    "auto_cut_silences" to vidBool("If true, automatically adds cuts for silence intervals longer than min_silence_cut_ms."),
+                    "auto_cut_silences" to vidBool("If true, automatically cuts silence intervals longer than min_silence_cut_ms (word-safe when transcript exists)."),
                     "min_silence_cut_ms" to vidInt("Minimum silence duration to auto-cut when auto_cut_silences=true (default 700ms)."),
                     "add_cuts" to vidArr("Array of {start_ms, end_ms, reason} source intervals to remove.", JSONObject().put("type", "object")),
                     "remove_cut_ids" to vidArr("Array of cut IDs to remove.", JSONObject().put("type", "string")),
                     "clear_speed_segments" to vidBool("If true, clears existing speed segments."),
-                    "add_speed_segments" to vidArr("Array of {start_ms, end_ms, speed} (0.25..4.0).", JSONObject().put("type", "object")),
+                    "add_speed_segments" to vidArr("Array of {start_ms, end_ms, speed} (0.25..4.0, pitch-preserved WSOLA audio).", JSONObject().put("type", "object")),
                     "aspect_ratio" to vidStr("ORIGINAL, 9:16, 16:9, or 1:1."),
                     "export_resolution" to vidStr("720p or 1080p."),
-                    "subtitle_style" to vidStr("VAZIRMATN_BOX, MODERN_CLEAN, YELLOW_CINEMA, or MINIMAL_SHADOW."),
+                    "subtitle_style" to vidStr("VAZIRMATN_BOX, MODERN_CLEAN, YELLOW_CINEMA, MINIMAL_SHADOW, KARAOKE_POP, MARKER_HIGHLIGHT, NEON_GLOW, GRADIENT_PILL, REELS_BOLD, UNDERLINE_ACCENT, EDITORIAL_CARD, or TWO_TONE_DUO."),
+                    "subtitle_animation" to vidStr("Default animation for auto-filled subtitles: NONE, FADE, POP, SLIDE_UP, SLIDE_DOWN, SLIDE_LEFT, SLIDE_RIGHT, BOUNCE, ZOOM_OUT, TYPEWRITER, BLUR_FADE, or WORD_POP."),
+                    "subtitle_accent_color_hex" to vidStr("Optional accent color hex for auto-filled subtitles (e.g. '#00E5A3')."),
+                    "subtitle_highlight_color_hex" to vidStr("Optional active/highlight word color hex (e.g. '#FFD43B')."),
+                    "subtitle_words_per_chunk" to vidInt("Max words per subtitle chunk when auto-filling from transcript (1..12, default 5)."),
                     "clear_subtitles" to vidBool("If true, removes existing subtitles before applying new ones."),
-                    "auto_fill_subtitles_from_transcript" to vidBool("If true, populates subtitles automatically from the saved STT transcript."),
+                    "auto_fill_subtitles_from_transcript" to vidBool("If true, populates chunked word-timed subtitles automatically from the saved STT transcript."),
+                    "omit_subtitle_ranges" to vidArr("Optional [{start_ms, end_ms}] ranges to suppress auto-filled subtitles when a kinetic graphic title replaces them.", JSONObject().put("type", "object")),
                     "subtitle_y_fraction" to vidNum("Optional vertical center fraction for auto-filled subtitles (0.10..0.92, default 0.84)."),
-                    "add_subtitles" to vidArr("Array of {start_ms, end_ms, text, y_fraction, font_scale, anchor_space}.", JSONObject().put("type", "object")),
+                    "add_subtitles" to vidArr("Array of {start_ms, end_ms, text, highlight_word, y_fraction, font_scale, animation, accent_color_hex, highlight_color_hex, style_override, speaker_label, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_image_overlays" to vidBool("If true, removes existing image overlays before adding new ones."),
-                    "add_image_overlays" to vidArr("Array of {asset_id, start_ms, end_ms, x_fraction, y_fraction, width_fraction, opacity, animation(NONE/FADE/POP/SLIDE_UP/SLIDE_DOWN/SLIDE_LEFT/SLIDE_RIGHT), anchor_space}.", JSONObject().put("type", "object")),
+                    "add_image_overlays" to vidArr("Array of {asset_id, start_ms, end_ms, x_fraction, y_fraction, width_fraction, opacity, rotation_degrees, corner_radius_fraction, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_text_callouts" to vidBool("If true, removes existing text callout cards before adding new ones."),
-                    "add_text_callouts" to vidArr("Array of {text, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, animation, anchor_space}.", JSONObject().put("type", "object")),
+                    "add_text_callouts" to vidArr("Array of {text, subtitle, style(BADGE/LOWER_THIRD/GLASS_CARD/NEON_FRAME/SPEECH_BUBBLE/RIBBON_TAG/NUMBER_STEP/QUOTE_FRAME/STAT_KPI/POINTER_CALLOUT/SUBSCRIBE_CTA/GRADIENT_PILL), icon_id, icon_color_hex, badge_number, pointer_direction(UP/DOWN/LEFT/RIGHT), scale, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
+                    "clear_icon_overlays" to vidBool("If true, removes existing standalone vector icon overlays."),
+                    "add_icon_overlays" to vidArr("Array of {icon_id (from video_list_graphic_assets), start_ms, end_ms, x_fraction, y_fraction, size_fraction(0.06..0.40), backdrop_shape(CIRCLE/SQUIRCLE/HEXAGON/GLOW/OUTLINE/NONE), accent_color_hex, icon_color_hex, rotation_degrees, opacity, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
+                    "clear_vfx_overlays" to vidBool("If true, clears existing luminous VFX overlays."),
+                    "add_vfx_overlays" to vidArr("Array of {effect_type(GLOW_FLASH/SPARKLE_BURST/LIGHT_SWEEP/FOCUS_RING/VIGNETTE_PULSE), start_ms, end_ms, x_fraction, y_fraction, radius_fraction(0.06..0.85), color_hex, intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
+                    "clear_sfx_cues" to vidBool("If true, clears existing procedural SFX cues."),
+                    "add_sfx_cues" to vidArr("Array of {type(POP/WHOOSH/DING/SPARKLE/CLICK/BOOM_SOFT), start_ms, volume(0.05..1.5), anchor_space}.", JSONObject().put("type", "object")),
+                    "auto_attach_sfx" to vidBool("If true, automatically adds tasteful offline POP/SPARKLE/WHOOSH SFX aligned to newly added overlays and VFX."),
+                    "progress_bar" to JSONObject().put("type", "object").put("description", "Optional sleek video progress bar: {enabled(bool), position('TOP'|'BOTTOM'), color_hex('#00E5A3'), height_fraction(0.002..0.02)}."),
                     "color_preset" to vidStr("NONE, CINEMATIC_WARM, COOL_TEAL, VINTAGE_FILM, HIGH_CONTRAST_BW, or VIBRANT_POP."),
                     "brightness" to vidNum("Brightness adjustment (-0.4 to 0.4)."),
                     "contrast" to vidNum("Contrast multiplier (0.6 to 1.6)."),
@@ -488,18 +847,29 @@ fun buildVideoAgentTools(
             }
             if (args.optBoolean("auto_cut_silences", false) && clip.hasAudio) {
                 val minSilMs = args.optLong("min_silence_cut_ms", 700L).coerceIn(350L, 5000L)
-                val wavTmp = projectManager.tempWavFile(convId, "autocut_pcm.wav")
-                val (ok, summary) = analysisEngine.extractAudioWavForStt(File(clip.filePath), wavTmp)
-                runCatching { wavTmp.delete() }
-                if (ok) {
+                val summary = analysisEngine.analyzeAudioSummaryStreaming(File(clip.filePath), projectManager.projectDir(convId))
+                if (summary != null) {
+                    val cachedWords = projectManager.loadTranscript(convId)
+                        ?.segments
+                        ?.flatMap { seg ->
+                            seg.words.map { SubtitleWordTiming(it.word, it.startMs, it.endMs) }
+                        }.orEmpty()
                     summary.silenceIntervals
                         .filter { it.durationMs >= minSilMs }
                         .forEach { sil ->
-                            // Leave 120ms breathing room on each edge so speech isn't clipped abruptly
-                            val cs = (sil.startMs + 120L).coerceAtLeast(clip.trimStartMs)
-                            val ce = (sil.endMs - 120L).coerceAtMost(clip.trimEndMs)
-                            if (ce - cs >= 250L) {
-                                cuts += CutRange(startMs = cs, endMs = ce, reason = "auto_silence")
+                            val safe = SubtitleTimingHelpers.clampSilenceCutAgainstWords(
+                                silenceStartMs = sil.startMs,
+                                silenceEndMs = sil.endMs,
+                                words = cachedWords,
+                                edgePaddingMs = 110L,
+                                minCutDurationMs = 240L
+                            )
+                            if (safe != null) {
+                                val cs = safe.first.coerceAtLeast(clip.trimStartMs)
+                                val ce = safe.second.coerceAtMost(clip.trimEndMs)
+                                if (ce - cs >= 240L) {
+                                    cuts += CutRange(startMs = cs, endMs = ce, reason = "auto_silence")
+                                }
                             }
                         }
                 }
@@ -546,6 +916,12 @@ fun buildVideoAgentTools(
 
             // Subtitles
             val subs = if (args.optBoolean("clear_subtitles", false)) mutableListOf() else project.subtitles.toMutableList()
+            val defaultSubAnim = if (args.has("subtitle_animation")) {
+                AnimationPreset.fromString(args.optString("subtitle_animation"))
+            } else AnimationPreset.WORD_POP
+            val defaultSubAccent = args.optString("subtitle_accent_color_hex", "#00E5A3").ifBlank { "#00E5A3" }
+            val defaultSubHighlight = args.optString("subtitle_highlight_color_hex", "#FFD43B").ifBlank { "#FFD43B" }
+
             if (args.optBoolean("auto_fill_subtitles_from_transcript", false)) {
                 val transcript = projectManager.loadTranscript(convId)
                     ?: return vidFail(
@@ -554,17 +930,29 @@ fun buildVideoAgentTools(
                         "Cannot auto-fill subtitles because video_transcribe_audio has not been run yet."
                     )
                 val yFrac = args.optDouble("subtitle_y_fraction", 0.84).toFloat().coerceIn(0.10f, 0.92f)
-                subs.clear()
-                transcript.segments.forEach { seg ->
-                    if (seg.text.isNotBlank()) {
-                        subs += SubtitleSegment(
-                            startMs = seg.startMs,
-                            endMs = max(seg.startMs + 250L, seg.endMs),
-                            text = seg.text,
-                            yFraction = yFrac,
-                            anchorSpace = TimelineAnchorSpace.SOURCE_TIME
-                        )
+                val maxWords = args.optInt("subtitle_words_per_chunk", 5).coerceIn(1, 12)
+                val omitRanges = args.optJSONArray("omit_subtitle_ranges")?.let { arr ->
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            val rs = o.optLong("start_ms", -1L)
+                            val re = o.optLong("end_ms", -1L)
+                            if (rs >= 0L && re > rs) add(rs to re)
+                        }
                     }
+                }.orEmpty()
+                subs.clear()
+                val generated = SubtitleTimingHelpers.chunkTranscriptToSubtitles(
+                    segments = transcript.segments,
+                    maxWordsPerChunk = maxWords,
+                    yFraction = yFrac,
+                    animation = defaultSubAnim,
+                    accentColorHex = defaultSubAccent,
+                    highlightColorHex = defaultSubHighlight
+                )
+                subs += if (omitRanges.isEmpty()) generated else generated.filter { seg ->
+                    val mid = (seg.startMs + seg.endMs) / 2L
+                    omitRanges.none { (rs, re) -> mid in rs..re }
                 }
             }
             args.optJSONArray("add_subtitles")?.let { subArr ->
@@ -574,6 +962,14 @@ fun buildVideoAgentTools(
                     val s = sObj.optLong("start_ms", 0L).coerceAtLeast(0L)
                     val e = sObj.optLong("end_ms", s + 1800L)
                     if (txt.isNotEmpty() && e > s) {
+                        val overrideRaw = sObj.optString("style_override", "").takeIf { it.isNotBlank() && it != "null" }
+                        val words = sObj.optJSONArray("words")?.let { wa ->
+                            buildList {
+                                for (wi in 0 until wa.length()) {
+                                    wa.optJSONObject(wi)?.let { SubtitleWordTiming.fromJson(it)?.let(::add) }
+                                }
+                            }
+                        } ?: SubtitleTimingHelpers.interpolateWordTimings(txt, s, e)
                         subs += SubtitleSegment(
                             startMs = s,
                             endMs = e,
@@ -581,11 +977,20 @@ fun buildVideoAgentTools(
                             highlightWord = sObj.optString("highlight_word", ""),
                             yFraction = sObj.optDouble("y_fraction", 0.84).toFloat().coerceIn(0.1f, 0.94f),
                             fontScale = sObj.optDouble("font_scale", 1.0).toFloat().coerceIn(0.6f, 2.0f),
-                            anchorSpace = TimelineAnchorSpace.fromString(sObj.optString("anchor_space", "SOURCE_TIME"))
+                            anchorSpace = TimelineAnchorSpace.fromString(sObj.optString("anchor_space", "SOURCE_TIME")),
+                            words = words,
+                            animation = if (sObj.has("animation")) AnimationPreset.fromString(sObj.optString("animation")) else defaultSubAnim,
+                            accentColorHex = sObj.optString("accent_color_hex", defaultSubAccent).ifBlank { defaultSubAccent },
+                            highlightColorHex = sObj.optString("highlight_color_hex", defaultSubHighlight).ifBlank { defaultSubHighlight },
+                            styleOverride = overrideRaw?.let { SubtitleStylePreset.fromString(it) },
+                            speakerLabel = sObj.optString("speaker_label", "")
                         )
                     }
                 }
             }
+
+            val autoAttachSfx = args.optBoolean("auto_attach_sfx", false)
+            val autoSfxQueue = mutableListOf<SfxCueItem>()
 
             // Image Overlays
             val imgs = if (args.optBoolean("clear_image_overlays", false)) mutableListOf() else project.imageOverlays.toMutableList()
@@ -601,6 +1006,7 @@ fun buildVideoAgentTools(
                     }
                     val s = iObj.optLong("start_ms", 0L).coerceAtLeast(0L)
                     val e = max(s + 300L, iObj.optLong("end_ms", s + 3000L))
+                    val anchor = TimelineAnchorSpace.fromString(iObj.optString("anchor_space", "SOURCE_TIME"))
                     imgs += ImageOverlayItem(
                         assetId = asset?.id.orEmpty(),
                         imagePath = resolvedPath,
@@ -612,33 +1018,149 @@ fun buildVideoAgentTools(
                         widthFraction = iObj.optDouble("width_fraction", 0.28).toFloat().coerceIn(0.08f, 0.85f),
                         opacity = iObj.optDouble("opacity", 1.0).toFloat().coerceIn(0.1f, 1.0f),
                         animation = AnimationPreset.fromString(iObj.optString("animation", "POP")),
-                        anchorSpace = TimelineAnchorSpace.fromString(iObj.optString("anchor_space", "SOURCE_TIME"))
+                        anchorSpace = anchor,
+                        rotationDegrees = iObj.optDouble("rotation_degrees", 0.0).toFloat().coerceIn(-180f, 180f),
+                        cornerRadiusFraction = iObj.optDouble("corner_radius_fraction", 0.08).toFloat().coerceIn(0f, 0.5f),
+                        keyframes = OverlayKeyframe.parseList(iObj.optJSONArray("keyframes"))
                     )
+                    if (autoAttachSfx) autoSfxQueue += SfxCueItem(type = SfxType.POP, startMs = s, volume = 0.45f, anchorSpace = anchor)
                 }
             }
 
-            // Text Callouts
+            // Text Callouts (12 modern graphic frame templates)
             val callouts = if (args.optBoolean("clear_text_callouts", false)) mutableListOf() else project.textCallouts.toMutableList()
             args.optJSONArray("add_text_callouts")?.let { cArr ->
                 for (i in 0 until cArr.length()) {
                     val cObj = cArr.optJSONObject(i) ?: continue
                     val txt = cObj.optString("text", "").trim()
-                    if (txt.isEmpty()) continue
+                    val iconId = cObj.optString("icon_id", "").trim()
+                    if (txt.isEmpty() && iconId.isEmpty()) continue
                     val s = cObj.optLong("start_ms", 0L).coerceAtLeast(0L)
                     val e = max(s + 300L, cObj.optLong("end_ms", s + 2500L))
+                    val anchor = TimelineAnchorSpace.fromString(cObj.optString("anchor_space", "SOURCE_TIME"))
+                    val anim = AnimationPreset.fromString(cObj.optString("animation", "SLIDE_DOWN"))
                     callouts += TextCalloutItem(
                         text = txt,
                         startMs = s,
                         endMs = e,
                         xFraction = cObj.optDouble("x_fraction", 0.5).toFloat().coerceIn(0.08f, 0.92f),
                         yFraction = cObj.optDouble("y_fraction", 0.16).toFloat().coerceIn(0.06f, 0.94f),
-                        style = cObj.optString("style", "BADGE"),
+                        style = CalloutFrameStyle.fromString(cObj.optString("style", "BADGE")).name,
                         accentColorHex = cObj.optString("accent_color_hex", "#00C896"),
-                        animation = AnimationPreset.fromString(cObj.optString("animation", "SLIDE_DOWN")),
-                        anchorSpace = TimelineAnchorSpace.fromString(cObj.optString("anchor_space", "SOURCE_TIME"))
+                        animation = anim,
+                        anchorSpace = anchor,
+                        subtitle = cObj.optString("subtitle", "").trim(),
+                        iconId = iconId,
+                        iconColorHex = cObj.optString("icon_color_hex", "").trim(),
+                        badgeNumber = cObj.optString("badge_number", "").trim(),
+                        scale = cObj.optDouble("scale", 1.0).toFloat().coerceIn(0.55f, 2.0f),
+                        pointerDirection = cObj.optString("pointer_direction", "DOWN").uppercase(),
+                        keyframes = OverlayKeyframe.parseList(cObj.optJSONArray("keyframes"))
+                    )
+                    if (autoAttachSfx) {
+                        val cueType = when (anim) {
+                            AnimationPreset.SLIDE_LEFT, AnimationPreset.SLIDE_RIGHT, AnimationPreset.SLIDE_UP, AnimationPreset.SLIDE_DOWN -> SfxType.WHOOSH
+                            AnimationPreset.TYPEWRITER -> SfxType.CLICK
+                            else -> SfxType.DING
+                        }
+                        autoSfxQueue += SfxCueItem(type = cueType, startMs = s, volume = 0.42f, anchorSpace = anchor)
+                    }
+                }
+            }
+
+            // Standalone Bundled Vector Icons
+            val iconOverlays = if (args.optBoolean("clear_icon_overlays", false)) mutableListOf() else project.iconOverlays.toMutableList()
+            args.optJSONArray("add_icon_overlays")?.let { icoArr ->
+                for (i in 0 until icoArr.length()) {
+                    val o = icoArr.optJSONObject(i) ?: continue
+                    val rawIcon = o.optString("icon_id", "").trim()
+                    if (rawIcon.isEmpty()) continue
+                    val entry = renderEngine.iconRepository.findIcon(rawIcon)
+                        ?: return vidFail(
+                            context,
+                            "Unknown icon_id: $rawIcon",
+                            "Icon '$rawIcon' was not found in the local catalog. Call video_list_graphic_assets to browse valid icon_id values."
+                        )
+                    val s = o.optLong("start_ms", 0L).coerceAtLeast(0L)
+                    val e = max(s + 300L, o.optLong("end_ms", s + 2500L))
+                    val anchor = TimelineAnchorSpace.fromString(o.optString("anchor_space", "SOURCE_TIME"))
+                    iconOverlays += IconOverlayItem(
+                        iconId = entry.id,
+                        startMs = s,
+                        endMs = e,
+                        xFraction = o.optDouble("x_fraction", 0.82).toFloat().coerceIn(0.06f, 0.94f),
+                        yFraction = o.optDouble("y_fraction", 0.18).toFloat().coerceIn(0.06f, 0.94f),
+                        sizeFraction = o.optDouble("size_fraction", 0.13).toFloat().coerceIn(0.05f, 0.45f),
+                        accentColorHex = o.optString("accent_color_hex", "#00E5A3"),
+                        iconColorHex = o.optString("icon_color_hex", "#FFFFFF"),
+                        backdropShape = IconBackdropShape.fromString(o.optString("backdrop_shape", "CIRCLE")),
+                        rotationDegrees = o.optDouble("rotation_degrees", 0.0).toFloat().coerceIn(-180f, 180f),
+                        opacity = o.optDouble("opacity", 1.0).toFloat().coerceIn(0.1f, 1.0f),
+                        animation = AnimationPreset.fromString(o.optString("animation", "BOUNCE")),
+                        anchorSpace = anchor,
+                        keyframes = OverlayKeyframe.parseList(o.optJSONArray("keyframes"))
+                    )
+                    if (autoAttachSfx) autoSfxQueue += SfxCueItem(type = SfxType.POP, startMs = s, volume = 0.45f, anchorSpace = anchor)
+                }
+            }
+
+            // Luminous VFX Overlays
+            val vfxOverlays = if (args.optBoolean("clear_vfx_overlays", false)) mutableListOf() else project.vfxOverlays.toMutableList()
+            args.optJSONArray("add_vfx_overlays")?.let { vArr ->
+                for (i in 0 until vArr.length()) {
+                    val v = vArr.optJSONObject(i) ?: continue
+                    val s = v.optLong("start_ms", 0L).coerceAtLeast(0L)
+                    val e = max(s + 200L, v.optLong("end_ms", s + 650L))
+                    val type = VfxEffectType.fromString(v.optString("effect_type", "GLOW_FLASH"))
+                    val anchor = TimelineAnchorSpace.fromString(v.optString("anchor_space", "SOURCE_TIME"))
+                    vfxOverlays += VfxOverlayItem(
+                        effectType = type,
+                        startMs = s,
+                        endMs = e,
+                        xFraction = v.optDouble("x_fraction", 0.5).toFloat().coerceIn(0.02f, 0.98f),
+                        yFraction = v.optDouble("y_fraction", 0.2).toFloat().coerceIn(0.02f, 0.98f),
+                        radiusFraction = v.optDouble("radius_fraction", 0.24).toFloat().coerceIn(0.06f, 0.85f),
+                        colorHex = v.optString("color_hex", "#FFD43B"),
+                        intensity = v.optDouble("intensity", 0.85).toFloat().coerceIn(0.1f, 1.0f),
+                        anchorSpace = anchor
+                    )
+                    if (autoAttachSfx) {
+                        val sfxType = when (type) {
+                            VfxEffectType.SPARKLE_BURST, VfxEffectType.GLOW_FLASH -> SfxType.SPARKLE
+                            VfxEffectType.LIGHT_SWEEP -> SfxType.WHOOSH
+                            VfxEffectType.VIGNETTE_PULSE -> SfxType.BOOM_SOFT
+                            VfxEffectType.FOCUS_RING -> SfxType.DING
+                        }
+                        autoSfxQueue += SfxCueItem(type = sfxType, startMs = s, volume = 0.45f, anchorSpace = anchor)
+                    }
+                }
+            }
+
+            // Procedural Offline SFX Cues
+            val sfxCues = if (args.optBoolean("clear_sfx_cues", false)) mutableListOf() else project.sfxCues.toMutableList()
+            args.optJSONArray("add_sfx_cues")?.let { sArr ->
+                for (i in 0 until sArr.length()) {
+                    val sc = sArr.optJSONObject(i) ?: continue
+                    val s = sc.optLong("start_ms", 0L).coerceAtLeast(0L)
+                    sfxCues += SfxCueItem(
+                        type = SfxType.fromString(sc.optString("type", "POP")),
+                        startMs = s,
+                        volume = sc.optDouble("volume", 0.55).toFloat().coerceIn(0.05f, 1.5f),
+                        anchorSpace = TimelineAnchorSpace.fromString(sc.optString("anchor_space", "SOURCE_TIME"))
                     )
                 }
             }
+            sfxCues += autoSfxQueue
+
+            // Progress Bar
+            val nextProgressBar = args.optJSONObject("progress_bar")?.let { pb ->
+                ProgressBarConfig(
+                    enabled = pb.optBoolean("enabled", project.progressBar.enabled),
+                    position = pb.optString("position", project.progressBar.position).uppercase().let { if (it == "TOP") "TOP" else "BOTTOM" },
+                    colorHex = pb.optString("color_hex", project.progressBar.colorHex).ifBlank { "#00E5A3" },
+                    heightFraction = pb.optDouble("height_fraction", project.progressBar.heightFraction.toDouble()).toFloat().coerceIn(0.002f, 0.02f)
+                )
+            } ?: project.progressBar
 
             // Color grade
             val nextColor = project.colorGrade.copy(
@@ -684,6 +1206,10 @@ fun buildVideoAgentTools(
                 subtitles = subs,
                 imageOverlays = imgs,
                 textCallouts = callouts,
+                iconOverlays = iconOverlays,
+                vfxOverlays = vfxOverlays,
+                sfxCues = sfxCues,
+                progressBar = nextProgressBar,
                 colorGrade = nextColor,
                 audioMix = nextMix
             )
@@ -695,8 +1221,13 @@ fun buildVideoAgentTools(
                 .put("cuts_count", cuts.size)
                 .put("speed_segments_count", speeds.size)
                 .put("subtitles_count", subs.size)
+                .put("subtitle_style", nextSubStyle.name)
                 .put("image_overlays_count", imgs.size)
                 .put("text_callouts_count", callouts.size)
+                .put("icon_overlays_count", iconOverlays.size)
+                .put("vfx_overlays_count", vfxOverlays.size)
+                .put("sfx_cues_count", sfxCues.size)
+                .put("progress_bar_enabled", nextProgressBar.enabled)
                 .put("aspect_ratio", nextAspect.name)
                 .put("color_preset", nextColor.preset.name)
                 .put("music_title", nextMix.musicTitle)
@@ -707,7 +1238,7 @@ fun buildVideoAgentTools(
                 executionId = context.executionId,
                 success = true,
                 structuredJson = summaryJson,
-                summaryForUser = "Updated timeline (${outDur / 1000}s, ${subs.size} subtitles, ${imgs.size + callouts.size} graphics, ${cuts.size} cuts)",
+                summaryForUser = "Updated timeline (${outDur / 1000}s, ${subs.size} subs, ${imgs.size + callouts.size + iconOverlays.size + vfxOverlays.size} fx/graphics, ${sfxCues.size} sfx, ${cuts.size} cuts)",
                 summaryForModel = summaryJson.toString(),
                 targetPathOrScope = convId,
                 evidenceJson = summaryJson
@@ -754,6 +1285,12 @@ fun buildVideoAgentTools(
                 val interval = project.resolveInterval(it.startMs, it.endMs, it.anchorSpace, slices)
                 interval != null && ts in interval.startMs..interval.endMs
             } + project.textCallouts.count {
+                val interval = project.resolveInterval(it.startMs, it.endMs, it.anchorSpace, slices)
+                interval != null && ts in interval.startMs..interval.endMs
+            } + project.iconOverlays.count {
+                val interval = project.resolveInterval(it.startMs, it.endMs, it.anchorSpace, slices)
+                interval != null && ts in interval.startMs..interval.endMs
+            } + project.vfxOverlays.count {
                 val interval = project.resolveInterval(it.startMs, it.endMs, it.anchorSpace, slices)
                 interval != null && ts in interval.startMs..interval.endMs
             }

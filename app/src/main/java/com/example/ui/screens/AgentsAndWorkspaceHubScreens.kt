@@ -38,10 +38,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import com.example.ui.components.AgentTabItem
+import com.example.ui.components.AgentTabRow
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -380,31 +380,20 @@ fun WorkspaceHubScreen(
     val selectedIndex = tabs.indexOfFirst { it.first == selectedSubTab }.coerceAtLeast(0)
 
     Column(modifier = modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = selectedIndex) {
-            tabs.forEachIndexed { idx, (tab, title, icon) ->
-                Tab(
-                    selected = selectedIndex == idx,
-                    onClick = { onSelectSubTab(tab) },
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (tab == WorkspaceSubTab.TASKS && incompleteTasksCount > 0) {
-                                Badge { Text(incompleteTasksCount.toString()) }
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("workspace_tab_${tab.name.lowercase()}")
+        AgentTabRow(
+            selectedTabIndex = selectedIndex,
+            tabs = tabs.map { (tab, title, icon) ->
+                AgentTabItem(
+                    label = title,
+                    testTag = "workspace_tab_${tab.name.lowercase()}",
+                    icon = icon,
+                    badgeCount = if (tab == WorkspaceSubTab.TASKS) incompleteTasksCount else 0
                 )
+            },
+            onSelectTab = { idx ->
+                tabs.getOrNull(idx)?.first?.let(onSelectSubTab)
             }
-        }
+        )
         Box(
             modifier = Modifier
                 .weight(1f)

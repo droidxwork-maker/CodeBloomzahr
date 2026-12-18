@@ -11,6 +11,9 @@ import android.media.MediaMetadataRetriever
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.pose.PoseDetection
+import com.google.mlkit.vision.pose.PoseLandmark
+import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -67,11 +70,42 @@ data class SafeOverlayZone(
     val yFraction: Float
 )
 
+data class NormalizedPoint(
+    val x: Float,
+    val y: Float,
+    val likelihood: Float = 1f
+)
+
+data class HandGestureInterval(
+    val side: String, // LEFT, RIGHT, BOTH
+    val startMs: Long,
+    val endMs: Long,
+    val peakLeftWrist: NormalizedPoint? = null,
+    val peakRightWrist: NormalizedPoint? = null
+)
+
+data class PoseFrameAnalysis(
+    val timestampMs: Long,
+    val leftWrist: NormalizedPoint? = null,
+    val rightWrist: NormalizedPoint? = null,
+    val leftShoulder: NormalizedPoint? = null,
+    val rightShoulder: NormalizedPoint? = null,
+    val nose: NormalizedPoint? = null,
+    val isLeftHandRaised: Boolean = false,
+    val isRightHandRaised: Boolean = false
+)
+
 data class KeyframeSceneAnalysis(
     val timestampMs: Long,
     val faces: List<NormalizedFaceBox>,
     val recommendedSubtitleYFraction: Float,
-    val safeZones: List<SafeOverlayZone>
+    val safeZones: List<SafeOverlayZone>,
+    val sceneChangeScore: Float = 0f,
+    val isSceneChange: Boolean = false,
+    val leftWrist: NormalizedPoint? = null,
+    val rightWrist: NormalizedPoint? = null,
+    val isLeftHandRaised: Boolean = false,
+    val isRightHandRaised: Boolean = false
 )
 
 object VideoAudioSignalHelpers {
@@ -229,34 +263,89 @@ object VideoAudioSignalHelpers {
     ) {
         outputFile.parentFile?.mkdirs()
         val dataSizeBytes = samples.size * 2
-        val byteRate = sampleRateHz * channelCount * 2
-        val blockAlign = (channelCount * 2).toShort()
+        val header = VideoAudioStreaming.buildWavHeader(dataSizeBytes, sampleRateHz, channelCount)
+        val chunkShorts = 4096
+        val chunkBytes = ByteArray(chunkShorts * 2)
+        val bb = ByteBuffer.wrap(chunkBytes).order(ByteOrder.LITTLE_ENDIAN)
 
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray(Charsets.US_ASCII))
-            putInt(36 + dataSizeBytes)
-            put("WAVE".toByteArray(Charsets.US_ASCII))
-            put("fmt ".toByteArray(Charsets.US_ASCII))
-            putInt(16) // PCM fmt chunk size
-            putShort(1) // AudioFormat = 1 (PCM)
-            putShort(channelCount.toShort())
-            putInt(sampleRateHz)
-            putInt(byteRate)
-            putShort(blockAlign)
-            putShort(16) // Bits per sample
-            put("data".toByteArray(Charsets.US_ASCII))
-            putInt(dataSizeBytes)
-        }.array()
+        java.io.BufferedOutputStream(FileOutputStream(outputFile), 32 * 1024).use { bos ->
+            bos.write(header)
+            var offset = 0
+            while (offset < samples.size) {
+                val count = min(chunkShorts, samples.size - offset)
+                bb.clear()
+                for (i in 0 until count) {
+                    bb.putShort(samples[offset + i])
+                }
+                bos.write(chunkBytes, 0, count * 2)
+                offset += count
+            }
+            bos.flush()
+        }
+    }
 
-        val sampleBuf = ByteBuffer.allocate(dataSizeBytes).order(ByteOrder.LITTLE_ENDIAN)
-        for (s in samples) {
-            sampleBuf.putShort(s)
+    /**
+     * Groups sampled pose frames into contiguous left/right/both hand-raised intervals.
+     * Pure Kotlin for direct JVM unit testing.
+     */
+    fun computeHandGestureWindows(
+        frames: List<PoseFrameAnalysis>,
+        maxGapMs: Long = 1600L
+    ): List<HandGestureInterval> {
+        if (frames.isEmpty()) return emptyList()
+        val sorted = frames.sortedBy { it.timestampMs }
+        val out = mutableListOf<HandGestureInterval>()
+
+        var curSide: String? = null
+        var curStart = 0L
+        var curEnd = 0L
+        var bestLeft: NormalizedPoint? = null
+        var bestRight: NormalizedPoint? = null
+
+        fun flush() {
+            val side = curSide ?: return
+            out += HandGestureInterval(
+                side = side,
+                startMs = curStart,
+                endMs = max(curStart + 300L, curEnd),
+                peakLeftWrist = bestLeft,
+                peakRightWrist = bestRight
+            )
+            curSide = null
+            bestLeft = null
+            bestRight = null
         }
-        FileOutputStream(outputFile).use { fos ->
-            fos.write(header)
-            fos.write(sampleBuf.array())
-            fos.flush()
+
+        for (f in sorted) {
+            val side = when {
+                f.isLeftHandRaised && f.isRightHandRaised -> "BOTH"
+                f.isLeftHandRaised -> "LEFT"
+                f.isRightHandRaised -> "RIGHT"
+                else -> null
+            }
+            if (side == null) {
+                flush()
+                continue
+            }
+            if (curSide == null || curSide != side || f.timestampMs - curEnd > maxGapMs) {
+                flush()
+                curSide = side
+                curStart = f.timestampMs
+                curEnd = f.timestampMs
+                bestLeft = if (f.isLeftHandRaised) f.leftWrist else null
+                bestRight = if (f.isRightHandRaised) f.rightWrist else null
+            } else {
+                curEnd = f.timestampMs
+                if (f.isLeftHandRaised && f.leftWrist != null && (bestLeft == null || f.leftWrist.y < bestLeft!!.y)) {
+                    bestLeft = f.leftWrist
+                }
+                if (f.isRightHandRaised && f.rightWrist != null && (bestRight == null || f.rightWrist.y < bestRight!!.y)) {
+                    bestRight = f.rightWrist
+                }
+            }
         }
+        flush()
+        return out
     }
 }
 
@@ -433,30 +522,58 @@ class VideoAnalysisEngine {
         videoFile: File,
         outputWavFile: File
     ): Pair<Boolean, AudioAnalysisSummary> = withContext(Dispatchers.IO) {
-        val (samples, rate) = decodeAudioToPcm(
-            mediaFile = videoFile,
-            targetSampleRateHz = 16_000,
-            targetChannels = 1
-        )
-        if (samples.isEmpty()) {
-            return@withContext false to AudioAnalysisSummary(16_000, 0L, emptyList(), emptyList())
+        val rawPcmTmp = File(outputWavFile.parentFile ?: videoFile.parentFile, "${outputWavFile.nameWithoutExtension}_${System.currentTimeMillis()}.raw")
+        try {
+            val frames = VideoAudioStreaming.decodeAudioToRawPcmFile(
+                mediaFile = videoFile,
+                outputPcmFile = rawPcmTmp,
+                targetSampleRateHz = 16_000,
+                targetChannels = 1
+            )
+            if (frames <= 0L || !rawPcmTmp.exists()) {
+                return@withContext false to AudioAnalysisSummary(16_000, 0L, emptyList(), emptyList())
+            }
+            val summary = VideoAudioStreaming.analyzeRawPcmFileMono(rawPcmTmp, 16_000)
+            val wrapped = VideoAudioStreaming.wrapRawPcmAsWav(rawPcmTmp, outputWavFile, 16_000, 1)
+            wrapped to summary
+        } finally {
+            runCatching { rawPcmTmp.delete() }
         }
-        VideoAudioSignalHelpers.writeWavFile(outputWavFile, samples, rate, 1)
-        val summary = VideoAudioSignalHelpers.analyzePcm16Mono(samples, rate)
-        true to summary
     }
 
     /**
-     * Extracts uniformly spaced keyframes and runs on-device ML Kit Face Detection
-     * to provide accurate bounding boxes and safe non-occluding overlay zones.
+     * Streams mono 16kHz audio analysis without keeping PCM samples or writing a WAV file in RAM.
+     */
+    suspend fun analyzeAudioSummaryStreaming(
+        videoFile: File,
+        tempDir: File
+    ): AudioAnalysisSummary? = withContext(Dispatchers.IO) {
+        val rawTmp = File(tempDir, "analyze_pcm_${System.currentTimeMillis()}.raw")
+        try {
+            val frames = VideoAudioStreaming.decodeAudioToRawPcmFile(
+                mediaFile = videoFile,
+                outputPcmFile = rawTmp,
+                targetSampleRateHz = 16_000,
+                targetChannels = 1
+            )
+            if (frames <= 0L || !rawTmp.exists()) return@withContext null
+            VideoAudioStreaming.analyzeRawPcmFileMono(rawTmp, 16_000)
+        } finally {
+            runCatching { rawTmp.delete() }
+        }
+    }
+
+    /**
+     * Extracts uniformly spaced keyframes and runs on-device ML Kit Face Detection (accurate mode)
+     * plus lightweight luma histogram scene-change detection for shot-aware overlay placement.
      */
     suspend fun analyzeScenesWithMlKit(
         videoFile: File,
-        sampleCount: Int = 5
+        sampleCount: Int = 6
     ): List<KeyframeSceneAnalysis> = withContext(Dispatchers.IO) {
         val probe = probeVideoMetadata(videoFile)
         val durationMs = probe.durationMs.coerceAtLeast(1000L)
-        val count = sampleCount.coerceIn(1, 10)
+        val count = sampleCount.coerceIn(1, 12)
         val timestamps = (0 until count).map { idx ->
             if (count == 1) durationMs / 2L
             else ((durationMs * (idx + 0.5)) / count).toLong().coerceIn(0L, durationMs - 50L)
@@ -464,11 +581,17 @@ class VideoAnalysisEngine {
 
         val retriever = MediaMetadataRetriever()
         val options = FaceDetectorOptions.Builder()
-            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
             .setMinFaceSize(0.08f)
             .build()
         val detector = FaceDetection.getClient(options)
+        val poseDetector = PoseDetection.getClient(
+            PoseDetectorOptions.Builder()
+                .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE)
+                .build()
+        )
         val results = mutableListOf<KeyframeSceneAnalysis>()
+        var prevHist: FloatArray? = null
 
         try {
             retriever.setDataSource(videoFile.absolutePath)
@@ -477,7 +600,12 @@ class VideoAnalysisEngine {
                     ?: retriever.getFrameAtTime(tsMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
                     ?: continue
                 val scaled = scaleBitmapForMlKit(frame, maxSide = 640)
+                val hist = computeLumaHistogram(scaled)
+                val sceneDiff = prevHist?.let { compareHistograms(it, hist) } ?: 0f
+                prevHist = hist
+
                 val faces = runCatching { detectFacesOnBitmap(detector, scaled) }.getOrDefault(emptyList())
+                val pose = runCatching { detectPoseOnBitmap(poseDetector, scaled, tsMs) }.getOrNull()
                 if (scaled !== frame) scaled.recycle()
                 frame.recycle()
 
@@ -486,14 +614,144 @@ class VideoAnalysisEngine {
                     timestampMs = tsMs,
                     faces = faces,
                     recommendedSubtitleYFraction = subY,
-                    safeZones = safeZones
+                    safeZones = safeZones,
+                    sceneChangeScore = sceneDiff,
+                    isSceneChange = sceneDiff >= 0.34f,
+                    leftWrist = pose?.leftWrist,
+                    rightWrist = pose?.rightWrist,
+                    isLeftHandRaised = pose?.isLeftHandRaised == true,
+                    isRightHandRaised = pose?.isRightHandRaised == true
                 )
             }
         } finally {
             runCatching { detector.close() }
+            runCatching { poseDetector.close() }
             runCatching { retriever.release() }
         }
         results
+    }
+
+    suspend fun analyzePoseWindow(
+        videoFile: File,
+        startMs: Long,
+        endMs: Long,
+        sampleCount: Int = 6
+    ): List<PoseFrameAnalysis> = withContext(Dispatchers.IO) {
+        if (!videoFile.exists()) return@withContext emptyList()
+        val retriever = MediaMetadataRetriever()
+        val poseDetector = PoseDetection.getClient(
+            PoseDetectorOptions.Builder()
+                .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE)
+                .build()
+        )
+        val out = mutableListOf<PoseFrameAnalysis>()
+        try {
+            retriever.setDataSource(videoFile.absolutePath)
+            val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()?.coerceAtLeast(100L) ?: 1000L
+            val safeStart = startMs.coerceIn(0L, max(0L, durMs - 50L))
+            val safeEnd = endMs.coerceIn(safeStart, durMs)
+            val n = sampleCount.coerceIn(1, 10)
+            val timestamps = if (n == 1 || safeEnd - safeStart < 100L) {
+                listOf((safeStart + safeEnd) / 2L)
+            } else {
+                val step = (safeEnd - safeStart).toDouble() / (n - 1).toDouble()
+                (0 until n).map { i -> (safeStart + step * i).toLong().coerceIn(0L, durMs - 1L) }.distinct()
+            }
+            for (ts in timestamps) {
+                val frame = retriever.getFrameAtTime(ts * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: retriever.getFrameAtTime(ts * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+                    ?: continue
+                val scaled = scaleBitmapForMlKit(frame, maxSide = 640)
+                val pose = runCatching { detectPoseOnBitmap(poseDetector, scaled, ts) }.getOrNull()
+                if (scaled !== frame) scaled.recycle()
+                frame.recycle()
+                if (pose != null) out += pose
+            }
+        } finally {
+            runCatching { poseDetector.close() }
+            runCatching { retriever.release() }
+        }
+        out
+    }
+
+    private suspend fun detectPoseOnBitmap(
+        detector: com.google.mlkit.vision.pose.PoseDetector,
+        bitmap: Bitmap,
+        timestampMs: Long
+    ): PoseFrameAnalysis = suspendCancellableCoroutine { cont ->
+        val image = InputImage.fromBitmap(bitmap, 0)
+        val w = bitmap.width.coerceAtLeast(1).toFloat()
+        val h = bitmap.height.coerceAtLeast(1).toFloat()
+        detector.process(image)
+            .addOnSuccessListener { pose ->
+                fun lm(type: Int): NormalizedPoint? {
+                    val p = pose.getPoseLandmark(type) ?: return null
+                    if (p.inFrameLikelihood < 0.45f) return null
+                    return NormalizedPoint(
+                        x = (p.position.x / w).coerceIn(0f, 1f),
+                        y = (p.position.y / h).coerceIn(0f, 1f),
+                        likelihood = p.inFrameLikelihood
+                    )
+                }
+                val lw = lm(PoseLandmark.LEFT_WRIST)
+                val rw = lm(PoseLandmark.RIGHT_WRIST)
+                val ls = lm(PoseLandmark.LEFT_SHOULDER)
+                val rs = lm(PoseLandmark.RIGHT_SHOULDER)
+                val nose = lm(PoseLandmark.NOSE)
+                val leftRaised = lw != null && ((ls != null && lw.y <= ls.y + 0.08f) || (nose != null && lw.y <= nose.y + 0.22f))
+                val rightRaised = rw != null && ((rs != null && rw.y <= rs.y + 0.08f) || (nose != null && rw.y <= nose.y + 0.22f))
+                if (cont.isActive) {
+                    cont.resume(
+                        PoseFrameAnalysis(
+                            timestampMs = timestampMs,
+                            leftWrist = lw,
+                            rightWrist = rw,
+                            leftShoulder = ls,
+                            rightShoulder = rs,
+                            nose = nose,
+                            isLeftHandRaised = leftRaised,
+                            isRightHandRaised = rightRaised
+                        )
+                    )
+                }
+            }
+            .addOnFailureListener { err ->
+                if (cont.isActive) cont.resumeWithException(err)
+            }
+    }
+
+    private fun computeLumaHistogram(bitmap: Bitmap): FloatArray {
+        val bins = FloatArray(16)
+        val stepX = max(1, bitmap.width / 24)
+        val stepY = max(1, bitmap.height / 24)
+        var total = 0f
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                val px = bitmap.getPixel(x, y)
+                val r = (px shr 16) and 0xFF
+                val g = (px shr 8) and 0xFF
+                val b = px and 0xFF
+                val luma = (0.299f * r + 0.587f * g + 0.114f * b)
+                val bin = (luma / 16f).toInt().coerceIn(0, 15)
+                bins[bin] += 1f
+                total += 1f
+                x += stepX
+            }
+            y += stepY
+        }
+        if (total > 0f) {
+            for (i in bins.indices) bins[i] /= total
+        }
+        return bins
+    }
+
+    private fun compareHistograms(a: FloatArray, b: FloatArray): Float {
+        var diff = 0f
+        for (i in a.indices) diff += abs(a[i] - b[i])
+        return (diff * 0.5f).coerceIn(0f, 1f)
     }
 
     private suspend fun detectFacesOnBitmap(

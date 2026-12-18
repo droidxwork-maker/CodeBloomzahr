@@ -289,11 +289,24 @@ object SttProtocolHelpers {
                 val endRaw = item.lng("end_ms") ?: item.lng("endMs") ?: (startMs + 2000L)
                 val endMs = max(startMs + 250L, endRaw)
                 val clampedEnd = if (fallbackDurationMs > 0L) endMs.coerceAtMost(fallbackDurationMs + 500L) else endMs
+                val segWords = mutableListOf<SttWord>()
+                val wArr = item["words"] as? JsonArray
+                if (wArr != null) {
+                    for (wel in wArr) {
+                        val wObj = wel as? JsonObject ?: continue
+                        val wt = wObj.str("word").ifBlank { wObj.str("text") }
+                        if (wt.isEmpty()) continue
+                        val ws = (wObj.lng("start_ms") ?: wObj.lng("startMs") ?: startMs).coerceAtLeast(startMs)
+                        val we = max(ws + 40L, (wObj.lng("end_ms") ?: wObj.lng("endMs") ?: (ws + 180L)))
+                        segWords += SttWord(word = wt, startMs = ws, endMs = we)
+                    }
+                }
                 segments += SttSegment(
                     index = segments.size,
                     startMs = startMs,
                     endMs = max(startMs + 200L, clampedEnd),
-                    text = txt
+                    text = txt,
+                    words = segWords
                 )
             }
         } else {
@@ -709,8 +722,8 @@ open class SttRepository(
         val instruction = """
             Transcribe all spoken speech in this audio accurately in the original spoken language (for Persian/Arabic/etc., output proper native script).
             Return ONLY strict JSON matching this exact schema:
-            {"language":"iso_code","full_text":"...","segments":[{"start_ms":0,"end_ms":2400,"text":"short subtitle phrase"}]}
-            Keep each segment short and punchy (3 to 8 words) with accurate millisecond timestamps aligned to when the speaker starts and stops each phrase.$langNote$hintNote
+            {"language":"iso_code","full_text":"...","segments":[{"start_ms":0,"end_ms":1800,"text":"short punchy phrase","words":[{"word":"short","start_ms":0,"end_ms":450}]}]}
+            Keep each segment crisp and short (2 to 5 words) with accurate millisecond timestamps aligned tightly to when the speaker starts and stops each phrase.$langNote$hintNote
         """.trimIndent()
 
         val payload = JSONObject()

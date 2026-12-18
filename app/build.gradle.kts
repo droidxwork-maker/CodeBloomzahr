@@ -15,7 +15,7 @@ android {
     minSdk = 30
     targetSdk = 36
     versionCode = 1
-    versionName = "1.0"
+    versionName = "1.0beta"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -156,6 +156,7 @@ dependencies {
   implementation(libs.androidx.media3.common)
   implementation(libs.androidx.media3.ui)
   implementation(libs.mlkit.face.detection)
+  implementation(libs.mlkit.pose.detection)
   coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

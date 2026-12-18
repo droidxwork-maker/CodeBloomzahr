@@ -15,6 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProviderConnectionEntity::class,
         ImageServiceEntity::class,
         SttServiceEntity::class,
+        VisionServiceEntity::class,
         TaskEntity::class,
         TaskStepEntity::class,
         MemoryEntity::class,
@@ -24,7 +25,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ResearchCacheEntity::class,
         ScheduledTaskEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AgentDatabase : RoomDatabase() {
@@ -32,6 +33,7 @@ abstract class AgentDatabase : RoomDatabase() {
     abstract fun providerDao(): ProviderDao
     abstract fun imageServiceDao(): ImageServiceDao
     abstract fun sttServiceDao(): SttServiceDao
+    abstract fun visionServiceDao(): VisionServiceDao
     abstract fun taskDao(): TaskDao
     abstract fun memoryDao(): MemoryDao
     abstract fun governanceDao(): GovernanceDao
@@ -105,6 +107,30 @@ abstract class AgentDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS vision_services (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        serviceType TEXT NOT NULL,
+                        displayName TEXT NOT NULL,
+                        encryptedApiKey TEXT NOT NULL,
+                        maskedApiKey TEXT NOT NULL,
+                        baseUrl TEXT NOT NULL,
+                        customEndpointPath TEXT NOT NULL DEFAULT 'chat/completions',
+                        defaultModelId TEXT NOT NULL,
+                        isDefault INTEGER NOT NULL DEFAULT 0,
+                        connectionStatus TEXT NOT NULL DEFAULT 'NOT_CONFIGURED',
+                        lastVerifiedAt INTEGER DEFAULT NULL,
+                        availableModelsJson TEXT NOT NULL DEFAULT '[]',
+                        createdAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AgentDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -112,7 +138,7 @@ abstract class AgentDatabase : RoomDatabase() {
                     AgentDatabase::class.java,
                     "my_personal_agent.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }

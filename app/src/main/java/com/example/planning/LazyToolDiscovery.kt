@@ -87,8 +87,11 @@ object LazyToolDiscovery {
         // Video Agent Studio
         "video_inspect_project" to "Inspect video metadata, timeline edits, silences & transcript",
         "video_transcribe_audio" to "Transcribe video speech via STT with ms timestamps & silences",
-        "video_analyze_scenes" to "Detect speaker faces (ML Kit) & safe non-overlapping graphic zones",
-        "video_edit_timeline" to "Apply cuts, speed, crop, subtitles, overlays, filters & music mix",
+        "video_analyze_scenes" to "Detect speaker faces, hands/pose (ML Kit) & safe graphic zones",
+        "video_read_editing_playbook" to "List or read English video editing playbooks tailored to video story",
+        "video_analyze_frames_vision" to "Analyze gridded video/preview frames via Vision AI & coordinates",
+        "video_list_graphic_assets" to "List subtitle styles, frames, VFX, SFX & 132 vector icons",
+        "video_edit_timeline" to "Apply cuts, speed, crop, animated subtitles, frames, icons & music mix",
         "video_preview_frame" to "Render composite PNG preview frame at timestamp for check",
         "video_generate_overlay_image" to "Generate AI sticker/graphic PNG saved to offline overlays library",
         "video_download_audio_asset" to "Download HTTPS audio track into persistent offline music folder",

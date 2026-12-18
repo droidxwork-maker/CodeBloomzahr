@@ -86,6 +86,9 @@ data class AgentSettingsState(
     val videoAgentImageGenEnabled: Boolean = true,
     val videoAgentImageGenServiceId: String = "",
     val videoAgentImageGenModelId: String = "",
+    val videoAgentVisionEnabled: Boolean = true,
+    val videoAgentVisionServiceId: String = "",
+    val videoAgentVisionModelId: String = "",
     val videoAgentTokenNoticeAcknowledged: Boolean = false
 )
 
@@ -182,6 +185,9 @@ class SettingsPreferencesRepository(private val context: Context) {
         val VIDEO_AGENT_IMAGE_GEN_ENABLED = booleanPreferencesKey("video_agent_image_gen_enabled")
         val VIDEO_AGENT_IMAGE_GEN_SERVICE_ID = stringPreferencesKey("video_agent_image_gen_service_id")
         val VIDEO_AGENT_IMAGE_GEN_MODEL_ID = stringPreferencesKey("video_agent_image_gen_model_id")
+        val VIDEO_AGENT_VISION_ENABLED = booleanPreferencesKey("video_agent_vision_enabled")
+        val VIDEO_AGENT_VISION_SERVICE_ID = stringPreferencesKey("video_agent_vision_service_id")
+        val VIDEO_AGENT_VISION_MODEL_ID = stringPreferencesKey("video_agent_vision_model_id")
         val VIDEO_AGENT_TOKEN_NOTICE_ACK = booleanPreferencesKey("video_agent_token_notice_ack")
     }
 
@@ -282,6 +288,9 @@ class SettingsPreferencesRepository(private val context: Context) {
             videoAgentImageGenEnabled = prefs[Keys.VIDEO_AGENT_IMAGE_GEN_ENABLED] ?: true,
             videoAgentImageGenServiceId = prefs[Keys.VIDEO_AGENT_IMAGE_GEN_SERVICE_ID] ?: "",
             videoAgentImageGenModelId = prefs[Keys.VIDEO_AGENT_IMAGE_GEN_MODEL_ID] ?: "",
+            videoAgentVisionEnabled = prefs[Keys.VIDEO_AGENT_VISION_ENABLED] ?: true,
+            videoAgentVisionServiceId = prefs[Keys.VIDEO_AGENT_VISION_SERVICE_ID] ?: "",
+            videoAgentVisionModelId = prefs[Keys.VIDEO_AGENT_VISION_MODEL_ID] ?: "",
             videoAgentTokenNoticeAcknowledged = prefs[Keys.VIDEO_AGENT_TOKEN_NOTICE_ACK] ?: false
         )
     }
@@ -508,13 +517,19 @@ class SettingsPreferencesRepository(private val context: Context) {
         webSearchEnabled: Boolean,
         imageGenEnabled: Boolean,
         imageGenServiceId: String,
-        imageGenModelId: String
+        imageGenModelId: String,
+        visionEnabled: Boolean = true,
+        visionServiceId: String = "",
+        visionModelId: String = ""
     ) {
         context.agentSettingsStore.edit {
             it[Keys.VIDEO_AGENT_WEB_SEARCH_ENABLED] = webSearchEnabled
             it[Keys.VIDEO_AGENT_IMAGE_GEN_ENABLED] = imageGenEnabled
             it[Keys.VIDEO_AGENT_IMAGE_GEN_SERVICE_ID] = imageGenServiceId.trim()
             it[Keys.VIDEO_AGENT_IMAGE_GEN_MODEL_ID] = imageGenModelId.trim()
+            it[Keys.VIDEO_AGENT_VISION_ENABLED] = visionEnabled
+            it[Keys.VIDEO_AGENT_VISION_SERVICE_ID] = visionServiceId.trim()
+            it[Keys.VIDEO_AGENT_VISION_MODEL_ID] = visionModelId.trim()
         }
     }
 

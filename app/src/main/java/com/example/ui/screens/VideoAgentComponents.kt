@@ -328,7 +328,7 @@ internal fun VideoStudioDeckCard(
                         )
                         TimelineStatChip(
                             label = strings.videoAgentStatOverlays,
-                            value = (summary.imageOverlaysCount + summary.textCalloutsCount).toString()
+                            value = (summary.imageOverlaysCount + summary.textCalloutsCount + summary.iconOverlaysCount).toString()
                         )
                         if (summary.musicTitle.isNotBlank()) {
                             TimelineStatChip(

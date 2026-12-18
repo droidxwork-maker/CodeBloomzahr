@@ -8,6 +8,7 @@ import com.example.ai.providers.AudioGenerationService
 import com.example.ai.providers.ImageGenerationRepository
 import com.example.ai.providers.ProviderRepository
 import com.example.ai.providers.SttRepository
+import com.example.ai.providers.VisionAnalysisRepository
 import com.example.data.db.ConversationDao
 import com.example.data.db.GovernanceDao
 import com.example.data.db.MemoryDao
@@ -45,6 +46,7 @@ import com.example.tool.impl.buildVideoAgentTools
 import com.example.tool.impl.buildWebResearchTools
 import com.example.videoagent.VideoAgentProjectManager
 import com.example.videoagent.VideoAnalysisEngine
+import com.example.videoagent.VideoEditingPlaybookRepository
 import com.example.videoagent.VideoRenderEngine
 
 class ToolRegistry(
@@ -67,9 +69,11 @@ class ToolRegistry(
     sttRepository: SttRepository? = null,
     val videoAnalysisEngine: VideoAnalysisEngine = VideoAnalysisEngine(),
     val videoRenderEngine: VideoRenderEngine = VideoRenderEngine(appContext, videoAnalysisEngine),
-    val videoAgentProjectManager: VideoAgentProjectManager = VideoAgentProjectManager(appContext, videoAnalysisEngine)
+    val videoAgentProjectManager: VideoAgentProjectManager = VideoAgentProjectManager(appContext, videoAnalysisEngine),
+    visionAnalysisRepository: VisionAnalysisRepository? = null
 ) {
     private val toolsMap: LinkedHashMap<String, AgentTool> = linkedMapOf()
+    val videoPlaybookRepository: VideoEditingPlaybookRepository = VideoEditingPlaybookRepository(appContext.assets)
 
     init {
         val all = buildList {
@@ -91,7 +95,9 @@ class ToolRegistry(
                         renderEngine = videoRenderEngine,
                         sttRepository = sttRepository,
                         imageGenRepository = imageGenRepository,
-                        settingsRepo = settingsRepo
+                        settingsRepo = settingsRepo,
+                        visionRepository = visionAnalysisRepository,
+                        playbookRepository = videoPlaybookRepository
                     )
                 )
             }

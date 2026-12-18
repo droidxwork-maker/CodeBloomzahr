@@ -76,10 +76,12 @@ import com.example.ai.models.ModelCapabilities
 import com.example.ai.models.ProviderType
 import com.example.ai.providers.ImageServiceType
 import com.example.ai.providers.SttServiceType
+import com.example.ai.providers.VisionServiceType
 import com.example.data.db.ImageServiceEntity
 import com.example.data.db.ProviderConnectionEntity
 import com.example.data.db.SttServiceEntity
 import com.example.data.db.UsageLedgerEntity
+import com.example.data.db.VisionServiceEntity
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.permission.CapabilityPermissionStatus
@@ -89,6 +91,7 @@ import com.example.tool.engine.ToolManifest
 import com.example.ui.components.AddEditImageServiceDialog
 import com.example.ui.components.AddEditProviderDialog
 import com.example.ui.components.AddEditSttServiceDialog
+import com.example.ui.components.AddEditVisionServiceDialog
 import com.example.ui.components.rememberFullStorageAccessLauncher
 import com.example.ui.theme.FontScalePreset
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -161,6 +164,12 @@ fun SettingsScreen(
     onDeleteSttService: (String) -> Unit = {},
     onTestSttService: (String) -> Unit = {},
     onRefreshSttServiceModels: (String) -> Unit = {},
+    visionServices: List<VisionServiceEntity> = emptyList(),
+    visionServiceTestStatus: Map<String, String> = emptyMap(),
+    onSaveVisionService: (String?, VisionServiceType, String, String?, String, String, String, Boolean) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onSetDefaultVisionService: (String) -> Unit = {},
+    onDeleteVisionService: (String) -> Unit = {},
+    onTestVisionService: (String) -> Unit = {},
     onSetVideoAgentLimits: (Int, Int, Long) -> Unit = { _, _, _ -> },
     onSetVideoAgentTokenLimits: (Int, Int) -> Unit = { _, _ -> },
     onSetVideoAgentDefaults: (String, String, Boolean, Boolean) -> Unit = { _, _, _, _ -> },
@@ -188,6 +197,8 @@ fun SettingsScreen(
     var editingImageService by remember { mutableStateOf<ImageServiceEntity?>(null) }
     var showSttServiceDialog by remember { mutableStateOf(false) }
     var editingSttService by remember { mutableStateOf<SttServiceEntity?>(null) }
+    var showVisionServiceDialog by remember { mutableStateOf(false) }
+    var editingVisionService by remember { mutableStateOf<VisionServiceEntity?>(null) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showSearchEngineSheet by remember { mutableStateOf(false) }
     var showMaxResultsSheet by remember { mutableStateOf(false) }
@@ -432,6 +443,19 @@ fun SettingsScreen(
                 onDeleteSttService = onDeleteSttService,
                 onTestSttService = onTestSttService,
                 onRefreshSttServiceModels = onRefreshSttServiceModels,
+                visionServices = visionServices,
+                visionServiceTestStatus = visionServiceTestStatus,
+                onAddVisionService = {
+                    editingVisionService = null
+                    showVisionServiceDialog = true
+                },
+                onEditVisionService = { svc ->
+                    editingVisionService = svc
+                    showVisionServiceDialog = true
+                },
+                onSetDefaultVisionService = onSetDefaultVisionService,
+                onDeleteVisionService = onDeleteVisionService,
+                onTestVisionService = onTestVisionService,
                 onSetVideoAgentLimits = onSetVideoAgentLimits,
                 onSetVideoAgentTokenLimits = onSetVideoAgentTokenLimits,
                 onSetVideoAgentDefaults = onSetVideoAgentDefaults,
@@ -593,6 +617,17 @@ fun SettingsScreen(
             initialService = editingSttService,
             onSave = onSaveSttService,
             onDismiss = { showSttServiceDialog = false }
+        )
+    }
+
+    if (showVisionServiceDialog) {
+        AddEditVisionServiceDialog(
+            initialService = editingVisionService,
+            onSave = { id, type, name, key, base, path, model, def ->
+                onSaveVisionService(id, type, name, key, base, path, model, def)
+                showVisionServiceDialog = false
+            },
+            onDismiss = { showVisionServiceDialog = false }
         )
     }
 
@@ -939,6 +974,13 @@ private fun SettingsCategoryDetailContent(
     onDeleteSttService: (String) -> Unit,
     onTestSttService: (String) -> Unit,
     onRefreshSttServiceModels: (String) -> Unit,
+    visionServices: List<VisionServiceEntity>,
+    visionServiceTestStatus: Map<String, String>,
+    onAddVisionService: () -> Unit,
+    onEditVisionService: (VisionServiceEntity) -> Unit,
+    onSetDefaultVisionService: (String) -> Unit,
+    onDeleteVisionService: (String) -> Unit,
+    onTestVisionService: (String) -> Unit,
     onSetVideoAgentLimits: (Int, Int, Long) -> Unit,
     onSetVideoAgentTokenLimits: (Int, Int) -> Unit,
     onSetVideoAgentDefaults: (String, String, Boolean, Boolean) -> Unit,
@@ -972,7 +1014,14 @@ private fun SettingsCategoryDetailContent(
             onSetDefaultSttService = onSetDefaultSttService,
             onDeleteSttService = onDeleteSttService,
             onTestSttService = onTestSttService,
-            onRefreshSttServiceModels = onRefreshSttServiceModels
+            onRefreshSttServiceModels = onRefreshSttServiceModels,
+            visionServices = visionServices,
+            visionServiceTestStatus = visionServiceTestStatus,
+            onAddVisionService = onAddVisionService,
+            onEditVisionService = onEditVisionService,
+            onSetDefaultVisionService = onSetDefaultVisionService,
+            onDeleteVisionService = onDeleteVisionService,
+            onTestVisionService = onTestVisionService
         )
         SettingsCategory.APPEARANCE -> AppearanceLanguageSubpage(
             settings = settings,

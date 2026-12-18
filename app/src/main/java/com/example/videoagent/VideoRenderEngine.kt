@@ -9,17 +9,14 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
 import androidx.annotation.OptIn
 import androidx.core.content.res.ResourcesCompat
 import androidx.media3.common.Effect
@@ -41,6 +38,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.example.R
+import com.example.appagent.icons.LocalIconRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,9 +60,11 @@ import kotlin.math.roundToLong
 @OptIn(UnstableApi::class)
 class VideoRenderEngine(
     private val context: Context,
-    private val analysisEngine: VideoAnalysisEngine = VideoAnalysisEngine()
+    private val analysisEngine: VideoAnalysisEngine = VideoAnalysisEngine(),
+    val iconRepository: LocalIconRepository = LocalIconRepository(assets = context.assets)
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val graphicsRenderer = VideoGraphicsRenderer(iconRepository)
 
     private fun loadVazirmatnBold(): Typeface {
         return runCatching {
@@ -82,7 +82,7 @@ class VideoRenderEngine(
         val item: ImageOverlayItem,
         val startMs: Long,
         val endMs: Long,
-        val bitmap: Bitmap
+        val file: File
     )
 
     data class ResolvedTextCallout(
@@ -91,24 +91,88 @@ class VideoRenderEngine(
         val endMs: Long
     )
 
-    data class ResolvedOverlayBundle(
+    data class ResolvedIconOverlay(
+        val item: IconOverlayItem,
+        val startMs: Long,
+        val endMs: Long
+    )
+
+    data class ResolvedVfxOverlay(
+        val item: VfxOverlayItem,
+        val startMs: Long,
+        val endMs: Long
+    )
+
+    /**
+     * Lazy bounded LRU bitmap cache for image overlays so 16+ overlays never sit in RAM at once.
+     */
+    private class OverlayBitmapCache(private val maxEntries: Int = 4) {
+        private val map = LinkedHashMap<String, Bitmap>(maxEntries + 1, 0.75f, true)
+
+        @Synchronized
+        fun getOrLoad(file: File, targetWidthPx: Int): Bitmap? {
+            val safeTargetW = targetWidthPx.coerceIn(64, 1440)
+            val key = "${file.absolutePath}#$safeTargetW"
+            map[key]?.takeIf { !it.isRecycled }?.let { return it }
+            if (!file.exists()) return null
+
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var inSample = 1
+            while (bounds.outWidth / (inSample * 2) >= safeTargetW) {
+                inSample *= 2
+            }
+            val decoded = runCatching {
+                BitmapFactory.decodeFile(
+                    file.absolutePath,
+                    BitmapFactory.Options().apply {
+                        inSampleSize = inSample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                )
+            }.getOrNull() ?: return null
+
+            map[key] = decoded
+            while (map.size > maxEntries) {
+                val eldestKey = map.entries.firstOrNull()?.key ?: break
+                val evicted = map.remove(eldestKey)
+                if (evicted != null && !evicted.isRecycled) evicted.recycle()
+            }
+            return decoded
+        }
+
+        @Synchronized
+        fun recycleAll() {
+            map.values.forEach { if (!it.isRecycled) it.recycle() }
+            map.clear()
+        }
+    }
+
+    private data class ResolvedOverlayBundle(
         val outputWidth: Int,
         val outputHeight: Int,
+        val outputDurationMs: Long,
         val subtitles: List<ResolvedSubtitle>,
         val images: List<ResolvedImageOverlay>,
         val callouts: List<ResolvedTextCallout>,
-        val subtitleStyle: SubtitleStylePreset
+        val icons: List<ResolvedIconOverlay>,
+        val vfxOverlays: List<ResolvedVfxOverlay>,
+        val sfxCues: List<Pair<Long, SfxCueItem>>,
+        val subtitleStyle: SubtitleStylePreset,
+        val progressBar: ProgressBarConfig,
+        val imageCache: OverlayBitmapCache = OverlayBitmapCache(maxEntries = 4)
     ) {
-        fun recycleBitmaps() {
-            images.forEach {
-                if (!it.bitmap.isRecycled) it.bitmap.recycle()
-            }
+        fun release() {
+            imageCache.recycleAll()
         }
     }
 
     private fun buildResolvedBundle(project: VideoTimelineProject): ResolvedOverlayBundle {
         val (outW, outH) = project.resolveOutputDimensions()
         val slices = project.buildPlaybackSlices()
+        val outDur = slices.lastOrNull()?.outputEndMs ?: 0L
+
         val subs = project.subtitles.mapNotNull { seg ->
             if (seg.text.isBlank()) return@mapNotNull null
             val interval = project.resolveInterval(seg.startMs, seg.endMs, seg.anchorSpace, slices)
@@ -116,48 +180,56 @@ class VideoRenderEngine(
             ResolvedSubtitle(seg, interval.startMs, interval.endMs)
         }
         val callouts = project.textCallouts.mapNotNull { c ->
-            if (c.text.isBlank()) return@mapNotNull null
+            if (c.text.isBlank() && c.iconId.isBlank()) return@mapNotNull null
             val interval = project.resolveInterval(c.startMs, c.endMs, c.anchorSpace, slices)
                 ?: return@mapNotNull null
             ResolvedTextCallout(c, interval.startMs, interval.endMs)
+        }
+        val icons = project.iconOverlays.mapNotNull { ico ->
+            if (ico.iconId.isBlank()) return@mapNotNull null
+            val interval = project.resolveInterval(ico.startMs, ico.endMs, ico.anchorSpace, slices)
+                ?: return@mapNotNull null
+            ResolvedIconOverlay(ico, interval.startMs, interval.endMs)
         }
         val images = project.imageOverlays.mapNotNull { img ->
             val f = File(img.imagePath)
             if (!f.exists()) return@mapNotNull null
             val interval = project.resolveInterval(img.startMs, img.endMs, img.anchorSpace, slices)
                 ?: return@mapNotNull null
-            val bmp = decodeScaledOverlayBitmap(f, outW) ?: return@mapNotNull null
-            ResolvedImageOverlay(img, interval.startMs, interval.endMs, bmp)
+            ResolvedImageOverlay(img, interval.startMs, interval.endMs, f)
+        }
+        val vfx = project.vfxOverlays.mapNotNull { item ->
+            val interval = project.resolveInterval(item.startMs, item.endMs, item.anchorSpace, slices)
+                ?: return@mapNotNull null
+            ResolvedVfxOverlay(item, interval.startMs, interval.endMs)
+        }
+        val sfx = project.sfxCues.mapNotNull { cue ->
+            val mapped = project.resolveInterval(
+                cue.startMs,
+                cue.startMs + cue.type.defaultDurationMs.toLong().coerceAtLeast(100L),
+                cue.anchorSpace,
+                slices
+            ) ?: return@mapNotNull null
+            mapped.startMs to cue
         }
         return ResolvedOverlayBundle(
             outputWidth = outW,
             outputHeight = outH,
+            outputDurationMs = outDur,
             subtitles = subs,
             images = images,
             callouts = callouts,
-            subtitleStyle = project.subtitleStyle
+            icons = icons,
+            vfxOverlays = vfx,
+            sfxCues = sfx,
+            subtitleStyle = project.subtitleStyle,
+            progressBar = project.progressBar
         )
-    }
-
-    private fun decodeScaledOverlayBitmap(file: File, outputWidth: Int): Bitmap? {
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, opts)
-        if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
-        val targetMax = max(256, outputWidth)
-        var inSample = 1
-        while (opts.outWidth / inSample > targetMax * 2 || opts.outHeight / inSample > targetMax * 2) {
-            inSample *= 2
-        }
-        val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = inSample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        return BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
     }
 
     /**
      * Renders a single preview frame PNG at [outputTimestampMs] showing exact crop, color filter,
-     * subtitles, animated callouts, and image overlays.
+     * animated subtitles, graphic frames, bundled vector icons, progress bar, and image overlays.
      */
     suspend fun renderPreviewFrame(
         project: VideoTimelineProject,
@@ -189,12 +261,11 @@ class VideoRenderEngine(
             }
 
             val bundle = buildResolvedBundle(project)
+            val outBitmap = Bitmap.createBitmap(bundle.outputWidth, bundle.outputHeight, Bitmap.Config.ARGB_8888)
             try {
-                val outBitmap = Bitmap.createBitmap(bundle.outputWidth, bundle.outputHeight, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(outBitmap)
                 canvas.drawColor(Color.BLACK)
 
-                // Center-crop / scale source frame to target output aspect ratio
                 val scale = max(
                     bundle.outputWidth.toFloat() / rawFrame.width.toFloat(),
                     bundle.outputHeight.toFloat() / rawFrame.height.toFloat()
@@ -214,7 +285,6 @@ class VideoRenderEngine(
                 }
                 canvas.drawBitmap(rawFrame, matrix, framePaint)
 
-                // Draw overlays & subtitles identically to final MP4
                 val typeface = loadVazirmatnBold()
                 drawOverlaysOntoCanvas(canvas, clampedOutMs, bundle, typeface)
 
@@ -222,17 +292,18 @@ class VideoRenderEngine(
                 FileOutputStream(outputPngFile).use { fos ->
                     outBitmap.compress(Bitmap.CompressFormat.PNG, 95, fos)
                 }
-                outBitmap.recycle()
                 outputPngFile
             } finally {
+                outBitmap.recycle()
                 rawFrame.recycle()
-                bundle.recycleBitmaps()
+                bundle.release()
             }
         }
     }
 
     /**
-     * Full hardware-accelerated MP4 render via Jetpack Media3 Transformer.
+     * Full hardware-accelerated MP4 render via Jetpack Media3 Transformer with disk-streaming
+     * audio mixing (low constant RAM even on 10+ minute videos) and ping-pong overlay bitmaps.
      */
     suspend fun renderProjectToMp4(
         project: VideoTimelineProject,
@@ -252,23 +323,31 @@ class VideoRenderEngine(
         }
 
         val bundle = buildResolvedBundle(project)
-        val mixedWavFile = File(tempDir, "mixed_audio_${System.currentTimeMillis()}.wav")
-        val tmpOutputFile = File(outputMp4File.parentFile ?: tempDir, "render_tmp_${System.currentTimeMillis()}.mp4")
+        val ts = System.currentTimeMillis()
+        val origPcmFile = File(tempDir, "orig_pcm_$ts.raw")
+        val musicPcmFile = File(tempDir, "music_pcm_$ts.raw")
+        val mixedWavFile = File(tempDir, "mixed_audio_$ts.wav")
+        val tmpOutputFile = File(outputMp4File.parentFile ?: tempDir, "render_tmp_$ts.mp4")
         tmpOutputFile.parentFile?.mkdirs()
         outputMp4File.parentFile?.mkdirs()
 
         try {
-            onProgress(0.05f, "Mixing & ducking audio...")
-            val hasMixedAudio = mixAudioTrackToWav(
+            onProgress(0.04f, "Streaming & mixing audio...")
+            val hasMixedAudio = mixAudioStreaming(
                 project = project,
                 slices = slices,
                 resolvedSubtitles = bundle.subtitles,
+                resolvedSfxCues = bundle.sfxCues,
+                origPcmFile = origPcmFile,
+                musicPcmFile = musicPcmFile,
                 outputWavFile = mixedWavFile
             )
+            // Delete raw scratch PCM immediately once mixed WAV is written to save storage
+            runCatching { origPcmFile.delete() }
+            runCatching { musicPcmFile.delete() }
 
-            onProgress(0.15f, "Building video composition...")
+            onProgress(0.16f, "Building video composition...")
             val typeface = loadVazirmatnBold()
-            val compositeOverlay = TimelineCompositeBitmapOverlay(bundle, typeface)
             val colorEffects = buildMedia3ColorEffects(project.colorGrade)
             val presentation = Presentation.createForWidthAndHeight(
                 bundle.outputWidth,
@@ -276,41 +355,10 @@ class VideoRenderEngine(
                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
             )
 
-            // Build video sequence across cut/speed slices
-            val videoItems = slices.mapIndexed { idx, slice ->
-                val clipConfig = MediaItem.ClippingConfiguration.Builder()
-                    .setStartPositionMs(slice.sourceStartMs)
-                    .setEndPositionMs(slice.sourceEndMs)
-                    .build()
-                val mediaItem = MediaItem.Builder()
-                    .setUri(Uri.fromFile(srcFile))
-                    .setClippingConfiguration(clipConfig)
-                    .build()
-
-                val sliceVideoEffects = mutableListOf<Effect>()
-                if (abs(slice.speed - 1.0f) > 0.01f) {
-                    sliceVideoEffects += SpeedChangeEffect(slice.speed)
-                }
-                sliceVideoEffects.addAll(colorEffects)
-                sliceVideoEffects += presentation
-                // Attach composite overlay effect on single-slice directly or sequence-level
-                if (slices.size == 1) {
-                    sliceVideoEffects += OverlayEffect(listOf(compositeOverlay))
-                }
-
-                EditedMediaItem.Builder(mediaItem)
-                    .setRemoveAudio(true)
-                    .setEffects(androidx.media3.transformer.Effects(emptyList(), sliceVideoEffects))
-                    .build()
-            }
-
-            // If multiple slices exist, apply compositeOverlay at Composition or item level:
-            // Note: When multiple items are in a sequence, item-level OverlayEffect uses local item presentationTimeUs;
-            // we adjust with slice.outputStartMs via TimelineCompositeBitmapOverlay wrapper if multi-slice!
-            val finalVideoItems = if (slices.size <= 1) {
-                videoItems
-            } else {
-                slices.map { slice ->
+            // Share a single ping-pong bitmap overlay buffer across slices when possible
+            val sharedPool = PingPongBitmapPool(bundle.outputWidth, bundle.outputHeight)
+            try {
+                val finalVideoItems = slices.map { slice ->
                     val clipConfig = MediaItem.ClippingConfiguration.Builder()
                         .setStartPositionMs(slice.sourceStartMs)
                         .setEndPositionMs(slice.sourceEndMs)
@@ -322,6 +370,7 @@ class VideoRenderEngine(
                     val itemOverlay = TimelineCompositeBitmapOverlay(
                         bundle = bundle,
                         typeface = typeface,
+                        pool = sharedPool,
                         baseOffsetMs = slice.outputStartMs
                     )
                     val sliceEffects = mutableListOf<Effect>()
@@ -336,21 +385,23 @@ class VideoRenderEngine(
                         .setEffects(androidx.media3.transformer.Effects(emptyList(), sliceEffects))
                         .build()
                 }
-            }
 
-            val sequences = mutableListOf<EditedMediaItemSequence>()
-            sequences += EditedMediaItemSequence(finalVideoItems)
-            if (hasMixedAudio && mixedWavFile.exists() && mixedWavFile.length() > 44L) {
-                val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(mixedWavFile)))
-                    .setRemoveVideo(true)
-                    .build()
-                sequences += EditedMediaItemSequence(listOf(audioItem))
-            }
+                val sequences = mutableListOf<EditedMediaItemSequence>()
+                sequences += EditedMediaItemSequence(finalVideoItems)
+                if (hasMixedAudio && mixedWavFile.exists() && mixedWavFile.length() > 44L) {
+                    val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(mixedWavFile)))
+                        .setRemoveVideo(true)
+                        .build()
+                    sequences += EditedMediaItemSequence(listOf(audioItem))
+                }
 
-            val composition = Composition.Builder(sequences).build()
-            executeTransformerOnMain(composition, tmpOutputFile) { pct ->
-                val mapped = (0.18f + pct * 0.80f).coerceIn(0.18f, 0.98f)
-                onProgress(mapped, "Rendering MP4 (${(pct * 100).roundToInt()}%)...")
+                val composition = Composition.Builder(sequences).build()
+                executeTransformerOnMain(composition, tmpOutputFile) { pct ->
+                    val mapped = (0.18f + pct * 0.80f).coerceIn(0.18f, 0.98f)
+                    onProgress(mapped, "Rendering MP4 (${(pct * 100).roundToInt()}%)...")
+                }
+            } finally {
+                sharedPool.recycle()
             }
 
             if (!tmpOutputFile.exists() || tmpOutputFile.length() == 0L) {
@@ -367,9 +418,67 @@ class VideoRenderEngine(
             runCatching { tmpOutputFile.delete() }
             Result.failure(t)
         } finally {
+            runCatching { origPcmFile.delete() }
+            runCatching { musicPcmFile.delete() }
             runCatching { mixedWavFile.delete() }
-            bundle.recycleBitmaps()
+            bundle.release()
         }
+    }
+
+    private suspend fun mixAudioStreaming(
+        project: VideoTimelineProject,
+        slices: List<TimelineSegmentSlice>,
+        resolvedSubtitles: List<ResolvedSubtitle>,
+        resolvedSfxCues: List<Pair<Long, SfxCueItem>>,
+        origPcmFile: File,
+        musicPcmFile: File,
+        outputWavFile: File
+    ): Boolean {
+        val mix = project.audioMix
+        val clip = project.sourceClip ?: return false
+        val targetRate = 44_100
+        val channels = 2
+
+        val wantsOrig = clip.hasAudio && mix.originalVolume > 0.01f
+        val musicFile = mix.musicFilePath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+        val wantsMusic = musicFile != null && mix.musicVolume > 0.01f
+        val wantsSfx = resolvedSfxCues.isNotEmpty()
+        if (!wantsOrig && !wantsMusic && !wantsSfx) return false
+
+        val origFrames = if (wantsOrig) {
+            VideoAudioStreaming.decodeAudioToRawPcmFile(
+                mediaFile = File(clip.filePath),
+                outputPcmFile = origPcmFile,
+                targetSampleRateHz = targetRate,
+                targetChannels = channels
+            )
+        } else 0L
+
+        val musicFrames = if (wantsMusic && musicFile != null) {
+            VideoAudioStreaming.decodeAudioToRawPcmFile(
+                mediaFile = musicFile,
+                outputPcmFile = musicPcmFile,
+                targetSampleRateHz = targetRate,
+                targetChannels = channels
+            )
+        } else 0L
+
+        if (origFrames <= 0L && musicFrames <= 0L && !wantsSfx) return false
+
+        val duckIntervals = resolvedSubtitles.map { it.startMs to it.endMs }
+        return VideoAudioStreaming.mixAudioStreamingToWav(
+            origRawPcmFile = if (origFrames > 0L) origPcmFile else null,
+            origFramesCount = origFrames,
+            musicRawPcmFile = if (musicFrames > 0L) musicPcmFile else null,
+            musicFramesCount = musicFrames,
+            slices = slices,
+            duckIntervals = duckIntervals,
+            mix = mix,
+            outputWavFile = outputWavFile,
+            sampleRateHz = targetRate,
+            channels = channels,
+            sfxCues = resolvedSfxCues
+        )
     }
 
     private suspend fun executeTransformerOnMain(
@@ -431,139 +540,6 @@ class VideoRenderEngine(
         }
     }
 
-    /**
-     * Mixes trimmed/cut/sped original video audio + looping background music with speech-aware
-     * auto-ducking (~0.26x music gain during speech with smooth 250ms ramps) + fade-in/out.
-     */
-    private suspend fun mixAudioTrackToWav(
-        project: VideoTimelineProject,
-        slices: List<TimelineSegmentSlice>,
-        resolvedSubtitles: List<ResolvedSubtitle>,
-        outputWavFile: File
-    ): Boolean = withContext(Dispatchers.IO) {
-        val mix = project.audioMix
-        val clip = project.sourceClip ?: return@withContext false
-        val totalOutMs = slices.lastOrNull()?.outputEndMs ?: return@withContext false
-        if (totalOutMs <= 0L) return@withContext false
-
-        val targetRate = 44_100
-        val channels = 2
-        val totalFrames = max(1, ((totalOutMs * targetRate) / 1000L).toInt())
-
-        val musicFile = mix.musicFilePath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
-        val wantsOrigAudio = clip.hasAudio && mix.originalVolume > 0.01f
-        val wantsMusic = musicFile != null && mix.musicVolume > 0.01f
-        if (!wantsOrigAudio && !wantsMusic) return@withContext false
-
-        val mixBuf = FloatArray(totalFrames * channels)
-
-        if (wantsOrigAudio) {
-            val (origPcm, _) = analysisEngine.decodeAudioToPcm(
-                mediaFile = File(clip.filePath),
-                targetSampleRateHz = targetRate,
-                targetChannels = channels
-            )
-            if (origPcm.isNotEmpty()) {
-                val origTotalFrames = origPcm.size / channels
-                for (slice in slices) {
-                    val outStartFrame = ((slice.outputStartMs * targetRate) / 1000L).toInt().coerceIn(0, totalFrames)
-                    val outEndFrame = ((slice.outputEndMs * targetRate) / 1000L).toInt().coerceIn(outStartFrame, totalFrames)
-                    val sliceOutFrames = outEndFrame - outStartFrame
-                    if (sliceOutFrames <= 0) continue
-
-                    val srcStartFrame = (slice.sourceStartMs * targetRate) / 1000.0
-                    val srcEndFrame = (slice.sourceEndMs * targetRate) / 1000.0
-                    val srcSpan = max(1.0, srcEndFrame - srcStartFrame)
-
-                    for (i in 0 until sliceOutFrames) {
-                        val srcFramePos = srcStartFrame + (i.toDouble() / sliceOutFrames) * srcSpan
-                        val sf0 = srcFramePos.toInt().coerceIn(0, max(0, origTotalFrames - 1))
-                        val sf1 = (sf0 + 1).coerceIn(0, max(0, origTotalFrames - 1))
-                        val frac = (srcFramePos - sf0).toFloat()
-                        val fadeEnv = sliceEdgeEnvelope(i, sliceOutFrames)
-
-                        for (c in 0 until channels) {
-                            val s0 = origPcm[sf0 * channels + c] / 32768f
-                            val s1 = origPcm[sf1 * channels + c] / 32768f
-                            val sample = (s0 + (s1 - s0) * frac) * mix.originalVolume * fadeEnv
-                            mixBuf[(outStartFrame + i) * channels + c] += sample
-                        }
-                    }
-                }
-            }
-        }
-
-        if (wantsMusic && musicFile != null) {
-            val (musicPcm, _) = analysisEngine.decodeAudioToPcm(
-                mediaFile = musicFile,
-                targetSampleRateHz = targetRate,
-                targetChannels = channels
-            )
-            if (musicPcm.isNotEmpty()) {
-                val musicFrames = max(1, musicPcm.size / channels)
-                val startOffsetFrames = ((mix.musicStartOffsetMs * targetRate) / 1000L).toInt()
-                    .coerceIn(0, max(0, musicFrames - 1))
-                val fadeInFrames = ((mix.fadeInMs * targetRate) / 1000L).toInt().coerceAtLeast(0)
-                val fadeOutFrames = ((mix.fadeOutMs * targetRate) / 1000L).toInt().coerceAtLeast(0)
-                val rampSamples = (targetRate * 0.25f).coerceAtLeast(1f)
-                var currentDuckGain = 1.0f
-
-                for (f in 0 until totalFrames) {
-                    val timeMs = (f * 1000L) / targetRate
-                    val isSpeechActive = mix.autoDuckOnSpeech && resolvedSubtitles.any { sub ->
-                        timeMs in (sub.startMs - 150L)..(sub.endMs + 150L)
-                    }
-                    val targetDuck = if (isSpeechActive) 0.26f else 1.0f
-                    val step = 1.0f / rampSamples
-                    currentDuckGain = when {
-                        currentDuckGain < targetDuck -> min(targetDuck, currentDuckGain + step)
-                        currentDuckGain > targetDuck -> max(targetDuck, currentDuckGain - step)
-                        else -> targetDuck
-                    }
-
-                    var env = 1.0f
-                    if (fadeInFrames > 0 && f < fadeInFrames) {
-                        env *= f.toFloat() / fadeInFrames
-                    }
-                    if (fadeOutFrames > 0 && f > totalFrames - fadeOutFrames) {
-                        env *= max(0f, (totalFrames - f).toFloat() / fadeOutFrames)
-                    }
-
-                    val mf = (startOffsetFrames + f) % musicFrames
-                    val gain = mix.musicVolume * currentDuckGain * env
-                    for (c in 0 until channels) {
-                        val ms = musicPcm[mf * channels + c] / 32768f
-                        mixBuf[f * channels + c] += ms * gain
-                    }
-                }
-            }
-        }
-
-        // Soft limiter to prevent clipping when mixing voice + music
-        val outShorts = ShortArray(mixBuf.size)
-        for (i in mixBuf.indices) {
-            val v = mixBuf[i]
-            val limited = when {
-                v > 0.92f -> 0.92f + (v - 0.92f) / (1f + abs(v - 0.92f) * 8f)
-                v < -0.92f -> -0.92f + (v + 0.92f) / (1f + abs(v + 0.92f) * 8f)
-                else -> v
-            }.coerceIn(-0.99f, 0.99f)
-            outShorts[i] = (limited * 32767f).roundToInt().toShort()
-        }
-
-        VideoAudioSignalHelpers.writeWavFile(outputWavFile, outShorts, targetRate, channels)
-        true
-    }
-
-    private fun sliceEdgeEnvelope(frameIndex: Int, totalFrames: Int): Float {
-        val ramp = min(400, totalFrames / 6).coerceAtLeast(1)
-        return when {
-            frameIndex < ramp -> frameIndex.toFloat() / ramp
-            frameIndex > totalFrames - ramp -> max(0f, (totalFrames - frameIndex).toFloat() / ramp)
-            else -> 1f
-        }
-    }
-
     private fun buildMedia3ColorEffects(spec: ColorGradeSpec): List<Effect> {
         if (spec.isNeutral()) return emptyList()
         val list = mutableListOf<Effect>()
@@ -595,12 +571,8 @@ class VideoRenderEngine(
         if (spec.isNeutral()) return null
         val p = spec.preset
         val cm = ColorMatrix()
-
-        // Saturation
         val satMult = (spec.saturation + p.saturationDelta / 100f).coerceIn(0f, 2.2f)
         cm.setSaturation(satMult)
-
-        // Contrast + RGB scale + Brightness
         val contrast = (spec.contrast + p.contrastDelta).coerceIn(0.4f, 2.0f)
         val translate = (-0.5f * contrast + 0.5f + spec.brightness) * 255f
         val scaleMatrix = ColorMatrix(
@@ -615,60 +587,90 @@ class VideoRenderEngine(
         return cm
     }
 
+    /**
+     * Reuses a pair of mutable ARGB_8888 Bitmaps (ping-pong) so Media3 re-uploads changed frames
+     * cleanly without allocating dozens of 4–8 MB bitmaps per second of animated video.
+     */
+    private class PingPongBitmapPool(private val width: Int, private val height: Int) {
+        private var slotA: Bitmap? = null
+        private var slotB: Bitmap? = null
+        private var useSlotA = true
+
+        @Synchronized
+        fun nextBitmap(): Bitmap {
+            val target = if (useSlotA) {
+                slotA?.takeIf { !it.isRecycled } ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { slotA = it }
+            } else {
+                slotB?.takeIf { !it.isRecycled } ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { slotB = it }
+            }
+            useSlotA = !useSlotA
+            return target
+        }
+
+        @Synchronized
+        fun recycle() {
+            slotA?.let { if (!it.isRecycled) it.recycle() }
+            slotB?.let { if (!it.isRecycled) it.recycle() }
+            slotA = null
+            slotB = null
+        }
+    }
+
     private inner class TimelineCompositeBitmapOverlay(
         private val bundle: ResolvedOverlayBundle,
         private val typeface: Typeface,
+        private val pool: PingPongBitmapPool,
         private val baseOffsetMs: Long = 0L
     ) : BitmapOverlay() {
         private var cachedStateKey: String? = null
-        private var cachedBitmap: Bitmap? = null
+        private var currentBitmap: Bitmap? = null
 
         override fun getBitmap(presentationTimeUs: Long): Bitmap {
             val timelineMs = baseOffsetMs + (presentationTimeUs / 1000L)
             val key = computeFrameVisualKey(timelineMs, bundle)
-            val existing = cachedBitmap
+            val existing = currentBitmap
             if (existing != null && !existing.isRecycled && key == cachedStateKey) {
                 return existing
             }
-            val nextBitmap = Bitmap.createBitmap(
-                bundle.outputWidth,
-                bundle.outputHeight,
-                Bitmap.Config.ARGB_8888
-            )
+            val nextBitmap = pool.nextBitmap()
             val canvas = Canvas(nextBitmap)
             canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
             drawOverlaysOntoCanvas(canvas, timelineMs, bundle, typeface)
-            cachedBitmap = nextBitmap
+            currentBitmap = nextBitmap
             cachedStateKey = key
             return nextBitmap
-        }
-
-        override fun release() {
-            super.release()
-            cachedBitmap?.let { if (!it.isRecycled) it.recycle() }
-            cachedBitmap = null
         }
     }
 
     private fun computeFrameVisualKey(ms: Long, bundle: ResolvedOverlayBundle): String {
         val activeImgs = bundle.images.filter { ms in it.startMs..it.endMs }
         val activeCalls = bundle.callouts.filter { ms in it.startMs..it.endMs }
+        val activeIcons = bundle.icons.filter { ms in it.startMs..it.endMs }
+        val activeVfx = bundle.vfxOverlays.filter { ms in it.startMs..it.endMs }
         val activeSubs = bundle.subtitles.filter { ms in it.startMs..it.endMs }
-        val animAnimating = activeImgs.any { isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
-            activeCalls.any { isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) }
-        val bucket = if (animAnimating) (ms / 33L) else 0L
-        return buildString {
-            append(bucket).append('|')
-            activeImgs.forEach { append('i').append(it.item.id).append(',') }
-            activeCalls.forEach { append('c').append(it.item.id).append(',') }
-            activeSubs.forEach { append('s').append(it.item.id).append(',') }
-        }
-    }
 
-    private fun isAnimatingAt(ms: Long, startMs: Long, endMs: Long, anim: AnimationPreset): Boolean {
-        if (anim == AnimationPreset.NONE) return false
-        val inWin = min(280L, (endMs - startMs) / 3L)
-        return (ms - startMs) < inWin || (endMs - ms) < inWin
+        val anyAnimating = activeVfx.isNotEmpty() ||
+            activeImgs.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
+            activeCalls.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
+            activeIcons.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
+            activeSubs.any { graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) }
+
+        val animBucket = if (anyAnimating) (ms / 33L) else 0L
+        val progressBucket = if (bundle.progressBar.enabled && bundle.outputDurationMs > 0L) {
+            ((ms * 300L) / bundle.outputDurationMs).toInt().coerceIn(0, 300)
+        } else -1
+
+        return buildString {
+            append(animBucket).append('|').append(progressBucket).append('|')
+            activeImgs.forEach { append('i').append(it.item.id).append(',') }
+            activeIcons.forEach { append('v').append(it.item.id).append(',') }
+            activeCalls.forEach { append('c').append(it.item.id).append(',') }
+            activeVfx.forEach { append('x').append(it.item.id).append(',') }
+            activeSubs.forEach { sub ->
+                val wordIdx = graphicsRenderer.activeWordIndexAt(sub.item, sub.startMs, sub.endMs, ms)
+                append('s').append(sub.item.id).append(':').append(wordIdx).append(',')
+            }
+        }
     }
 
     private fun drawOverlaysOntoCanvas(
@@ -680,207 +682,142 @@ class VideoRenderEngine(
         val w = bundle.outputWidth.toFloat()
         val h = bundle.outputHeight.toFloat()
 
-        // 1. Image Overlays
+        // 0. Vignette / background luminous VFX drawn beneath foreground graphics
+        for (vfx in bundle.vfxOverlays) {
+            if (timelineMs !in vfx.startMs..vfx.endMs) continue
+            if (vfx.item.effectType == VfxEffectType.VIGNETTE_PULSE) {
+                graphicsRenderer.drawVfxOverlay(canvas, w, h, vfx.item, timelineMs, vfx.startMs, vfx.endMs)
+            }
+        }
+
+        // 1. Image Overlays (decoded lazily via bounded LRU cache + motion keyframes)
         for (img in bundle.images) {
             if (timelineMs !in img.startMs..img.endMs) continue
-            val progress = computeAnimationTransform(timelineMs, img.startMs, img.endMs, img.item.animation)
+            val progress01 = ((timelineMs - img.startMs).toFloat() / max(1L, img.endMs - img.startMs).toFloat()).coerceIn(0f, 1f)
+            val pose = interpolateKeyframes(
+                keyframes = img.item.keyframes,
+                progress01 = progress01,
+                baseX = img.item.xFraction,
+                baseY = img.item.yFraction,
+                baseScale = 1f,
+                baseRotation = img.item.rotationDegrees,
+                baseOpacity = img.item.opacity
+            )
+            val anim = graphicsRenderer.computeAnimationTransform(timelineMs, img.startMs, img.endMs, img.item.animation)
             val targetW = w * img.item.widthFraction
-            val aspect = img.bitmap.height.toFloat() / img.bitmap.width.coerceAtLeast(1).toFloat()
+            val bmp = bundle.imageCache.getOrLoad(img.file, (targetW * pose.scale).roundToInt()) ?: continue
+            val aspect = bmp.height.toFloat() / bmp.width.coerceAtLeast(1).toFloat()
             val targetH = targetW * aspect
-            val cx = w * img.item.xFraction + progress.translateX * w
-            val cy = h * img.item.yFraction + progress.translateY * h
-            val drawW = targetW * progress.scale
-            val drawH = targetH * progress.scale
+            val cx = w * pose.xFraction + anim.translateX * w
+            val cy = h * pose.yFraction + anim.translateY * h
+            val drawW = targetW * anim.scale * pose.scale
+            val drawH = targetH * anim.scale * pose.scale
 
             val dst = RectF(cx - drawW * 0.5f, cy - drawH * 0.5f, cx + drawW * 0.5f, cy + drawH * 0.5f)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                alpha = (img.item.opacity * progress.alpha * 255f).roundToInt().coerceIn(0, 255)
+                alpha = (pose.opacity * anim.alpha * 255f).roundToInt().coerceIn(0, 255)
             }
+            val radius = max(0f, min(drawW, drawH) * img.item.cornerRadiusFraction)
             canvas.save()
-            // Subtle shadow behind graphic card
-            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb((80 * progress.alpha).roundToInt().coerceIn(0, 255), 0, 0, 0)
+            if (abs(pose.rotationDegrees) > 0.1f) {
+                canvas.rotate(pose.rotationDegrees, cx, cy)
             }
-            val radius = max(12f, w * 0.018f)
+            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb((80 * anim.alpha * pose.opacity).roundToInt().coerceIn(0, 255), 0, 0, 0)
+            }
             canvas.drawRoundRect(
                 RectF(dst.left + 4f, dst.top + 6f, dst.right + 4f, dst.bottom + 6f),
-                radius,
-                radius,
-                shadowPaint
+                radius, radius, shadowPaint
             )
-            canvas.drawBitmap(img.bitmap, null, dst, paint)
+            if (radius > 1f) {
+                val clipPath = Path().apply { addRoundRect(dst, radius, radius, Path.Direction.CW) }
+                canvas.clipPath(clipPath)
+            }
+            canvas.drawBitmap(bmp, null, dst, paint)
             canvas.restore()
         }
 
-        // 2. Animated Text Callout Badges / Titles
+        // 2. Standalone Bundled Vector Icons (with optional motion keyframes)
+        for (ico in bundle.icons) {
+            if (timelineMs !in ico.startMs..ico.endMs) continue
+            val progress01 = ((timelineMs - ico.startMs).toFloat() / max(1L, ico.endMs - ico.startMs).toFloat()).coerceIn(0f, 1f)
+            val pose = interpolateKeyframes(
+                keyframes = ico.item.keyframes,
+                progress01 = progress01,
+                baseX = ico.item.xFraction,
+                baseY = ico.item.yFraction,
+                baseScale = 1f,
+                baseRotation = ico.item.rotationDegrees,
+                baseOpacity = ico.item.opacity
+            )
+            val effectiveIcon = if (ico.item.keyframes.isNotEmpty()) {
+                ico.item.copy(
+                    xFraction = pose.xFraction,
+                    yFraction = pose.yFraction,
+                    sizeFraction = (ico.item.sizeFraction * pose.scale).coerceIn(0.04f, 0.55f),
+                    rotationDegrees = pose.rotationDegrees,
+                    opacity = pose.opacity
+                )
+            } else ico.item
+            val anim = graphicsRenderer.computeAnimationTransform(timelineMs, ico.startMs, ico.endMs, ico.item.animation)
+            graphicsRenderer.drawIconOverlay(canvas, w, h, effectiveIcon, anim)
+        }
+
+        // 3. Modern Animated Graphic Callout Frames (with optional motion keyframes)
         for (callout in bundle.callouts) {
             if (timelineMs !in callout.startMs..callout.endMs) continue
-            val progress = computeAnimationTransform(timelineMs, callout.startMs, callout.endMs, callout.item.animation)
-            val accentColor = runCatching { Color.parseColor(callout.item.accentColorHex) }
-                .getOrDefault(Color.rgb(0, 200, 150))
-
-            val fontSize = max(24f, w * 0.036f)
-            val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textSize = fontSize
-                this.typeface = typeface
-            }
-            val maxTextW = (w * 0.72f).roundToInt().coerceAtLeast(120)
-            val layout = StaticLayout.Builder.obtain(callout.item.text, 0, callout.item.text.length, textPaint, maxTextW)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setIncludePad(false)
-                .build()
-            val textW = (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) } ?: fontSize * 2f
-            val padH = w * 0.034f
-            val padV = h * 0.014f
-            val boxW = textW + padH * 2f
-            val boxH = layout.height + padV * 2f
-
-            val cx = w * callout.item.xFraction + progress.translateX * w
-            val cy = h * callout.item.yFraction + progress.translateY * h
-            val boxRect = RectF(cx - boxW * 0.5f, cy - boxH * 0.5f, cx + boxW * 0.5f, cy + boxH * 0.5f)
-            val alphaInt = (progress.alpha * 255f).roundToInt().coerceIn(0, 255)
-
-            canvas.save()
-            canvas.scale(progress.scale, progress.scale, cx, cy)
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb((alphaInt * 0.88f).roundToInt(), 18, 22, 30)
-            }
-            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = max(3f, w * 0.004f)
-                color = Color.argb(alphaInt, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-            }
-            val corner = max(18f, w * 0.024f)
-            canvas.drawRoundRect(boxRect, corner, corner, bgPaint)
-            canvas.drawRoundRect(boxRect, corner, corner, borderPaint)
-
-            textPaint.alpha = alphaInt
-            canvas.translate(cx - maxTextW * 0.5f, boxRect.top + padV)
-            layout.draw(canvas)
-            canvas.restore()
+            val progress01 = ((timelineMs - callout.startMs).toFloat() / max(1L, callout.endMs - callout.startMs).toFloat()).coerceIn(0f, 1f)
+            val pose = interpolateKeyframes(
+                keyframes = callout.item.keyframes,
+                progress01 = progress01,
+                baseX = callout.item.xFraction,
+                baseY = callout.item.yFraction,
+                baseScale = callout.item.scale,
+                baseRotation = 0f,
+                baseOpacity = 1f
+            )
+            val effectiveCallout = if (callout.item.keyframes.isNotEmpty()) {
+                callout.item.copy(
+                    xFraction = pose.xFraction,
+                    yFraction = pose.yFraction,
+                    scale = pose.scale.coerceIn(0.4f, 2.2f)
+                )
+            } else callout.item
+            val baseAnim = graphicsRenderer.computeAnimationTransform(timelineMs, callout.startMs, callout.endMs, callout.item.animation)
+            val finalAnim = if (callout.item.keyframes.isNotEmpty()) {
+                baseAnim.copy(alpha = (baseAnim.alpha * pose.opacity).coerceIn(0f, 1f))
+            } else baseAnim
+            graphicsRenderer.drawTextCallout(canvas, w, h, effectiveCallout, typeface, finalAnim)
         }
 
-        // 3. Crisp RTL-safe Subtitles
+        // 4. Animated RTL/LTR Subtitles with Word-by-Word Karaoke Highlight
         for (sub in bundle.subtitles) {
             if (timelineMs !in sub.startMs..sub.endMs) continue
-            drawSubtitle(canvas, w, h, sub.item, bundle.subtitleStyle, typeface)
+            graphicsRenderer.drawSubtitle(
+                canvas = canvas,
+                w = w,
+                h = h,
+                sub = sub.item,
+                defaultStyle = bundle.subtitleStyle,
+                typeface = typeface,
+                timelineMs = timelineMs,
+                resolvedStartMs = sub.startMs,
+                resolvedEndMs = sub.endMs
+            )
         }
-    }
 
-    private fun drawSubtitle(
-        canvas: Canvas,
-        w: Float,
-        h: Float,
-        sub: SubtitleSegment,
-        style: SubtitleStylePreset,
-        typeface: Typeface
-    ) {
-        val baseSize = max(26f, w * 0.043f) * sub.fontScale
-        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = baseSize
-            this.typeface = typeface
-            color = when (style) {
-                SubtitleStylePreset.YELLOW_CINEMA -> Color.rgb(255, 224, 66)
-                else -> Color.WHITE
-            }
-            if (style == SubtitleStylePreset.MINIMAL_SHADOW || style == SubtitleStylePreset.YELLOW_CINEMA) {
-                setShadowLayer(6f, 0f, 3f, Color.argb(230, 0, 0, 0))
-            }
-        }
-        val maxTextW = (w * 0.84f).roundToInt().coerceAtLeast(160)
-        val layout = StaticLayout.Builder.obtain(sub.text, 0, sub.text.length, textPaint, maxTextW)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(6f, 1.05f)
-            .setIncludePad(false)
-            .build()
-
-        val measuredW = (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) } ?: baseSize * 2f
-        val padH = w * 0.038f
-        val padV = h * 0.015f
-        val boxW = measuredW + padH * 2f
-        val boxH = layout.height + padV * 2f
-        val cx = w * 0.5f
-        val cy = (h * sub.yFraction).coerceIn(boxH * 0.6f, h - boxH * 0.6f)
-        val boxRect = RectF(cx - boxW * 0.5f, cy - boxH * 0.5f, cx + boxW * 0.5f, cy + boxH * 0.5f)
-
-        canvas.save()
-        when (style) {
-            SubtitleStylePreset.VAZIRMATN_BOX -> {
-                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(230, 12, 14, 20) }
-                val radius = max(16f, w * 0.022f)
-                canvas.drawRoundRect(boxRect, radius, radius, bg)
-            }
-            SubtitleStylePreset.MODERN_CLEAN -> {
-                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(175, 24, 30, 44) }
-                val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    this.style = Paint.Style.STROKE
-                    strokeWidth = max(2f, w * 0.0025f)
-                    color = Color.argb(130, 255, 255, 255)
-                }
-                val radius = max(24f, boxH * 0.45f)
-                canvas.drawRoundRect(boxRect, radius, radius, bg)
-                canvas.drawRoundRect(boxRect, radius, radius, border)
-            }
-            SubtitleStylePreset.YELLOW_CINEMA,
-            SubtitleStylePreset.MINIMAL_SHADOW -> {
-                // Dark outline stroke behind text for maximum readability on bright video frames
-                val strokePaint = TextPaint(textPaint).apply {
-                    this.style = Paint.Style.STROKE
-                    strokeWidth = max(4f, baseSize * 0.14f)
-                    color = Color.argb(215, 0, 0, 0)
-                }
-                val strokeLayout = StaticLayout.Builder.obtain(sub.text, 0, sub.text.length, strokePaint, maxTextW)
-                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setLineSpacing(6f, 1.05f)
-                    .setIncludePad(false)
-                    .build()
-                canvas.translate(cx - maxTextW * 0.5f, boxRect.top + padV)
-                strokeLayout.draw(canvas)
-                layout.draw(canvas)
-                canvas.restore()
-                return
+        // 5. Luminous Glints / Sparkles / Light Sweep / Focus Ring VFX
+        for (vfx in bundle.vfxOverlays) {
+            if (timelineMs !in vfx.startMs..vfx.endMs) continue
+            if (vfx.item.effectType != VfxEffectType.VIGNETTE_PULSE) {
+                graphicsRenderer.drawVfxOverlay(canvas, w, h, vfx.item, timelineMs, vfx.startMs, vfx.endMs)
             }
         }
 
-        canvas.translate(cx - maxTextW * 0.5f, boxRect.top + padV)
-        layout.draw(canvas)
-        canvas.restore()
-    }
-
-    private data class AnimTransform(
-        val alpha: Float = 1f,
-        val scale: Float = 1f,
-        val translateX: Float = 0f,
-        val translateY: Float = 0f
-    )
-
-    private fun computeAnimationTransform(
-        ms: Long,
-        startMs: Long,
-        endMs: Long,
-        anim: AnimationPreset
-    ): AnimTransform {
-        if (anim == AnimationPreset.NONE) return AnimTransform()
-        val dur = max(1L, endMs - startMs)
-        val ramp = min(260L, dur / 3L).coerceAtLeast(40L)
-        val enterT = ((ms - startMs).toFloat() / ramp.toFloat()).coerceIn(0f, 1f)
-        val exitT = ((endMs - ms).toFloat() / ramp.toFloat()).coerceIn(0f, 1f)
-        val ease = min(easeOutCubic(enterT), easeOutCubic(exitT))
-
-        return when (anim) {
-            AnimationPreset.NONE -> AnimTransform()
-            AnimationPreset.FADE -> AnimTransform(alpha = ease)
-            AnimationPreset.POP -> AnimTransform(alpha = ease, scale = 0.72f + 0.28f * ease)
-            AnimationPreset.SLIDE_UP -> AnimTransform(alpha = ease, translateY = (1f - ease) * 0.06f)
-            AnimationPreset.SLIDE_DOWN -> AnimTransform(alpha = ease, translateY = -(1f - ease) * 0.06f)
-            AnimationPreset.SLIDE_LEFT -> AnimTransform(alpha = ease, translateX = (1f - ease) * 0.08f)
-            AnimationPreset.SLIDE_RIGHT -> AnimTransform(alpha = ease, translateX = -(1f - ease) * 0.08f)
+        // 6. Optional Sleek Video Progress Bar
+        if (bundle.progressBar.enabled && bundle.outputDurationMs > 0L) {
+            val pct = (timelineMs.toFloat() / bundle.outputDurationMs.toFloat()).coerceIn(0f, 1f)
+            graphicsRenderer.drawProgressBar(canvas, w, h, bundle.progressBar, pct)
         }
-    }
-
-    private fun easeOutCubic(t: Float): Float {
-        val inv = 1f - t.coerceIn(0f, 1f)
-        return 1f - inv * inv * inv
     }
 }

@@ -122,6 +122,33 @@ interface SttServiceDao {
 }
 
 @Dao
+interface VisionServiceDao {
+    @Query("SELECT * FROM vision_services ORDER BY isDefault DESC, createdAt ASC")
+    fun observeVisionServices(): Flow<List<VisionServiceEntity>>
+
+    @Query("SELECT * FROM vision_services ORDER BY isDefault DESC, createdAt ASC")
+    suspend fun getAllSnapshot(): List<VisionServiceEntity>
+
+    @Query("SELECT * FROM vision_services WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): VisionServiceEntity?
+
+    @Query("SELECT * FROM vision_services WHERE isDefault = 1 LIMIT 1")
+    suspend fun getDefault(): VisionServiceEntity?
+
+    @Upsert
+    suspend fun upsert(service: VisionServiceEntity)
+
+    @Query("UPDATE vision_services SET isDefault = CASE WHEN id = :id THEN 1 ELSE 0 END")
+    suspend fun setDefaultVisionService(id: String)
+
+    @Query("UPDATE vision_services SET defaultModelId = :modelId WHERE id = :id")
+    suspend fun updateDefaultModel(id: String, modelId: String)
+
+    @Query("DELETE FROM vision_services WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
 interface TaskDao {
     @Query("SELECT * FROM tasks ORDER BY updatedAt DESC")
     fun observeTasks(): Flow<List<TaskEntity>>

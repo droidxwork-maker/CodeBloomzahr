@@ -160,7 +160,14 @@ internal fun AiProvidersSubpage(
     onSetDefaultSttService: (String) -> Unit = {},
     onDeleteSttService: (String) -> Unit = {},
     onTestSttService: (String) -> Unit = {},
-    onRefreshSttServiceModels: (String) -> Unit = {}
+    onRefreshSttServiceModels: (String) -> Unit = {},
+    visionServices: List<com.example.data.db.VisionServiceEntity> = emptyList(),
+    visionServiceTestStatus: Map<String, String> = emptyMap(),
+    onAddVisionService: () -> Unit = {},
+    onEditVisionService: (com.example.data.db.VisionServiceEntity) -> Unit = {},
+    onSetDefaultVisionService: (String) -> Unit = {},
+    onDeleteVisionService: (String) -> Unit = {},
+    onTestVisionService: (String) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val agentColors = LocalAgentColors.current
@@ -879,6 +886,17 @@ internal fun AiProvidersSubpage(
                 }
             }
         }
+
+        Spacer(Modifier.height(10.dp))
+        com.example.ui.components.VisionServicesSettingsSection(
+            visionServices = visionServices,
+            testStatus = visionServiceTestStatus,
+            onAddClick = onAddVisionService,
+            onEditClick = onEditVisionService,
+            onSetDefault = onSetDefaultVisionService,
+            onTest = onTestVisionService,
+            onDelete = onDeleteVisionService
+        )
     }
 }
 
@@ -3162,6 +3180,7 @@ internal fun VideoAgentSettingsSubpage(
                             SubtitleStylePreset.MODERN_CLEAN -> strings.videoAgentSubtitleCleanOutline
                             SubtitleStylePreset.YELLOW_CINEMA -> strings.videoAgentSubtitleYellowPop
                             SubtitleStylePreset.MINIMAL_SHADOW -> strings.videoAgentSubtitleMinimalTop
+                            else -> preset.label
                         }
                         FilterChip(
                             selected = settings.videoAgentDefaultSubtitleStyle == preset.name,
