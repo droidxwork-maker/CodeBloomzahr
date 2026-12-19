@@ -893,6 +893,9 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch { container.settingsRepo.setOnboardingCompleted(true) }
     }
+    fun markWelcomeShowcaseSeen() = viewModelScope.launch {
+        container.settingsRepo.setWelcomeShowcaseSeen(true)
+    }
     fun setApprovalMode(mode: ApprovalMode) = viewModelScope.launch { container.settingsRepo.setApprovalMode(mode) }
     fun setAutoSummarize(enabled: Boolean) = viewModelScope.launch { container.settingsRepo.setAutoSummarize(enabled) }
     fun setAgentLimits(maxSteps: Int, maxRetries: Int, parallel: Boolean) =

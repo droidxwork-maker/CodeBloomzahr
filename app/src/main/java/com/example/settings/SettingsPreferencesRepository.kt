@@ -31,6 +31,7 @@ data class AgentSettingsState(
     val fontScale: FontScalePreset = FontScalePreset.MEDIUM,
     val animationsEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false,
+    val welcomeShowcaseSeen: Boolean = false,
     val maxInputTokens: Int = 16_000,
     val maxOutputTokens: Int = 8_192,
     val autoSummarizeLongChats: Boolean = true,
@@ -120,6 +121,7 @@ class SettingsPreferencesRepository(private val context: Context) {
         const val FONT_SCALE = "font_scale"
         const val ANIMATIONS_ENABLED = "animations_enabled"
         const val ONBOARDING_COMPLETED = "onboarding_completed"
+        const val WELCOME_SHOWCASE_SEEN = "welcome_showcase_seen"
     }
 
     private object Keys {
@@ -128,6 +130,7 @@ class SettingsPreferencesRepository(private val context: Context) {
         val FONT_SCALE = stringPreferencesKey("font_scale")
         val ANIMATIONS_ENABLED = booleanPreferencesKey("animations_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val WELCOME_SHOWCASE_SEEN = booleanPreferencesKey("welcome_showcase_seen")
         val MAX_INPUT_TOKENS = intPreferencesKey("max_input_tokens")
         val MAX_OUTPUT_TOKENS = intPreferencesKey("max_output_tokens")
         val AUTO_SUMMARIZE = booleanPreferencesKey("auto_summarize")
@@ -204,12 +207,14 @@ class SettingsPreferencesRepository(private val context: Context) {
             ?: FontScalePreset.MEDIUM
         val animations = startupCache.getBoolean(CacheKeys.ANIMATIONS_ENABLED, true)
         val onboardingDone = startupCache.getBoolean(CacheKeys.ONBOARDING_COMPLETED, false)
+        val welcomeSeen = startupCache.getBoolean(CacheKeys.WELCOME_SHOWCASE_SEEN, false)
         return AgentSettingsState(
             language = lang,
             themeMode = theme,
             fontScale = font,
             animationsEnabled = animations,
-            onboardingCompleted = onboardingDone
+            onboardingCompleted = onboardingDone,
+            welcomeShowcaseSeen = welcomeSeen
         )
     }
 
@@ -221,6 +226,7 @@ class SettingsPreferencesRepository(private val context: Context) {
             .putString(CacheKeys.FONT_SCALE, state.fontScale.name)
             .putBoolean(CacheKeys.ANIMATIONS_ENABLED, state.animationsEnabled)
             .putBoolean(CacheKeys.ONBOARDING_COMPLETED, state.onboardingCompleted)
+            .putBoolean(CacheKeys.WELCOME_SHOWCASE_SEEN, state.welcomeShowcaseSeen)
             .apply()
     }
 
@@ -231,6 +237,7 @@ class SettingsPreferencesRepository(private val context: Context) {
             fontScale = prefs[Keys.FONT_SCALE]?.let { runCatching { FontScalePreset.valueOf(it) }.getOrNull() } ?: FontScalePreset.MEDIUM,
             animationsEnabled = prefs[Keys.ANIMATIONS_ENABLED] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            welcomeShowcaseSeen = prefs[Keys.WELCOME_SHOWCASE_SEEN] ?: false,
             maxInputTokens = prefs[Keys.MAX_INPUT_TOKENS] ?: 16_000,
             maxOutputTokens = prefs[Keys.MAX_OUTPUT_TOKENS] ?: 8_192,
             autoSummarizeLongChats = prefs[Keys.AUTO_SUMMARIZE] ?: true,
@@ -318,6 +325,11 @@ class SettingsPreferencesRepository(private val context: Context) {
     suspend fun setOnboardingCompleted(completed: Boolean) {
         startupCache.edit().putBoolean(CacheKeys.INITIALIZED, true).putBoolean(CacheKeys.ONBOARDING_COMPLETED, completed).apply()
         context.agentSettingsStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+    }
+
+    suspend fun setWelcomeShowcaseSeen(seen: Boolean) {
+        startupCache.edit().putBoolean(CacheKeys.INITIALIZED, true).putBoolean(CacheKeys.WELCOME_SHOWCASE_SEEN, seen).apply()
+        context.agentSettingsStore.edit { it[Keys.WELCOME_SHOWCASE_SEEN] = seen }
     }
 
     suspend fun setTokenLimits(maxInput: Int, maxOutput: Int) {

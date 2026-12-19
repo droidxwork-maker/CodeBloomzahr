@@ -243,6 +243,16 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
     var currentTab by rememberSaveable { mutableStateOf(AgentDestination.CHAT) }
     var workspaceSubTab by rememberSaveable { mutableStateOf(WorkspaceSubTab.TOOLS) }
     var requestedSettingsCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    var showAppBuilderComingSoon by remember { mutableStateOf(false) }
+    var welcomeDismissedThisSession by rememberSaveable { mutableStateOf(false) }
+
+    val openAgentDestination: (AgentDestination) -> Unit = { dest ->
+        if (dest == AgentDestination.APP_AGENT && com.example.ui.components.APP_BUILDER_COMING_SOON) {
+            showAppBuilderComingSoon = true
+        } else {
+            currentTab = dest
+        }
+    }
 
     LaunchedEffect(snackbarMessage) {
         snackbarMessage?.let { msg ->
@@ -420,7 +430,7 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                         appAgentConversationIds = remember(appAgentConversations) {
                             appAgentConversations.map { it.id }.toSet()
                         },
-                        onNavigateToAppAgentScreen = { currentTab = AgentDestination.APP_AGENT },
+                        onNavigateToAppAgentScreen = { openAgentDestination(AgentDestination.APP_AGENT) },
                         onResumeRecoveryTask = viewModel::resumeOrRetryTask,
                         onDismissRecoveryBanner = viewModel::dismissRecoveryBanner,
                         networkOnline = networkOnline,
@@ -439,13 +449,13 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                         isAppBuilding = appAgentBuildState.isBuilding,
                         hasConfiguredSttService = hasConfiguredSttService,
                         videoWorkspaceSummary = videoWorkspaceSummary,
-                        onOpenAgent = { dest -> currentTab = dest },
+                        onOpenAgent = openAgentDestination,
                         modifier = Modifier.weight(1f)
                     )
                     AgentDestination.AGENT -> Column(modifier = Modifier.weight(1f)) {
                         ActiveAgentSwitcherStrip(
                             currentDestination = currentTab,
-                            onSelectDestination = { currentTab = it },
+                            onSelectDestination = openAgentDestination,
                             onBackToHub = { currentTab = AgentDestination.AGENTS }
                         )
                         AgentScreen(
@@ -467,7 +477,7 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                     AgentDestination.APP_AGENT -> Column(modifier = Modifier.weight(1f)) {
                         ActiveAgentSwitcherStrip(
                             currentDestination = currentTab,
-                            onSelectDestination = { currentTab = it },
+                            onSelectDestination = openAgentDestination,
                             onBackToHub = { currentTab = AgentDestination.AGENTS }
                         )
                         AppAgentScreen(
@@ -515,7 +525,7 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                     AgentDestination.VIDEO_AGENT -> Column(modifier = Modifier.weight(1f)) {
                         ActiveAgentSwitcherStrip(
                             currentDestination = currentTab,
-                            onSelectDestination = { currentTab = it },
+                            onSelectDestination = openAgentDestination,
                             onBackToHub = { currentTab = AgentDestination.AGENTS }
                         )
                         VideoAgentScreen(
@@ -692,6 +702,7 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                         onResetVideoAgentTokenNotice = viewModel::resetVideoAgentTokenNotice,
                         requestedCategory = requestedSettingsCategory,
                         onConsumeRequestedCategory = { requestedSettingsCategory = null },
+                        onAppAgentComingSoonClick = { showAppBuilderComingSoon = true },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -704,6 +715,28 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
             request = req,
             onApprove = { viewModel.resolveApproval(true) },
             onDecline = { viewModel.resolveApproval(false) }
+        )
+    }
+
+    if (showAppBuilderComingSoon) {
+        com.example.ui.components.AppBuilderComingSoonBottomSheet(
+            animationsEnabled = settings.animationsEnabled,
+            onDismiss = { showAppBuilderComingSoon = false }
+        )
+    }
+
+    val shouldShowWelcome = settings.onboardingCompleted &&
+        allPermissionsGranted &&
+        !settings.welcomeShowcaseSeen &&
+        !welcomeDismissedThisSession &&
+        !showAppBuilderComingSoon
+    if (shouldShowWelcome) {
+        com.example.ui.components.WelcomeShowcaseBottomSheet(
+            animationsEnabled = settings.animationsEnabled,
+            onFinish = {
+                welcomeDismissedThisSession = true
+                viewModel.markWelcomeShowcaseSeen()
+            }
         )
     }
 }

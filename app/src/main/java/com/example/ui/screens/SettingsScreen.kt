@@ -177,15 +177,23 @@ fun SettingsScreen(
     onResetVideoAgentTokenNotice: () -> Unit = {},
     requestedCategory: SettingsCategory? = null,
     onConsumeRequestedCategory: () -> Unit = {},
+    onAppAgentComingSoonClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     val agentColors = LocalAgentColors.current
 
     var selectedCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    val handleSelectCategory: (SettingsCategory) -> Unit = { cat ->
+        if (cat == SettingsCategory.APP_AGENT && com.example.ui.components.APP_BUILDER_COMING_SOON && onAppAgentComingSoonClick != null) {
+            onAppAgentComingSoonClick()
+        } else {
+            selectedCategory = cat
+        }
+    }
     LaunchedEffect(requestedCategory) {
         if (requestedCategory != null) {
-            selectedCategory = requestedCategory
+            handleSelectCategory(requestedCategory)
             onConsumeRequestedCategory()
         }
     }
@@ -287,11 +295,16 @@ fun SettingsScreen(
         HubCategorySpec(
             category = SettingsCategory.APP_AGENT,
             icon = Icons.Default.Android,
-            accent = MaterialTheme.colorScheme.primary,
+            accent = if (com.example.ui.components.APP_BUILDER_COMING_SOON) agentColors.warning else MaterialTheme.colorScheme.primary,
             title = strings.settingsAppAgentTitle,
-            subtitle = "${settings.appAgentDefaultJavaVersion.replace('_', ' ')} • SDK ${settings.appAgentDefaultMinSdk}–${settings.appAgentDefaultTargetSdk}",
-            badgeText = settings.appAgentDefaultBuildVariant,
-            searchKeywords = "app agent studio android apk java xml sdk build d8 aapt2 icon image generator آیکون تصویر اپ ساز اندروید"
+            subtitle = if (com.example.ui.components.APP_BUILDER_COMING_SOON) {
+                strings.appBuilderComingSoonPill
+            } else {
+                "${settings.appAgentDefaultJavaVersion.replace('_', ' ')} • SDK ${settings.appAgentDefaultMinSdk}–${settings.appAgentDefaultTargetSdk}"
+            },
+            badgeText = if (com.example.ui.components.APP_BUILDER_COMING_SOON) strings.comingSoonBadge else settings.appAgentDefaultBuildVariant,
+            badgeIsWarning = com.example.ui.components.APP_BUILDER_COMING_SOON,
+            searchKeywords = "app agent studio android apk java xml sdk build d8 aapt2 icon image generator آیکون تصویر اپ ساز اندروید به زودی coming soon"
         ),
         HubCategorySpec(
             category = SettingsCategory.VIDEO_AGENT,
@@ -487,7 +500,7 @@ fun SettingsScreen(
                         systemGroup = systemGroup,
                         personalGroup = personalGroup,
                         selectedCategory = activeDetail,
-                        onSelectCategory = { selectedCategory = it }
+                        onSelectCategory = handleSelectCategory
                     )
                 }
 
@@ -541,7 +554,7 @@ fun SettingsScreen(
                             systemGroup = systemGroup,
                             personalGroup = personalGroup,
                             selectedCategory = null,
-                            onSelectCategory = { selectedCategory = it }
+                            onSelectCategory = handleSelectCategory
                         )
                     }
                 } else {

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
@@ -40,12 +41,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.example.ui.components.APP_BUILDER_COMING_SOON
 import com.example.ui.components.AgentTabItem
 import com.example.ui.components.AgentTabRow
+import com.example.ui.components.ComingSoonBadge
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -152,11 +156,13 @@ fun AgentsHubScreen(
                 drawableResId = R.drawable.img_agent_app_builder_1797370008179,
                 accentColor = agentColors.warning,
                 statusText = when {
+                    APP_BUILDER_COMING_SOON -> strings.comingSoonBadge
                     isAppBuilding -> strings.appBuilderBuilding
                     activeAppProject != null -> activeAppProject.config.appName
                     else -> strings.agentsHubReadyBadge
                 },
-                statusIsWarning = false,
+                statusIsWarning = APP_BUILDER_COMING_SOON,
+                isComingSoon = APP_BUILDER_COMING_SOON,
                 testTag = "hub_card_app_agent",
                 onClick = { onOpenAgent(AgentDestination.APP_AGENT) }
             )
@@ -188,6 +194,7 @@ private fun AgentStudioHubCard(
     accentColor: Color,
     statusText: String,
     statusIsWarning: Boolean,
+    isComingSoon: Boolean = false,
     testTag: String,
     onClick: () -> Unit
 ) {
@@ -198,9 +205,12 @@ private fun AgentStudioHubCard(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isComingSoon) 0.34f else 0.45f)
         ),
-        border = BorderStroke(1.dp, agentColors.cardBorder),
+        border = BorderStroke(
+            1.dp,
+            if (isComingSoon) agentColors.warning.copy(alpha = 0.38f) else agentColors.cardBorder
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 96.dp)
@@ -215,9 +225,11 @@ private fun AgentStudioHubCard(
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.45f)),
-                shadowElevation = 4.dp,
-                modifier = Modifier.size(68.dp)
+                border = BorderStroke(1.5.dp, accentColor.copy(alpha = if (isComingSoon) 0.35f else 0.45f)),
+                shadowElevation = if (isComingSoon) 2.dp else 4.dp,
+                modifier = Modifier
+                    .size(68.dp)
+                    .alpha(if (isComingSoon) 0.85f else 1f)
             ) {
                 Image(
                     painter = painterResource(id = drawableResId),
@@ -245,23 +257,30 @@ private fun AgentStudioHubCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (statusIsWarning) {
-                            agentColors.warning.copy(alpha = 0.16f)
-                        } else {
-                            accentColor.copy(alpha = 0.16f)
-                        }
-                    ) {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (statusIsWarning) agentColors.warning else accentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    if (isComingSoon) {
+                        ComingSoonBadge(
+                            label = statusText,
+                            accentColor = accentColor
                         )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (statusIsWarning) {
+                                agentColors.warning.copy(alpha = 0.16f)
+                            } else {
+                                accentColor.copy(alpha = 0.16f)
+                            }
+                        ) {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (statusIsWarning) agentColors.warning else accentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
                 Text(
@@ -272,7 +291,7 @@ private fun AgentStudioHubCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = strings.agentsHubOpenStudio,
+                    text = if (isComingSoon) strings.comingSoonBadge else strings.agentsHubOpenStudio,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = accentColor
@@ -280,9 +299,9 @@ private fun AgentStudioHubCard(
             }
 
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = strings.agentsHubOpenStudio,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                imageVector = if (isComingSoon) Icons.Default.Schedule else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = if (isComingSoon) strings.comingSoonBadge else strings.agentsHubOpenStudio,
+                tint = if (isComingSoon) accentColor.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -328,11 +347,17 @@ fun ActiveAgentSwitcherStrip(
                     Triple(AgentDestination.APP_AGENT, strings.navAppAgent, Icons.Default.Android),
                     Triple(AgentDestination.VIDEO_AGENT, strings.navVideoAgent, Icons.Default.MovieCreation)
                 ).forEach { (dest, label, icon) ->
+                    val isComingSoonChip = dest == AgentDestination.APP_AGENT && APP_BUILDER_COMING_SOON
                     FilterChip(
-                        selected = currentDestination == dest,
+                        selected = !isComingSoonChip && currentDestination == dest,
                         onClick = { onSelectDestination(dest) },
                         leadingIcon = {
-                            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                if (isComingSoonChip) Icons.Default.Schedule else icon,
+                                contentDescription = null,
+                                tint = if (isComingSoonChip) agentColors.warning else androidx.compose.ui.graphics.Color.Unspecified,
+                                modifier = Modifier.size(16.dp)
+                            )
                         },
                         label = {
                             Text(
@@ -345,6 +370,7 @@ fun ActiveAgentSwitcherStrip(
                         modifier = Modifier
                             .weight(1f)
                             .minimumInteractiveComponentSize()
+                            .alpha(if (isComingSoonChip) 0.78f else 1f)
                             .testTag("agent_switcher_${dest.name.lowercase()}")
                     )
                 }
