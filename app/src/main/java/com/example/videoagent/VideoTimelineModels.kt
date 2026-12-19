@@ -1013,6 +1013,24 @@ data class VideoTimelineProject(
         }
     }
 
+    /**
+     * Inverse maps an output timeline timestamp (ms) back to the exact source clip timestamp (ms),
+     * correctly honoring trims, cuts, and speed segments.
+     */
+    fun mapOutputMsToSourceMs(
+        outputMs: Long,
+        slices: List<TimelineSegmentSlice> = buildPlaybackSlices()
+    ): Long? {
+        if (slices.isEmpty()) return null
+        val maxSrc = sourceClip?.durationMs?.coerceAtLeast(1L) ?: return null
+        val totalOut = slices.last().outputEndMs
+        val clamped = outputMs.coerceIn(0L, max(0L, totalOut - 1L))
+        val slice = slices.firstOrNull { clamped in it.outputStartMs until it.outputEndMs } ?: slices.last()
+        val localOut = clamped - slice.outputStartMs
+        val mapped = slice.sourceStartMs + (localOut * slice.speed).roundToLong()
+        return mapped.coerceIn(0L, maxSrc)
+    }
+
     fun resolveOutputDimensions(): Pair<Int, Int> {
         val clip = sourceClip ?: return 1080 to 1920
         val swapped = clip.rotationDegrees == 90 || clip.rotationDegrees == 270

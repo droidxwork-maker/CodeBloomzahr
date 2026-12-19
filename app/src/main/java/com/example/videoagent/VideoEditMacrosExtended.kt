@@ -24,7 +24,8 @@ object VideoEditMacrosExtended {
         "callout_arrow_link",
         "checklist_reveal",
         "metric_comparison_bars",
-        "circle_focus_callout"
+        "circle_focus_callout",
+        "scene_pivot_transition"
     )
 
     fun describeExtendedMacros(): List<Pair<String, String>> = listOf(
@@ -38,7 +39,8 @@ object VideoEditMacrosExtended {
         "callout_arrow_link" to "Curved PathMeasure animated arrow drawing from (start_x, start_y) to (target_x, target_y) with optional floating label. Args: {macro, start_ms, end_ms, start_x, start_y, target_x, target_y, label?, color_hex?}",
         "checklist_reveal" to "Staggered 2..4 checklist row cards entering one-by-one, each drawing an animated green checkmark stamp! Args: {macro, start_ms, end_ms, items:[...], x_fraction?(0.5), start_y?(0.26), accent_hex?}",
         "metric_comparison_bars" to "Animated side-by-side bar chart comparing 2..5 items/values with staggered bounce growth and chime SFX. Args: {macro, start_ms, end_ms, title, values:[...], labels:[...], chart_type?(COMPARE_DUAL_BAR|BAR_VERTICAL|BAR_HORIZONTAL), unit_prefix?, unit_suffix?, x_fraction?(0.5), y_fraction?(0.34), accent_hex?, secondary_hex?}",
-        "circle_focus_callout" to "Spotlights an exact target on screen by dimming background briefly + hand-drawn animated circle loop + pointer label. Args: {macro, start_ms, end_ms, title, x_fraction, y_fraction, radius_fraction?(0.14), accent_hex?}"
+        "circle_focus_callout" to "Spotlights an exact target on screen by dimming background briefly + hand-drawn animated circle loop + pointer label. Args: {macro, start_ms, end_ms, title, x_fraction, y_fraction, radius_fraction?(0.14), accent_hex?}",
+        "scene_pivot_transition" to "Semantic scene-pivot transition (e.g. 'Let's go!', 'بریم سراغ...'): runs a dual-frame card transition (CIRCLE_CAROUSEL_LEFT/RIGHT, CARD_FLIP_3D, CUBE_ROTATE, FILMSTRIP_SLIDE, SPLIT_CURTAIN, PORTAL_ZOOM_CARD, POLAROID_SWIPE, IRIS_CIRCLE_REVEAL, STACK_DECK_SLIDE) + mood-matched VFX/SFX + landing camera move + optional pivot pill. Args: {macro, at_ms?, start_ms, end_ms?, transition_type?(CIRCLE_CAROUSEL_LEFT), mood?(CLEAN|EPIC|ENERGETIC|TECH|CINEMATIC|COMEDY), duration_ms?(640), backdrop_style?(DARK_BLUR|GRADIENT_GLOW|SOLID_DARK), label?, accent_hex?, secondary_hex?, reason?}"
     )
 
     fun applyExtendedMacro(
@@ -465,6 +467,84 @@ object VideoEditMacrosExtended {
                         )
                     ),
                     sfx = listOf(SfxCueItem(type = SfxType.POP, startMs = startMs, volume = 0.45f, anchorSpace = anchor))
+                )
+            }
+
+            "scene_pivot_transition" -> {
+                val atMs = macroObj.optLong("at_ms", startMs).coerceAtLeast(0L)
+                val trnType = TransitionType.fromString(macroObj.optString("transition_type", "CIRCLE_CAROUSEL_LEFT"))
+                    .let { if (it == TransitionType.NONE) TransitionType.CIRCLE_CAROUSEL_LEFT else it }
+                val mood = TransitionMood.fromString(macroObj.optString("mood", "CLEAN"))
+                val backdrop = TransitionBackdropStyle.fromString(macroObj.optString("backdrop_style", "DARK_BLUR"))
+                val durMs = macroObj.optInt("duration_ms", trnType.defaultDurationMs.coerceAtLeast(520)).coerceIn(280, 1600)
+                val label = macroObj.optString("label", "").trim()
+                val reason = macroObj.optString("reason", "").trim()
+
+                val sfxList = mutableListOf(
+                    SfxCueItem(type = SfxType.WHOOSH, startMs = (atMs - durMs / 2L).coerceAtLeast(0L), volume = 0.56f, anchorSpace = anchor)
+                )
+                when (mood) {
+                    TransitionMood.EPIC -> {
+                        sfxList += SfxCueItem(type = SfxType.BOOM_SOFT, startMs = atMs, volume = 0.68f, anchorSpace = anchor)
+                    }
+                    TransitionMood.ENERGETIC -> {
+                        sfxList += SfxCueItem(type = SfxType.POP, startMs = atMs + 80L, volume = 0.50f, anchorSpace = anchor)
+                    }
+                    TransitionMood.TECH -> {
+                        sfxList += SfxCueItem(type = SfxType.GLITCH_ZAP, startMs = (atMs - 100L).coerceAtLeast(0L), volume = 0.46f, anchorSpace = anchor)
+                    }
+                    TransitionMood.COMEDY -> {
+                        sfxList += SfxCueItem(type = SfxType.DRAMATIC_THUD, startMs = atMs + 60L, volume = 0.55f, anchorSpace = anchor)
+                    }
+                    TransitionMood.CINEMATIC -> {
+                        sfxList += SfxCueItem(type = SfxType.RISER, startMs = (atMs - durMs / 2L - 120L).coerceAtLeast(0L), volume = 0.42f, anchorSpace = anchor)
+                    }
+                    TransitionMood.CLEAN -> Unit
+                }
+
+                val camMoves = when (mood) {
+                    TransitionMood.EPIC -> listOf(
+                        CameraMoveItem(type = CameraMoveType.MICRO_SHAKE, startMs = atMs + 60L, endMs = atMs + 580L, zoomAmount = 1.08f, intensity = 0.62f, anchorSpace = anchor)
+                    )
+                    TransitionMood.ENERGETIC, TransitionMood.COMEDY -> listOf(
+                        CameraMoveItem(type = CameraMoveType.PUNCH_IN_ZOOM, startMs = atMs + 80L, endMs = atMs + 1150L, zoomAmount = 1.12f, intensity = 0.72f, anchorSpace = anchor)
+                    )
+                    else -> emptyList()
+                }
+
+                val callouts = if (label.isNotEmpty()) listOf(
+                    TextCalloutItem(
+                        text = label,
+                        startMs = atMs + durMs / 3L,
+                        endMs = max(atMs + durMs / 3L + 1600L, endMs),
+                        xFraction = 0.50f,
+                        yFraction = 0.16f,
+                        style = CalloutFrameStyle.CHAPTER_PILL.name,
+                        accentColorHex = accent,
+                        animation = AnimationPreset.SNAP_IN,
+                        anchorSpace = anchor
+                    )
+                ) else emptyList()
+
+                MacroApplicationResult(
+                    macroId = macroId,
+                    callouts = callouts,
+                    transitions = listOf(
+                        TransitionCueItem(
+                            type = trnType,
+                            atMs = atMs,
+                            durationMs = durMs,
+                            colorHex = accent,
+                            secondaryColorHex = highlight,
+                            mood = mood,
+                            pairedFx = true,
+                            backdropStyle = backdrop,
+                            reason = reason,
+                            anchorSpace = anchor
+                        )
+                    ),
+                    cameraMoves = camMoves,
+                    sfx = sfxList
                 )
             }
 

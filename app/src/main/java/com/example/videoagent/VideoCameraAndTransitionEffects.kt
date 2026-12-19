@@ -74,21 +74,80 @@ data class CameraMoveItem(
     }
 }
 
-enum class TransitionType(val label: String, val defaultDurationMs: Int) {
-    NONE("Hard Cut", 0),
-    CROSS_DISSOLVE("Soft Dissolve", 420),
-    WHIP_PAN_LEFT("Whip Pan Left", 360),
-    WHIP_PAN_RIGHT("Whip Pan Right", 360),
-    ZOOM_PUNCH_BLUR("Zoom Blur Punch", 380),
-    FLASH_WHITE("Camera Flash Cut", 280),
-    SLIDE_WIPE_LEFT("Color Wipe Left", 420),
-    SLIDE_WIPE_RIGHT("Color Wipe Right", 420),
-    GLITCH_CUT("RGB Glitch Cut", 300),
-    DIP_TO_BLACK("Dip to Black", 480);
+enum class TransitionMood(val label: String) {
+    CLEAN("Clean Editorial / YouTuber"),
+    EPIC("Epic Trailer / Hype Impact"),
+    ENERGETIC("Fast Energetic / Reels"),
+    TECH("Cyber Tech / AI / Coding"),
+    CINEMATIC("Warm Cinematic / Story"),
+    COMEDY("Playful Comedy / Meme");
 
     companion object {
-        fun fromString(raw: String?): TransitionType =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: when (raw?.trim()?.uppercase()) {
+        fun fromString(raw: String?): TransitionMood {
+            val clean = raw?.trim()?.uppercase().orEmpty()
+            return entries.firstOrNull { it.name == clean } ?: when (clean) {
+                "HYPE", "TRAILER", "DRAMATIC", "ACTION", "FIRE", "INTENSE" -> EPIC
+                "FAST", "VIRAL", "SPORT", "FITNESS", "DYNAMIC", "PUNCHY" -> ENERGETIC
+                "CYBER", "AI", "CODE", "DEV", "GLITCH", "GAMING" -> TECH
+                "CINEMA", "WARM", "STORY", "VLOG", "FILM", "DOC", "DOCUMENTARY" -> CINEMATIC
+                "FUNNY", "MEME", "PLAYFUL", "JOKE" -> COMEDY
+                else -> CLEAN
+            }
+        }
+    }
+}
+
+enum class TransitionBackdropStyle(val label: String) {
+    DARK_BLUR("Blurred Frame Studio Backdrop"),
+    GRADIENT_GLOW("Radial Accent Glow Backdrop"),
+    SOLID_DARK("Deep Matte Studio Black");
+
+    companion object {
+        fun fromString(raw: String?): TransitionBackdropStyle {
+            val clean = raw?.trim()?.uppercase().orEmpty()
+            return entries.firstOrNull { it.name == clean } ?: when (clean) {
+                "BLUR", "DARK", "STUDIO" -> DARK_BLUR
+                "GLOW", "GRADIENT", "NEON" -> GRADIENT_GLOW
+                "SOLID", "BLACK", "MATTE" -> SOLID_DARK
+                else -> DARK_BLUR
+            }
+        }
+    }
+}
+
+enum class TransitionType(
+    val label: String,
+    val defaultDurationMs: Int,
+    val isDualFrame: Boolean = false
+) {
+    // Classic full-frame overlay transitions (9)
+    NONE("Hard Cut", 0, false),
+    CROSS_DISSOLVE("Soft Dissolve", 420, false),
+    WHIP_PAN_LEFT("Whip Pan Left", 360, false),
+    WHIP_PAN_RIGHT("Whip Pan Right", 360, false),
+    ZOOM_PUNCH_BLUR("Zoom Blur Punch", 380, false),
+    FLASH_WHITE("Camera Flash Cut", 280, false),
+    SLIDE_WIPE_LEFT("Color Wipe Left", 420, false),
+    SLIDE_WIPE_RIGHT("Color Wipe Right", 420, false),
+    GLITCH_CUT("RGB Glitch Cut", 300, false),
+    DIP_TO_BLACK("Dip to Black", 480, false),
+
+    // Dual-frame scene-morphing card transitions (10)
+    CIRCLE_CAROUSEL_LEFT("Circular Frame Carousel Left", 640, true),
+    CIRCLE_CAROUSEL_RIGHT("Circular Frame Carousel Right", 640, true),
+    CARD_FLIP_3D("3D Perspective Card Flip", 560, true),
+    CUBE_ROTATE("3D Cube Face Rotate", 600, true),
+    FILMSTRIP_SLIDE("Cinema Filmstrip Slide", 620, true),
+    SPLIT_CURTAIN("Glass Door Split Reveal", 540, true),
+    PORTAL_ZOOM_CARD("Portal Zoom Through Card", 580, true),
+    POLAROID_SWIPE("Polaroid Snap & Toss", 660, true),
+    IRIS_CIRCLE_REVEAL("Iris Circle Portal Reveal", 520, true),
+    STACK_DECK_SLIDE("Stacked Card Deck Push", 560, true);
+
+    companion object {
+        fun fromString(raw: String?): TransitionType {
+            val clean = raw?.trim()?.uppercase().orEmpty()
+            return entries.firstOrNull { it.name == clean } ?: when (clean) {
                 "DISSOLVE", "FADE", "CROSSFADE" -> CROSS_DISSOLVE
                 "WHIP", "WHIP_LEFT", "SWIPE_LEFT" -> WHIP_PAN_LEFT
                 "WHIP_RIGHT", "SWIPE_RIGHT" -> WHIP_PAN_RIGHT
@@ -98,8 +157,19 @@ enum class TransitionType(val label: String, val defaultDurationMs: Int) {
                 "WIPE_RIGHT", "SLIDE_RIGHT" -> SLIDE_WIPE_RIGHT
                 "GLITCH", "CYBER_CUT" -> GLITCH_CUT
                 "BLACK", "DIP", "DIP_BLACK" -> DIP_TO_BLACK
+                "CIRCLE_CAROUSEL", "CAROUSEL", "CAROUSEL_LEFT", "WHEEL_LEFT", "ORBIT_LEFT", "SPIN_LEFT" -> CIRCLE_CAROUSEL_LEFT
+                "CAROUSEL_RIGHT", "WHEEL_RIGHT", "ORBIT_RIGHT", "SPIN_RIGHT" -> CIRCLE_CAROUSEL_RIGHT
+                "FLIP", "FLIP_3D", "CARD_FLIP" -> CARD_FLIP_3D
+                "CUBE", "CUBE_3D", "CUBE_TURN", "BOX_ROTATE" -> CUBE_ROTATE
+                "FILMSTRIP", "FILM_ROLL", "FILM_SLIDE", "REEL_SLIDE" -> FILMSTRIP_SLIDE
+                "SPLIT", "DOOR", "CURTAIN", "GLASS_DOOR", "SPLIT_DOOR" -> SPLIT_CURTAIN
+                "PORTAL", "ZOOM_CARD", "FRAME_ZOOM", "THROUGH_CARD" -> PORTAL_ZOOM_CARD
+                "POLAROID", "PHOTO_TOSS", "CARD_TOSS", "SNAP_CARD" -> POLAROID_SWIPE
+                "IRIS", "CIRCLE_REVEAL", "CIRCLE_WIPE", "APERTURE" -> IRIS_CIRCLE_REVEAL
+                "STACK", "DECK", "CARD_DECK", "CARD_PUSH" -> STACK_DECK_SLIDE
                 else -> NONE
             }
+        }
     }
 }
 
@@ -109,6 +179,11 @@ data class TransitionCueItem(
     val atMs: Long,
     val durationMs: Int = type.defaultDurationMs.coerceAtLeast(240),
     val colorHex: String = "#00E5A3",
+    val secondaryColorHex: String = "#FFD43B",
+    val mood: TransitionMood = TransitionMood.CLEAN,
+    val pairedFx: Boolean = true,
+    val backdropStyle: TransitionBackdropStyle = TransitionBackdropStyle.DARK_BLUR,
+    val reason: String = "",
     val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME
 ) {
     fun toJson(): JSONObject = JSONObject()
@@ -117,6 +192,11 @@ data class TransitionCueItem(
         .put("atMs", atMs)
         .put("durationMs", durationMs)
         .put("colorHex", colorHex)
+        .put("secondaryColorHex", secondaryColorHex)
+        .put("mood", mood.name)
+        .put("pairedFx", pairedFx)
+        .put("backdropStyle", backdropStyle.name)
+        .put("reason", reason)
         .put("anchorSpace", anchorSpace.name)
 
     companion object {
@@ -125,10 +205,15 @@ data class TransitionCueItem(
             return TransitionCueItem(
                 id = obj.optString("id", "trn_${UUID.randomUUID().toString().take(6)}"),
                 type = type,
-                atMs = obj.optLong("atMs", 0L).coerceAtLeast(0L),
-                durationMs = obj.optInt("durationMs", type.defaultDurationMs.coerceAtLeast(240)).coerceIn(180, 1200),
-                colorHex = obj.optString("colorHex", "#00E5A3"),
-                anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME"))
+                atMs = obj.optLong("atMs", obj.optLong("at_ms", 0L)).coerceAtLeast(0L),
+                durationMs = obj.optInt("durationMs", obj.optInt("duration_ms", type.defaultDurationMs.coerceAtLeast(240))).coerceIn(180, 1600),
+                colorHex = obj.optString("colorHex", obj.optString("color_hex", "#00E5A3")).ifBlank { "#00E5A3" },
+                secondaryColorHex = obj.optString("secondaryColorHex", obj.optString("secondary_color_hex", "#FFD43B")).ifBlank { "#FFD43B" },
+                mood = TransitionMood.fromString(obj.optString("mood", "CLEAN")),
+                pairedFx = obj.optBoolean("pairedFx", obj.optBoolean("paired_fx", true)),
+                backdropStyle = TransitionBackdropStyle.fromString(obj.optString("backdropStyle", obj.optString("backdrop_style", "DARK_BLUR"))),
+                reason = obj.optString("reason", ""),
+                anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", obj.optString("anchor_space", "SOURCE_TIME")))
             )
         }
     }
@@ -321,6 +406,7 @@ object VideoTransitionRenderer {
                     canvas.drawRect(shift, bandY, w + shift, bandY + bandH, pPaint)
                 }
             }
+            else -> Unit // Dual-frame transitions are rendered by VideoDualFrameTransitionRenderer
         }
     }
 

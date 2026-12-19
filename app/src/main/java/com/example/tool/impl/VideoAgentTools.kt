@@ -46,7 +46,9 @@ import com.example.videoagent.SubtitleTimingHelpers
 import com.example.videoagent.SubtitleWordTiming
 import com.example.videoagent.TextCalloutItem
 import com.example.videoagent.TimelineAnchorSpace
+import com.example.videoagent.TransitionBackdropStyle
 import com.example.videoagent.TransitionCueItem
+import com.example.videoagent.TransitionMood
 import com.example.videoagent.TransitionType
 import com.example.videoagent.VfxEffectType
 import com.example.videoagent.VfxOverlayItem
@@ -814,7 +816,15 @@ fun buildVideoAgentTools(
                     CameraMoveType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
                 })
                 .put("transition_types", JSONArray().apply {
-                    TransitionType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label).put("default_duration_ms", it.defaultDurationMs)) }
+                    TransitionType.entries.forEach {
+                        put(JSONObject().put("id", it.name).put("label", it.label).put("default_duration_ms", it.defaultDurationMs).put("is_dual_frame", it.isDualFrame))
+                    }
+                })
+                .put("transition_moods", JSONArray().apply {
+                    TransitionMood.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("transition_backdrop_styles", JSONArray().apply {
+                    TransitionBackdropStyle.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
                 })
                 .put("chart_types", JSONArray().apply {
                     ChartType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
@@ -900,7 +910,7 @@ fun buildVideoAgentTools(
                     "clear_camera_moves" to vidBool("If true, clears existing digital camera moves."),
                     "add_camera_moves" to vidArr("Array of {type(PUNCH_IN_ZOOM/KEN_BURNS_DRIFT/MICRO_SHAKE/SLOW_PULL_OUT), start_ms, end_ms, zoom_amount(1.0..1.55), focus_x(0.15..0.85), focus_y(0.15..0.85), intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
                     "clear_transitions" to vidBool("If true, clears existing scene transitions."),
-                    "add_transitions" to vidArr("Array of {type(CROSS_DISSOLVE/WHIP_PAN_LEFT/WHIP_PAN_RIGHT/ZOOM_PUNCH_BLUR/FLASH_WHITE/SLIDE_WIPE_LEFT/SLIDE_WIPE_RIGHT/GLITCH_CUT/DIP_TO_BLACK), at_ms, duration_ms(180..1200), color_hex, anchor_space}.", JSONObject().put("type", "object")),
+                    "add_transitions" to vidArr("Array of {type(Classic overlays: CROSS_DISSOLVE/WHIP_PAN_LEFT/WHIP_PAN_RIGHT/ZOOM_PUNCH_BLUR/FLASH_WHITE/SLIDE_WIPE_LEFT/SLIDE_WIPE_RIGHT/GLITCH_CUT/DIP_TO_BLACK; Dual-frame card morphs: CIRCLE_CAROUSEL_LEFT/CIRCLE_CAROUSEL_RIGHT/CARD_FLIP_3D/CUBE_ROTATE/FILMSTRIP_SLIDE/SPLIT_CURTAIN/PORTAL_ZOOM_CARD/POLAROID_SWIPE/IRIS_CIRCLE_REVEAL/STACK_DECK_SLIDE), at_ms, duration_ms(180..1600), color_hex, secondary_color_hex, mood(CLEAN/EPIC/ENERGETIC/TECH/CINEMATIC/COMEDY), paired_fx(bool), backdrop_style(DARK_BLUR/GRADIENT_GLOW/SOLID_DARK), reason, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_counters" to vidBool("If true, clears existing animated counters."),
                     "add_counters" to vidArr("Array of {start_value, target_value, decimals(0..2), prefix, suffix, label, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, scale, animation, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_charts" to vidBool("If true, clears existing animated data charts."),
@@ -909,7 +919,7 @@ fun buildVideoAgentTools(
                     "add_shapes" to vidArr("Array of {shape_type(CROSS_OUT_X/CHECKMARK/CIRCLE_LOOP/UNDERLINE_SWEEP/STRIKETHROUGH/ARROW_CURVED/ARROW_STRAIGHT/ARROW_DECLINE/ARROW_RISE/BRACKET_HIGHLIGHT/RECTANGLE_BOX/PLUS_BURST/WARNING_TRIANGLE/HEARTBEAT_PULSE), start_ms, end_ms, x_fraction, y_fraction, target_x_fraction, target_y_fraction, width_fraction, height_fraction, color_hex, stroke_width_fraction, draw_duration_ms, rotation_degrees, filled, glow_enabled, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_kinetic_texts" to vidBool("If true, clears existing word-by-word kinetic typography blocks."),
                     "add_kinetic_texts" to vidArr("Array of {text, mode(WORD_BY_WORD_POP/WORD_BY_WORD_SOLO/WORD_SLIDE_UP/WORD_BLUR_IN/STACKED_IMPACT/GLITCH_REVEAL/HIGHLIGHT_WIPE/WAVE_STAGGER), start_ms, end_ms, x_fraction, y_fraction, font_scale, primary_color_hex, accent_color_hex, highlight_words:[...], backdrop(NONE/SOFT_SCRIM/GLASS_PILL/NEON_GLOW), word_stagger_fraction, max_width_fraction, anchor_space}.", JSONObject().put("type", "object")),
-                    "apply_macros" to vidArr("18 high-level studio macros: hook_slam, vs_battle_card, star_rating_meter, chapter_title_card, number_counter_pop, shock_emphasis, pip_spotlight, myth_bust_cards, market_trend_chart, kinetic_statement, solo_word_slam, pro_con_split, code_terminal_reveal, epic_drop_impact, callout_arrow_link, checklist_reveal, metric_comparison_bars, circle_focus_callout. See video_list_graphic_assets for exact fields.", JSONObject().put("type", "object")),
+                    "apply_macros" to vidArr("19 high-level studio macros: hook_slam, vs_battle_card, star_rating_meter, chapter_title_card, number_counter_pop, shock_emphasis, pip_spotlight, myth_bust_cards, market_trend_chart, kinetic_statement, solo_word_slam, pro_con_split, code_terminal_reveal, epic_drop_impact, callout_arrow_link, checklist_reveal, metric_comparison_bars, circle_focus_callout, scene_pivot_transition. See video_list_graphic_assets for exact fields.", JSONObject().put("type", "object")),
                     "auto_attach_sfx" to vidBool("If true, automatically adds tasteful offline SFX aligned to newly added overlays and VFX."),
                     "progress_bar" to JSONObject().put("type", "object").put("description", "Optional sleek video progress bar: {enabled(bool), position('TOP'|'BOTTOM'), auto_sync_color(bool, default true), color_hex('#00E5A3'), height_fraction(0.002..0.02)}."),
                     "color_preset" to vidStr("NONE, CINEMATIC_WARM, COOL_TEAL, VINTAGE_FILM, HIGH_CONTRAST_BW, or VIBRANT_POP."),
@@ -1283,21 +1293,38 @@ fun buildVideoAgentTools(
                 }
             }
 
-            // Scene Transitions
+            // Scene Transitions (classic overlay + dual-frame morphs)
             val transitions = if (args.optBoolean("clear_transitions", false)) mutableListOf() else project.transitions.toMutableList()
             args.optJSONArray("add_transitions")?.let { tArr ->
                 for (i in 0 until tArr.length()) {
                     val o = tArr.optJSONObject(i) ?: continue
-                    val type = TransitionType.fromString(o.optString("type", "WHIP_PAN_LEFT"))
+                    val type = TransitionType.fromString(o.optString("type", "CIRCLE_CAROUSEL_LEFT"))
                     if (type == TransitionType.NONE) continue
                     val atMs = o.optLong("at_ms", 0L).coerceAtLeast(0L)
+                    val durMs = o.optInt("duration_ms", type.defaultDurationMs.coerceAtLeast(240)).coerceIn(180, 1600)
+                    val mood = TransitionMood.fromString(o.optString("mood", "CLEAN"))
+                    val anchor = TimelineAnchorSpace.fromString(o.optString("anchor_space", "SOURCE_TIME"))
                     transitions += TransitionCueItem(
                         type = type,
                         atMs = atMs,
-                        durationMs = o.optInt("duration_ms", type.defaultDurationMs.coerceAtLeast(240)).coerceIn(180, 1200),
+                        durationMs = durMs,
                         colorHex = o.optString("color_hex", themeAccent).ifBlank { themeAccent },
-                        anchorSpace = TimelineAnchorSpace.fromString(o.optString("anchor_space", "SOURCE_TIME"))
+                        secondaryColorHex = o.optString("secondary_color_hex", themeHighlight).ifBlank { themeHighlight },
+                        mood = mood,
+                        pairedFx = o.optBoolean("paired_fx", true),
+                        backdropStyle = TransitionBackdropStyle.fromString(o.optString("backdrop_style", "DARK_BLUR")),
+                        reason = o.optString("reason", "").trim(),
+                        anchorSpace = anchor
                     )
+                    if (autoAttachSfx) {
+                        autoSfxQueue += SfxCueItem(type = SfxType.WHOOSH, startMs = (atMs - durMs / 2L).coerceAtLeast(0L), volume = 0.50f, anchorSpace = anchor)
+                        when (mood) {
+                            TransitionMood.EPIC -> autoSfxQueue += SfxCueItem(type = SfxType.BOOM_SOFT, startMs = atMs, volume = 0.62f, anchorSpace = anchor)
+                            TransitionMood.TECH -> autoSfxQueue += SfxCueItem(type = SfxType.GLITCH_ZAP, startMs = atMs, volume = 0.44f, anchorSpace = anchor)
+                            TransitionMood.COMEDY -> autoSfxQueue += SfxCueItem(type = SfxType.DRAMATIC_THUD, startMs = atMs + 40L, volume = 0.50f, anchorSpace = anchor)
+                            else -> Unit
+                        }
+                    }
                 }
             }
 

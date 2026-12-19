@@ -26,7 +26,7 @@ class VideoMotionGraphicsTests {
         assertEquals(22, CalloutFrameStyle.entries.size)
         assertEquals(18, AnimationPreset.entries.size)
         assertEquals(19, VfxEffectType.entries.size)
-        assertEquals(18, VideoEditMacros.AVAILABLE_MACRO_IDS.size)
+        assertEquals(19, VideoEditMacros.AVAILABLE_MACRO_IDS.size)
     }
 
     @Test
@@ -377,14 +377,14 @@ class VideoMotionGraphicsTests {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val repo = VideoEditingPlaybookRepository(context.assets)
         val repoIndex = repo.listPlaybooks()
-        assertEquals(20, repoIndex.size)
+        assertEquals(21, repoIndex.size)
         val dir = File("src/main/assets/video_editing_playbooks")
         assertTrue("Playbooks dir missing at ${dir.absolutePath}", dir.isDirectory)
         val indexFile = File(dir, "index.json")
         val json = JSONObject(indexFile.readText(Charsets.UTF_8))
         assertEquals("3.0", json.getString("version"))
         val arr = json.getJSONArray("playbooks")
-        assertEquals(20, arr.length())
+        assertEquals(21, arr.length())
         for (i in 0 until arr.length()) {
             val id = arr.getJSONObject(i).getString("id")
             val mdFile = File(dir, "$id.md")

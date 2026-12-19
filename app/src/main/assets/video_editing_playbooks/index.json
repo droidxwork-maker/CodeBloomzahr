@@ -120,6 +120,12 @@
       "title": "Cinematic Vlog & Travel",
       "best_for": "Warm color grades, letterbox bars, slow Ken Burns drift, film grain, and soft cross-dissolves.",
       "triggers": ["vlog", "travel", "cinema", "aesthetic", "mood", "trip", "ولاگ", "سفر", "سینمایی"]
+    },
+    {
+      "id": "semantic_scene_transitions",
+      "title": "Semantic Scene Transitions & Dual-Frame Carousel",
+      "best_for": "Spoken pivot moments ('Let's go!', 'بریم سراغ...', 'شماره دو') using real dual-frame transitions (rotating circular frame carousel, 3D card flip, cube rotate, filmstrip, polaroid swipe, split curtain) with mood-matched VFX and SFX.",
+      "triggers": ["transition", "scene", "pivot", "carousel", "flip", "cube", "let's go", "next", "بریم", "بزن بریم", "انتقال", "ترانزیشن", "صحنه بعدی", "دایره", "چرخش"]
     }
   ]
 }

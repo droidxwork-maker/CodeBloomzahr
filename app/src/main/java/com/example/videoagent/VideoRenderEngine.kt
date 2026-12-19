@@ -203,10 +203,12 @@ class VideoRenderEngine(
         val sfxCues: List<Pair<Long, SfxCueItem>>,
         val subtitleStyle: SubtitleStylePreset,
         val progressBar: ProgressBarConfig,
-        val imageCache: OverlayBitmapCache = OverlayBitmapCache(maxEntries = 4)
+        val imageCache: OverlayBitmapCache = OverlayBitmapCache(maxEntries = 4),
+        val transitionSnapshotCache: VideoTransitionSnapshotCache = VideoTransitionSnapshotCache()
     ) {
         fun release() {
             imageCache.recycleAll()
+            transitionSnapshotCache.release()
         }
     }
 
@@ -253,7 +255,7 @@ class VideoRenderEngine(
         }
         val transitions = project.transitions.mapNotNull { cue ->
             if (cue.type == TransitionType.NONE) return@mapNotNull null
-            val half = max(90L, cue.durationMs.toLong() / 2L)
+            val half = max(if (cue.type.isDualFrame) 120L else 90L, cue.durationMs.toLong() / 2L)
             val interval = project.resolveInterval(
                 (cue.atMs - half).coerceAtLeast(0L),
                 cue.atMs + half,
@@ -295,6 +297,18 @@ class VideoRenderEngine(
         val syncedProgressBar = project.progressBar.copy(
             colorHex = VideoColorHarmony.resolveProgressBarColor(project)
         )
+        val snapshotCache = VideoTransitionSnapshotCache()
+        val srcClipFile = project.sourceClip?.filePath?.let { File(it) }
+        if (srcClipFile != null && srcClipFile.exists() && transitions.any { it.item.type.isDualFrame }) {
+            snapshotCache.preload(
+                project = project,
+                sourceFile = srcClipFile,
+                slices = slices,
+                transitions = transitions.map { it.item to it.atMs },
+                outputWidth = outW,
+                outputHeight = outH
+            )
+        }
         return ResolvedOverlayBundle(
             outputWidth = outW,
             outputHeight = outH,
@@ -312,7 +326,8 @@ class VideoRenderEngine(
             kineticTexts = kineticTexts,
             sfxCues = sfx,
             subtitleStyle = project.subtitleStyle,
-            progressBar = syncedProgressBar
+            progressBar = syncedProgressBar,
+            transitionSnapshotCache = snapshotCache
         )
     }
 
@@ -774,7 +789,7 @@ class VideoRenderEngine(
         val activeShapes = bundle.shapes.filter { ms in it.startMs..it.endMs }
         val activeKinetics = bundle.kineticTexts.filter { ms in it.startMs..it.endMs }
         val activeTransitions = bundle.transitions.filter { trn ->
-            val half = max(90L, trn.item.durationMs.toLong() / 2L)
+            val half = max(if (trn.item.type.isDualFrame) 120L else 90L, trn.item.durationMs.toLong() / 2L)
             ms in (trn.atMs - half)..(trn.atMs + half)
         }
         val activeSubs = bundle.subtitles.filter { ms in it.startMs..it.endMs }
@@ -1048,9 +1063,21 @@ class VideoRenderEngine(
             }
         }
 
-        // 5b. Full-Frame Scene Transitions (whip pan, dissolve, flash, wipe, glitch cut)
+        // 5b. Full-Frame Scene Transitions (dual-frame card morphs + classic overlays)
         for (trn in bundle.transitions) {
-            VideoTransitionRenderer.drawTransition(canvas, w, h, trn.item, timelineMs, trn.atMs)
+            if (trn.item.type.isDualFrame) {
+                VideoDualFrameTransitionRenderer.drawDualFrameTransition(
+                    canvas = canvas,
+                    w = w,
+                    h = h,
+                    cue = trn.item,
+                    pair = bundle.transitionSnapshotCache.getPair(trn.item.id),
+                    timelineMs = timelineMs,
+                    resolvedAtMs = trn.atMs
+                )
+            } else {
+                VideoTransitionRenderer.drawTransition(canvas, w, h, trn.item, timelineMs, trn.atMs)
+            }
         }
 
         // 6. Optional Sleek Video Progress Bar (auto-synced with theme/subtitle accent color)
