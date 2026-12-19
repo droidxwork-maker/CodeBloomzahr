@@ -21,7 +21,17 @@ enum class SfxType(val label: String, val defaultDurationMs: Int) {
     SUCCESS_CHORD("Bright Success Chord", 680),
     TYPING_BURST("Keyboard Typing Burst", 420),
     COUNTDOWN_BEEP("Crisp Countdown Beep", 190),
-    CASH_CHIME("Price / Cash Register Chime", 520);
+    CASH_CHIME("Price / Cash Register Chime", 520),
+    WRONG_BUZZER("Wrong / Myth-Bust Buzzer", 360),
+    MARKER_WRITE("Marker / Chalk Stroke Write", 390),
+    REVERSE_WHOOSH("Reverse Suction Whoosh", 440),
+    SUB_DROP("Cinematic Sub-Bass Drop", 980),
+    TAPE_STOP("Vinyl / Tape Slowdown Stop", 560),
+    RECORD_SCRATCH("DJ Record Scratch Cut", 280),
+    HEARTBEAT("Tension Double Heartbeat", 760),
+    GLASS_SHATTER("Crisp Glass Shatter Burst", 520),
+    SWIPE_SOFT("Airy Soft Card Swipe", 220),
+    LEVEL_UP_FANFARE("Level-Up Achievement Fanfare", 780);
 
     companion object {
         fun fromString(raw: String?): SfxType =
@@ -35,11 +45,21 @@ enum class SfxType(val label: String, val defaultDurationMs: Int) {
                     "RISE", "BUILD", "SWELL", "TENSION" -> RISER
                     "SHUTTER", "CAMERA", "SNAP", "PHOTO" -> CAMERA_SHUTTER
                     "GLITCH", "ZAP", "CYBER", "STATIC" -> GLITCH_ZAP
-                    "THUD", "SUB", "DROP", "SLAM" -> DRAMATIC_THUD
-                    "SUCCESS", "WIN", "LEVEL_UP", "CHORD", "VICTORY" -> SUCCESS_CHORD
+                    "THUD", "SLAM" -> DRAMATIC_THUD
+                    "SUCCESS", "WIN", "CHORD", "VICTORY" -> SUCCESS_CHORD
                     "TYPING", "KEYBOARD", "TYPES" -> TYPING_BURST
                     "BEEP", "COUNTDOWN", "TIMER" -> COUNTDOWN_BEEP
                     "CASH", "MONEY", "COIN", "PRICE", "CHA_CHING" -> CASH_CHIME
+                    "BUZZER", "WRONG", "ERROR", "FAIL", "MYTH", "REJECT", "NO" -> WRONG_BUZZER
+                    "MARKER", "PEN", "DRAW", "SKETCH", "WRITE", "CIRCLE", "CHALK" -> MARKER_WRITE
+                    "REVERSE", "REV_WHOOSH", "SUCTION", "WHOOSH_IN", "REWIND" -> REVERSE_WHOOSH
+                    "SUB", "SUB_DROP", "BASS_DROP", "DROP", "EPIC_DROP" -> SUB_DROP
+                    "TAPE", "VINYL_STOP", "SLOWDOWN", "STOP" -> TAPE_STOP
+                    "SCRATCH", "DJ", "RECORD", "PAUSE_CUT" -> RECORD_SCRATCH
+                    "HEART", "PULSE", "LUB_DUB", "SUSPENSE" -> HEARTBEAT
+                    "GLASS", "SHATTER", "BREAK", "CRASH", "SMASH" -> GLASS_SHATTER
+                    "SWIPE", "SOFT_SWIPE", "CARD_SLIDE", "FLICK" -> SWIPE_SOFT
+                    "LEVEL_UP", "FANFARE", "ACHIEVEMENT", "CELEBRATE", "UNLOCK" -> LEVEL_UP_FANFARE
                     else -> POP
                 }
     }
@@ -71,8 +91,8 @@ data class SfxCueItem(
 }
 
 /**
- * Pure-Kotlin procedural studio-grade SFX synthesizer.
- * Zero internet access, zero copyright risk, tiny memory footprint (each cue is < 35 KB mono float).
+ * Pure-Kotlin procedural studio-grade SFX synthesizer (24 cues).
+ * Zero internet access, zero copyright risk, tiny memory footprint (each cue is < 90 KB mono float).
  */
 object VideoSfxLibrary {
 
@@ -99,6 +119,16 @@ object VideoSfxLibrary {
                 SfxType.TYPING_BURST -> generateTypingBurst(out, sr)
                 SfxType.COUNTDOWN_BEEP -> generateCountdownBeep(out, sr)
                 SfxType.CASH_CHIME -> generateCashChime(out, sr)
+                SfxType.WRONG_BUZZER -> generateWrongBuzzer(out, sr)
+                SfxType.MARKER_WRITE -> generateMarkerWrite(out, sr)
+                SfxType.REVERSE_WHOOSH -> generateReverseWhoosh(out, sr)
+                SfxType.SUB_DROP -> generateSubDrop(out, sr)
+                SfxType.TAPE_STOP -> generateTapeStop(out, sr)
+                SfxType.RECORD_SCRATCH -> generateRecordScratch(out, sr)
+                SfxType.HEARTBEAT -> generateHeartbeat(out, sr)
+                SfxType.GLASS_SHATTER -> generateGlassShatter(out, sr)
+                SfxType.SWIPE_SOFT -> generateSwipeSoft(out, sr)
+                SfxType.LEVEL_UP_FANFARE -> generateLevelUpFanfare(out, sr)
             }
             // Apply subtle soft clip to guarantee zero harsh peaks
             for (i in out.indices) {
@@ -312,6 +342,197 @@ object VideoSfxLibrary {
                     val dt = t - onset
                     val env = min(1.0, dt / 0.003) * exp(-dt * 6.8)
                     s += (0.72 * sin(2.0 * PI * tones[n] * dt) + 0.28 * sin(2.0 * PI * tones[n] * 2.0 * dt)) * env * 0.42
+                }
+            }
+            out[i] = s.toFloat()
+        }
+    }
+
+    private fun generateWrongBuzzer(out: FloatArray, sr: Int) {
+        // Two-pulse slightly detuned low saw/square buzzer ideal for myth-busting / REJECT_X stamps
+        for (i in out.indices) {
+            val t = i.toDouble() / sr
+            val p = i.toDouble() / out.size
+            val pulseEnv = when {
+                t < 0.145 -> min(1.0, t / 0.005) * (1.0 - (t / 0.145) * 0.25)
+                t in 0.175..0.34 -> min(1.0, (t - 0.175) / 0.005) * exp(-(t - 0.175) * 6.0)
+                else -> 0.0
+            }
+            val saw1 = 2.0 * ((t * 142.0) % 1.0) - 1.0
+            val saw2 = 2.0 * ((t * 149.5) % 1.0) - 1.0
+            val harmonic = sin(2.0 * PI * 284.0 * t) * 0.35
+            val fadeOut = min(1.0, (1.0 - p) * 16.0)
+            out[i] = ((saw1 * 0.32 + saw2 * 0.32 + harmonic) * pulseEnv * fadeOut * 0.56).toFloat()
+        }
+    }
+
+    private fun generateMarkerWrite(out: FloatArray, sr: Int) {
+        // Organic felt-tip marker stroke friction for PathMeasure draw-on circles & underlines
+        val rng = Random(127)
+        var lp = 0.0
+        var hpPrev = 0.0
+        var prevIn = 0.0
+        for (i in out.indices) {
+            val p = i.toDouble() / out.size
+            val noise = rng.nextDouble() * 2.0 - 1.0
+            val flutter = 0.55 + 0.45 * sin(2.0 * PI * 14.5 * (i.toDouble() / sr))
+            val cutoff = 0.22 + 0.26 * flutter
+            lp += cutoff * (noise - lp)
+            val bp = lp - prevIn + 0.68 * hpPrev
+            prevIn = lp
+            hpPrev = bp
+            val env = min(1.0, p / 0.08) * min(1.0, (1.0 - p) / 0.18) * (0.7 + 0.3 * sin(p * PI * 2.0))
+            out[i] = (bp * env * 0.36).toFloat().coerceIn(-0.88f, 0.88f)
+        }
+    }
+
+    private fun generateReverseWhoosh(out: FloatArray, sr: Int) {
+        // Accelerating suction build ending in a crisp cutoff (pairs cleanly before scene transitions)
+        val rng = Random(64)
+        var lp = 0.0
+        var hpPrev = 0.0
+        var prevIn = 0.0
+        var phase = 0.0
+        for (i in out.indices) {
+            val p = i.toDouble() / out.size
+            val curve = p * p * p
+            val noise = rng.nextDouble() * 2.0 - 1.0
+            lp += (0.05 + 0.44 * curve) * (noise - lp)
+            val bp = lp - prevIn + 0.78 * hpPrev
+            prevIn = lp
+            hpPrev = bp
+            phase += 2.0 * PI * (120.0 + 780.0 * curve) / sr
+            val tailCutoff = min(1.0, (1.0 - p) * 28.0)
+            val env = curve * tailCutoff
+            out[i] = ((bp * 0.46 + sin(phase) * 0.24) * env).toFloat().coerceIn(-0.9f, 0.9f)
+        }
+    }
+
+    private fun generateSubDrop(out: FloatArray, sr: Int) {
+        // Deep trailer-style pitch drop from 140Hz -> 34Hz with subtle harmonic warmth
+        var phase = 0.0
+        var overPhase = 0.0
+        for (i in out.indices) {
+            val t = i.toDouble() / sr
+            val p = i.toDouble() / out.size
+            val freq = 34.0 + 106.0 * exp(-t * 4.8)
+            phase += 2.0 * PI * freq / sr
+            overPhase += 2.0 * PI * (freq * 2.0) / sr
+            val env = min(1.0, i / (sr * 0.008)) * exp(-p * 3.1)
+            val tone = sin(phase) * 0.82 + sin(overPhase) * 0.18 * exp(-t * 5.0)
+            out[i] = (tone * env * 0.84).toFloat()
+        }
+    }
+
+    private fun generateTapeStop(out: FloatArray, sr: Int) {
+        // Classic spinning-down pitch deceleration ending in a muted thump
+        var phase = 0.0
+        val rng = Random(88)
+        for (i in out.indices) {
+            val p = i.toDouble() / out.size
+            val speed = (1.0 - p) * (1.0 - p)
+            val freq = 42.0 + 480.0 * speed
+            phase += 2.0 * PI * freq / sr
+            val body = sin(phase) * 0.62 + sin(phase * 1.5) * 0.24 + (rng.nextDouble() * 2.0 - 1.0) * 0.06
+            val env = min(1.0, p / 0.02) * min(1.0, (1.0 - p) * 9.0)
+            out[i] = (body * env * 0.62).toFloat()
+        }
+    }
+
+    private fun generateRecordScratch(out: FloatArray, sr: Int) {
+        // Quick back-and-forth DJ scratch for plot twists and comedy cuts
+        var phase = 0.0
+        val rng = Random(111)
+        var lp = 0.0
+        for (i in out.indices) {
+            val p = i.toDouble() / out.size
+            val sweep = sin(p * PI * 3.2)
+            val freq = 380.0 + 620.0 * sweep
+            phase += 2.0 * PI * abs(freq) / sr
+            val noise = rng.nextDouble() * 2.0 - 1.0
+            lp += (0.18 + 0.28 * abs(sweep)) * (noise - lp)
+            val env = min(1.0, p / 0.05) * min(1.0, (1.0 - p) / 0.12)
+            val tone = (sin(phase) * 0.55 + lp * 0.35) * env
+            out[i] = (tone * 0.56).toFloat()
+        }
+    }
+
+    private fun generateHeartbeat(out: FloatArray, sr: Int) {
+        // Realistic double lub-dub low pulse for suspense, mystery, or documentary tension
+        var phase1 = 0.0
+        var phase2 = 0.0
+        for (i in out.indices) {
+            val t = i.toDouble() / sr
+            val f1 = 44.0 + 42.0 * exp(-t * 22.0)
+            phase1 += 2.0 * PI * f1 / sr
+            val lub = min(1.0, t / 0.012) * exp(-t * 11.0) * sin(phase1)
+
+            var dub = 0.0
+            if (t >= 0.24) {
+                val dt = t - 0.24
+                val f2 = 40.0 + 34.0 * exp(-dt * 24.0)
+                phase2 += 2.0 * PI * f2 / sr
+                dub = min(1.0, dt / 0.010) * exp(-dt * 13.0) * sin(phase2) * 0.78
+            }
+            out[i] = ((lub + dub) * 0.80).toFloat()
+        }
+    }
+
+    private fun generateGlassShatter(out: FloatArray, sr: Int) {
+        // Crisp impact transient + scattered high crystalline shard pings
+        val rng = Random(212)
+        val shardFreqs = doubleArrayOf(2120.0, 2790.0, 3440.0, 4120.0, 4880.0, 3090.0, 3810.0)
+        val shardOnsets = doubleArrayOf(0.0, 0.014, 0.032, 0.058, 0.088, 0.132, 0.185)
+        for (i in out.indices) {
+            val t = i.toDouble() / sr
+            var s = 0.0
+            val crack = (rng.nextDouble() * 2.0 - 1.0) * exp(-t * 28.0) * 0.48
+            s += crack
+            for (k in shardFreqs.indices) {
+                val dt = t - shardOnsets[k]
+                if (dt >= 0.0) {
+                    val env = min(1.0, dt / 0.002) * exp(-dt * (12.0 + k * 2.1))
+                    s += sin(2.0 * PI * shardFreqs[k] * dt) * env * 0.19
+                }
+            }
+            out[i] = (s * 0.70).toFloat().coerceIn(-0.92f, 0.92f)
+        }
+    }
+
+    private fun generateSwipeSoft(out: FloatArray, sr: Int) {
+        // Gentle airy swipe ideal for clean glass card / checklist / lower-third entrances
+        val rng = Random(303)
+        var lp = 0.0
+        var hpPrev = 0.0
+        var prevIn = 0.0
+        for (i in out.indices) {
+            val p = i.toDouble() / out.size
+            val noise = rng.nextDouble() * 2.0 - 1.0
+            val bell = sin(p * PI)
+            lp += (0.14 + 0.24 * bell) * (noise - lp)
+            val hp = lp - prevIn + 0.74 * hpPrev
+            prevIn = lp
+            hpPrev = hp
+            val env = bell * bell * bell
+            out[i] = (hp * env * 0.34).toFloat().coerceIn(-0.8f, 0.8f)
+        }
+    }
+
+    private fun generateLevelUpFanfare(out: FloatArray, sr: Int) {
+        // Ascending energetic 4-note major arpeggio + octave sparkle shimmer
+        val notes = doubleArrayOf(587.33, 739.99, 880.0, 1174.66, 1479.98) // D5 F#5 A5 D6 F#6
+        for (i in out.indices) {
+            val t = i.toDouble() / sr
+            var s = 0.0
+            for (n in notes.indices) {
+                val onset = n * 0.068
+                if (t >= onset) {
+                    val dt = t - onset
+                    val env = min(1.0, dt / 0.005) * exp(-dt * if (n == notes.lastIndex) 3.4 else 5.8)
+                    val tone = 0.72 * sin(2.0 * PI * notes[n] * dt) +
+                        0.20 * sin(4.0 * PI * notes[n] * dt) +
+                        0.08 * sin(6.0 * PI * notes[n] * dt)
+                    s += tone * env * 0.26
                 }
             }
             out[i] = s.toFloat()

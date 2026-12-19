@@ -104,8 +104,13 @@ object VideoEditMacrosExtended {
                     macroId = macroId,
                     callouts = calls,
                     sfx = listOf(
-                        SfxCueItem(type = SfxType.WHOOSH, startMs = startMs, volume = 0.45f, anchorSpace = anchor),
-                        SfxCueItem(type = SfxType.GLITCH_ZAP, startMs = startMs + stampDelay, volume = 0.54f, anchorSpace = anchor)
+                        SfxCueItem(type = SfxType.SWIPE_SOFT, startMs = startMs, volume = 0.45f, anchorSpace = anchor),
+                        SfxCueItem(
+                            type = if (stampType == CalloutStateStamp.REJECT_X || stampType == CalloutStateStamp.STRIKETHROUGH) SfxType.WRONG_BUZZER else SfxType.MARKER_WRITE,
+                            startMs = startMs + stampDelay,
+                            volume = 0.52f,
+                            anchorSpace = anchor
+                        )
                     ),
                     omitSubtitleRanges = if (omitSubs) listOf(startMs to endMs) else emptyList()
                 )
@@ -146,8 +151,8 @@ object VideoEditMacrosExtended {
                     macroId = macroId,
                     charts = listOf(chart),
                     sfx = listOf(
-                        SfxCueItem(type = SfxType.WHOOSH, startMs = startMs, volume = 0.42f, anchorSpace = anchor),
-                        SfxCueItem(type = if (isDecline) SfxType.DRAMATIC_THUD else SfxType.CASH_CHIME, startMs = startMs + 350L, volume = 0.48f, anchorSpace = anchor)
+                        SfxCueItem(type = SfxType.MARKER_WRITE, startMs = startMs, volume = 0.42f, anchorSpace = anchor),
+                        SfxCueItem(type = if (isDecline) SfxType.SUB_DROP else SfxType.CASH_CHIME, startMs = startMs + 350L, volume = 0.48f, anchorSpace = anchor)
                     )
                 )
             }
@@ -247,8 +252,8 @@ object VideoEditMacrosExtended {
                         )
                     ),
                     sfx = listOf(
-                        SfxCueItem(type = SfxType.DING, startMs = startMs + delay, volume = 0.44f, anchorSpace = anchor),
-                        SfxCueItem(type = SfxType.GLITCH_ZAP, startMs = startMs + delay + 140L, volume = 0.42f, anchorSpace = anchor)
+                        SfxCueItem(type = SfxType.LEVEL_UP_FANFARE, startMs = startMs + delay, volume = 0.38f, anchorSpace = anchor),
+                        SfxCueItem(type = SfxType.WRONG_BUZZER, startMs = startMs + delay + 140L, volume = 0.42f, anchorSpace = anchor)
                     )
                 )
             }
@@ -306,8 +311,9 @@ object VideoEditMacrosExtended {
                         CameraMoveItem(type = CameraMoveType.PUNCH_IN_ZOOM, startMs = startMs, endMs = endMs, zoomAmount = 1.15f, intensity = 0.85f, anchorSpace = anchor)
                     ),
                     sfx = listOf(
-                        SfxCueItem(type = SfxType.BOOM_SOFT, startMs = startMs, volume = 0.72f, anchorSpace = anchor),
-                        SfxCueItem(type = SfxType.DRAMATIC_THUD, startMs = startMs + 60L, volume = 0.65f, anchorSpace = anchor)
+                        SfxCueItem(type = SfxType.REVERSE_WHOOSH, startMs = (startMs - 380L).coerceAtLeast(0L), volume = 0.46f, anchorSpace = anchor),
+                        SfxCueItem(type = SfxType.SUB_DROP, startMs = startMs, volume = 0.72f, anchorSpace = anchor),
+                        SfxCueItem(type = SfxType.DRAMATIC_THUD, startMs = startMs + 45L, volume = 0.56f, anchorSpace = anchor)
                     ),
                     omitSubtitleRanges = if (omitSubs) listOf(startMs to endMs) else emptyList()
                 )
@@ -351,7 +357,7 @@ object VideoEditMacrosExtended {
                             anchorSpace = anchor
                         )
                     ),
-                    sfx = listOf(SfxCueItem(type = SfxType.WHOOSH, startMs = startMs + 100L, volume = 0.40f, anchorSpace = anchor))
+                    sfx = listOf(SfxCueItem(type = SfxType.MARKER_WRITE, startMs = startMs + 100L, volume = 0.44f, anchorSpace = anchor))
                 )
             }
 
@@ -383,7 +389,10 @@ object VideoEditMacrosExtended {
                 MacroApplicationResult(
                     macroId = macroId,
                     callouts = calls,
-                    sfx = listOf(SfxCueItem(type = SfxType.POP, startMs = startMs, volume = 0.42f, anchorSpace = anchor))
+                    sfx = listOf(
+                        SfxCueItem(type = SfxType.SWIPE_SOFT, startMs = startMs, volume = 0.42f, anchorSpace = anchor),
+                        SfxCueItem(type = SfxType.MARKER_WRITE, startMs = startMs + 240L, volume = 0.38f, anchorSpace = anchor)
+                    )
                 )
             }
 
@@ -466,7 +475,7 @@ object VideoEditMacrosExtended {
                             anchorSpace = anchor
                         )
                     ),
-                    sfx = listOf(SfxCueItem(type = SfxType.POP, startMs = startMs, volume = 0.45f, anchorSpace = anchor))
+                    sfx = listOf(SfxCueItem(type = SfxType.MARKER_WRITE, startMs = startMs, volume = 0.48f, anchorSpace = anchor))
                 )
             }
 
@@ -481,20 +490,25 @@ object VideoEditMacrosExtended {
                 val reason = macroObj.optString("reason", "").trim()
 
                 val sfxList = mutableListOf(
-                    SfxCueItem(type = SfxType.WHOOSH, startMs = (atMs - durMs / 2L).coerceAtLeast(0L), volume = 0.56f, anchorSpace = anchor)
+                    SfxCueItem(
+                        type = if (mood == TransitionMood.CLEAN) SfxType.SWIPE_SOFT else SfxType.REVERSE_WHOOSH,
+                        startMs = (atMs - durMs / 2L).coerceAtLeast(0L),
+                        volume = 0.54f,
+                        anchorSpace = anchor
+                    )
                 )
                 when (mood) {
                     TransitionMood.EPIC -> {
-                        sfxList += SfxCueItem(type = SfxType.BOOM_SOFT, startMs = atMs, volume = 0.68f, anchorSpace = anchor)
+                        sfxList += SfxCueItem(type = SfxType.SUB_DROP, startMs = atMs, volume = 0.68f, anchorSpace = anchor)
                     }
                     TransitionMood.ENERGETIC -> {
-                        sfxList += SfxCueItem(type = SfxType.POP, startMs = atMs + 80L, volume = 0.50f, anchorSpace = anchor)
+                        sfxList += SfxCueItem(type = SfxType.LEVEL_UP_FANFARE, startMs = atMs + 60L, volume = 0.42f, anchorSpace = anchor)
                     }
                     TransitionMood.TECH -> {
                         sfxList += SfxCueItem(type = SfxType.GLITCH_ZAP, startMs = (atMs - 100L).coerceAtLeast(0L), volume = 0.46f, anchorSpace = anchor)
                     }
                     TransitionMood.COMEDY -> {
-                        sfxList += SfxCueItem(type = SfxType.DRAMATIC_THUD, startMs = atMs + 60L, volume = 0.55f, anchorSpace = anchor)
+                        sfxList += SfxCueItem(type = SfxType.RECORD_SCRATCH, startMs = atMs, volume = 0.52f, anchorSpace = anchor)
                     }
                     TransitionMood.CINEMATIC -> {
                         sfxList += SfxCueItem(type = SfxType.RISER, startMs = (atMs - durMs / 2L - 120L).coerceAtLeast(0L), volume = 0.42f, anchorSpace = anchor)

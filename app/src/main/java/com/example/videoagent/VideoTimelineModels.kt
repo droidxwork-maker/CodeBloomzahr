@@ -894,6 +894,8 @@ data class VideoTimelineProject(
     val progressBar: ProgressBarConfig = ProgressBarConfig(),
     val colorGrade: ColorGradeSpec = ColorGradeSpec(),
     val audioMix: AudioMixConfig = AudioMixConfig(),
+    val autoReframe: AutoReframeConfig = AutoReframeConfig(),
+    val reframeKeyframes: List<ReframeKeyframe> = emptyList(),
     val lastRenderedPath: String? = null,
     val lastRenderedAt: Long? = null,
     val updatedAt: Long = System.currentTimeMillis()
@@ -1096,6 +1098,8 @@ data class VideoTimelineProject(
             .put("progressBar", progressBar.toJson())
             .put("colorGrade", colorGrade.toJson())
             .put("audioMix", audioMix.toJson())
+            .put("autoReframe", autoReframe.toJson())
+            .put("reframeKeyframes", JSONArray().apply { reframeKeyframes.forEach { put(it.toJson()) } })
             .put("lastRenderedPath", lastRenderedPath ?: JSONObject.NULL)
             .put("lastRenderedAt", lastRenderedAt ?: JSONObject.NULL)
             .put("updatedAt", updatedAt)
@@ -1202,6 +1206,8 @@ data class VideoTimelineProject(
                 progressBar = ProgressBarConfig.fromJson(root.optJSONObject("progressBar")),
                 colorGrade = ColorGradeSpec.fromJson(root.optJSONObject("colorGrade")),
                 audioMix = AudioMixConfig.fromJson(root.optJSONObject("audioMix")),
+                autoReframe = AutoReframeConfig.fromJson(root.optJSONObject("autoReframe")),
+                reframeKeyframes = ReframeKeyframe.parseList(root.optJSONArray("reframeKeyframes")),
                 lastRenderedPath = root.optString("lastRenderedPath", "").takeIf { it.isNotBlank() && it != "null" },
                 lastRenderedAt = if (root.isNull("lastRenderedAt")) null else root.optLong("lastRenderedAt", 0L).takeIf { it > 0L },
                 updatedAt = root.optLong("updatedAt", System.currentTimeMillis())
@@ -1468,6 +1474,8 @@ data class VideoWorkspaceSummary(
     val kineticTextsCount: Int = 0,
     val colorTheme: VideoColorThemePreset = VideoColorThemePreset.NONE,
     val aspectRatio: AspectRatioPreset = AspectRatioPreset.ORIGINAL,
+    val autoReframeEnabled: Boolean = false,
+    val reframeKeyframesCount: Int = 0,
     val colorPreset: ColorFilterPreset = ColorFilterPreset.NONE,
     val musicTitle: String = "",
     val renderedOutputPath: String? = null,

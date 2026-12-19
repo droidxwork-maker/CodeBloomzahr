@@ -217,7 +217,8 @@ class VideoMotionGraphicsTests {
         )!!
         assertEquals(1, chartRes.charts.size)
         assertEquals(ChartArrowDirection.DOWN, chartRes.charts.single().resolvedArrowDirection())
-        assertTrue(chartRes.sfx.any { it.type == SfxType.DRAMATIC_THUD })
+        assertTrue(chartRes.sfx.any { it.type == SfxType.MARKER_WRITE })
+        assertTrue(chartRes.sfx.any { it.type == SfxType.SUB_DROP })
 
         val kinRes = VideoEditMacros.applyMacro(
             JSONObject()

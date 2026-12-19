@@ -37,6 +37,7 @@ import com.example.videoagent.OfflineAssetType
 import com.example.videoagent.OverlayKeyframe
 import com.example.videoagent.PoseFrameAnalysis
 import com.example.videoagent.ProgressBarConfig
+import com.example.videoagent.ReframeKeyframe
 import com.example.videoagent.SfxCueItem
 import com.example.videoagent.SfxType
 import com.example.videoagent.SpeedSegment
@@ -55,6 +56,7 @@ import com.example.videoagent.VfxOverlayItem
 import com.example.videoagent.VideoAgentProjectManager
 import com.example.videoagent.VideoAnalysisEngine
 import com.example.videoagent.VideoAudioSignalHelpers
+import com.example.videoagent.VideoAutoReframeSolver
 import com.example.videoagent.VideoColorHarmony
 import com.example.videoagent.VideoColorThemePreset
 import com.example.videoagent.VideoEditMacros
@@ -393,7 +395,8 @@ fun buildVideoAgentTools(
             executionType = ToolExecutionType.LOCAL_LIBRARY,
             inputSchema = vidSchema(
                 mapOf(
-                    "sample_count" to vidInt("Number of keyframes to sample evenly across the video (1..10, default 5).")
+                    "sample_count" to vidInt("Number of keyframes to sample evenly across the video (1..12, default 6)."),
+                    "apply_auto_reframe" to vidBool("If true, builds smoothed cut-aware face-tracking reframe keyframes from detected faces and saves them to the project timeline with auto_reframe enabled.")
                 )
             ),
             riskLevel = RiskLevel.READ_ONLY,
@@ -407,8 +410,17 @@ fun buildVideoAgentTools(
             val srcFile = File(clip.filePath)
             if (!srcFile.exists()) return vidFail(context, "Source video missing.", "Source video file missing.")
 
-            val samples = args.optInt("sample_count", 5).coerceIn(1, 10)
+            val samples = args.optInt("sample_count", 6).coerceIn(1, 12)
+            val applyAutoReframe = args.optBoolean("apply_auto_reframe", false)
             val analyses = analysisEngine.analyzeScenesWithMlKit(srcFile, samples)
+            val reframeKeyframes = VideoAutoReframeSolver.buildKeyframesFromScenes(analyses)
+            if (applyAutoReframe && reframeKeyframes.isNotEmpty()) {
+                val updated = project.copy(
+                    autoReframe = project.autoReframe.copy(enabled = true),
+                    reframeKeyframes = reframeKeyframes
+                )
+                projectManager.saveProject(updated)
+            }
 
             val keyframesJson = JSONArray().apply {
                 analyses.forEach { kf ->
@@ -502,6 +514,8 @@ fun buildVideoAgentTools(
                             .put("y_fraction", it.yFraction.toDouble())
                     } ?: JSONObject().put("name", "TOP_RIGHT").put("x_fraction", 0.78).put("y_fraction", 0.18)
                 )
+                .put("reframe_keyframes", JSONArray().apply { reframeKeyframes.forEach { put(it.toJson()) } })
+                .put("auto_reframe_applied", applyAutoReframe && reframeKeyframes.isNotEmpty())
                 .put("hands_raised_intervals", handWindowsJson)
                 .put("keyframes", keyframesJson)
 
@@ -511,7 +525,7 @@ fun buildVideoAgentTools(
                 executionId = context.executionId,
                 success = true,
                 structuredJson = out,
-                summaryForUser = "Analyzed ${analyses.size} keyframes via ML Kit ($totalFaces face(s), ${handWindows.size} hand-raise interval(s))",
+                summaryForUser = "Analyzed ${analyses.size} keyframes via ML Kit ($totalFaces face(s), ${handWindows.size} hand-raise interval(s), ${reframeKeyframes.size} reframe kf${if (applyAutoReframe) " saved" else ""})",
                 summaryForModel = out.toString(),
                 targetPathOrScope = clip.filePath
             )
@@ -885,6 +899,11 @@ fun buildVideoAgentTools(
                     "clear_speed_segments" to vidBool("If true, clears existing speed segments."),
                     "add_speed_segments" to vidArr("Array of {start_ms, end_ms, speed} (0.25..4.0, pitch-preserved WSOLA audio).", JSONObject().put("type", "object")),
                     "aspect_ratio" to vidStr("ORIGINAL, 9:16, 16:9, or 1:1."),
+                    "auto_reframe_enabled" to vidBool("Enable smooth, dead-zone damped, cut-aware face-tracking Auto Reframe when cropping (e.g. 16:9 -> 9:16)."),
+                    "auto_build_reframe_from_faces" to vidBool("If true, runs ML Kit face/scene analysis on the source clip to auto-generate smoothed reframe keyframes and enables auto_reframe."),
+                    "reframe_sample_count" to vidInt("Number of keyframes for auto_build_reframe_from_faces (4..12, default 8)."),
+                    "clear_reframe_keyframes" to vidBool("If true, clears existing face-tracking reframe keyframes before adding new ones."),
+                    "add_reframe_keyframes" to vidArr("Array of {timestamp_ms, center_x_fraction(0..1), center_y_fraction(0..1), is_scene_cut(bool)}.", JSONObject().put("type", "object")),
                     "export_resolution" to vidStr("720p or 1080p."),
                     "subtitle_style" to vidStr("VAZIRMATN_BOX, MODERN_CLEAN, YELLOW_CINEMA, MINIMAL_SHADOW, KARAOKE_POP, MARKER_HIGHLIGHT, NEON_GLOW, GRADIENT_PILL, REELS_BOLD, UNDERLINE_ACCENT, EDITORIAL_CARD, or TWO_TONE_DUO."),
                     "subtitle_animation" to vidStr("Default animation for auto-filled subtitles: NONE, FADE, POP, SLIDE_UP, SLIDE_DOWN, SLIDE_LEFT, SLIDE_RIGHT, BOUNCE, ZOOM_OUT, TYPEWRITER, BLUR_FADE, or WORD_POP."),
@@ -905,7 +924,7 @@ fun buildVideoAgentTools(
                     "clear_vfx_overlays" to vidBool("If true, clears existing luminous VFX overlays."),
                     "add_vfx_overlays" to vidArr("Array of {effect_type(GLOW_FLASH/SPARKLE_BURST/LIGHT_SWEEP/FOCUS_RING/VIGNETTE_PULSE/SPEED_LINES/CHROMATIC_GLITCH/SCANLINE_HUD/CONFETTI_BURST/NEON_BORDER_PULSE/FLOATING_PARTICLES/FILM_GRAIN/CINEMA_LETTERBOX/EMBERS_RISE/RADAR_SWEEP/LIGHT_LEAK_WARM/IMPACT_SHOCKWAVE/RAIN_STREAKS/SPOTLIGHT_DIM), start_ms, end_ms, x_fraction, y_fraction, radius_fraction(0.06..0.85), color_hex, intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
                     "clear_sfx_cues" to vidBool("If true, clears existing procedural SFX cues."),
-                    "add_sfx_cues" to vidArr("Array of {type(POP/WHOOSH/DING/SPARKLE/CLICK/BOOM_SOFT/RISER/CAMERA_SHUTTER/GLITCH_ZAP/DRAMATIC_THUD/SUCCESS_CHORD/TYPING_BURST/COUNTDOWN_BEEP/CASH_CHIME), start_ms, volume(0.05..1.5), anchor_space}.", JSONObject().put("type", "object")),
+                    "add_sfx_cues" to vidArr("Array of {type(POP/WHOOSH/DING/SPARKLE/CLICK/BOOM_SOFT/RISER/CAMERA_SHUTTER/GLITCH_ZAP/DRAMATIC_THUD/SUCCESS_CHORD/TYPING_BURST/COUNTDOWN_BEEP/CASH_CHIME/WRONG_BUZZER/MARKER_WRITE/REVERSE_WHOOSH/SUB_DROP/TAPE_STOP/RECORD_SCRATCH/HEARTBEAT/GLASS_SHATTER/SWIPE_SOFT/LEVEL_UP_FANFARE), start_ms, volume(0.05..1.5), anchor_space}.", JSONObject().put("type", "object")),
                     "color_theme" to vidStr("Unified harmony theme: NONE, CYBER_NEON, TECH_BLUE, GAMING_FIRE, EDITORIAL_WARM, LUXURY_GOLD, EMERALD_CREATOR, VIOLET_PULSE, or MINIMAL_CLEAN. Automatically syncs subtitle accent, progress bar, and macro colors."),
                     "clear_camera_moves" to vidBool("If true, clears existing digital camera moves."),
                     "add_camera_moves" to vidArr("Array of {type(PUNCH_IN_ZOOM/KEN_BURNS_DRIFT/MICRO_SHAKE/SLOW_PULL_OUT), start_ms, end_ms, zoom_amount(1.0..1.55), focus_x(0.15..0.85), focus_y(0.15..0.85), intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
@@ -1024,6 +1043,31 @@ fun buildVideoAgentTools(
             val nextAspect = if (args.has("aspect_ratio")) {
                 AspectRatioPreset.fromString(args.optString("aspect_ratio"))
             } else project.aspectRatio
+            var nextAutoReframe = if (args.has("auto_reframe_enabled")) {
+                project.autoReframe.copy(enabled = args.optBoolean("auto_reframe_enabled", project.autoReframe.enabled))
+            } else project.autoReframe
+            val reframeKeyframes = if (args.optBoolean("clear_reframe_keyframes", false)) {
+                mutableListOf()
+            } else project.reframeKeyframes.toMutableList()
+            args.optJSONArray("add_reframe_keyframes")?.let { rfArr ->
+                for (i in 0 until rfArr.length()) {
+                    val o = rfArr.optJSONObject(i) ?: continue
+                    reframeKeyframes += ReframeKeyframe.fromJson(o)
+                }
+            }
+            if (args.optBoolean("auto_build_reframe_from_faces", false)) {
+                val sampleCount = args.optInt("reframe_sample_count", 8).coerceIn(4, 12)
+                val analyses = analysisEngine.analyzeScenesWithMlKit(File(clip.filePath), sampleCount)
+                val generated = VideoAutoReframeSolver.buildKeyframesFromScenes(analyses, nextAutoReframe)
+                if (generated.isNotEmpty()) {
+                    reframeKeyframes.clear()
+                    reframeKeyframes += generated
+                    nextAutoReframe = nextAutoReframe.copy(enabled = true)
+                }
+            }
+            val smoothedReframeKeyframes = if (reframeKeyframes.size > 1) {
+                VideoAutoReframeSolver.smoothKeyframes(reframeKeyframes, nextAutoReframe)
+            } else reframeKeyframes
             val nextRes = if (args.has("export_resolution")) {
                 if (args.optString("export_resolution").contains("720")) "720p" else "1080p"
             } else project.exportResolution
@@ -1188,12 +1232,22 @@ fun buildVideoAgentTools(
                         dimOnStamp = cObj.optBoolean("dim_on_stamp", true)
                     )
                     if (autoAttachSfx) {
+                        val stampType = CalloutStateStamp.fromString(cObj.optString("stamp_type", "NONE"))
                         val cueType = when (anim) {
-                            AnimationPreset.SLIDE_LEFT, AnimationPreset.SLIDE_RIGHT, AnimationPreset.SLIDE_UP, AnimationPreset.SLIDE_DOWN -> SfxType.WHOOSH
-                            AnimationPreset.TYPEWRITER -> SfxType.CLICK
+                            AnimationPreset.SLIDE_LEFT, AnimationPreset.SLIDE_RIGHT, AnimationPreset.SLIDE_UP, AnimationPreset.SLIDE_DOWN -> SfxType.SWIPE_SOFT
+                            AnimationPreset.TYPEWRITER -> SfxType.TYPING_BURST
+                            AnimationPreset.STAMP_SLAM -> SfxType.DRAMATIC_THUD
+                            AnimationPreset.DRAW_ON -> SfxType.MARKER_WRITE
                             else -> SfxType.DING
                         }
                         autoSfxQueue += SfxCueItem(type = cueType, startMs = s, volume = 0.42f, anchorSpace = anchor)
+                        if (stampType == CalloutStateStamp.REJECT_X || stampType == CalloutStateStamp.STRIKETHROUGH) {
+                            val stampAt = (if (cObj.has("stamp_at_ms") && !cObj.isNull("stamp_at_ms")) cObj.optLong("stamp_at_ms", 0L) else s + cObj.optLong("stamp_delay_ms", 1200L)).coerceAtLeast(s)
+                            autoSfxQueue += SfxCueItem(type = SfxType.WRONG_BUZZER, startMs = stampAt, volume = 0.48f, anchorSpace = anchor)
+                        } else if (stampType == CalloutStateStamp.APPROVE_CHECK) {
+                            val stampAt = (if (cObj.has("stamp_at_ms") && !cObj.isNull("stamp_at_ms")) cObj.optLong("stamp_at_ms", 0L) else s + cObj.optLong("stamp_delay_ms", 1200L)).coerceAtLeast(s)
+                            autoSfxQueue += SfxCueItem(type = SfxType.DING, startMs = stampAt, volume = 0.40f, anchorSpace = anchor)
+                        }
                     }
                 }
             }
@@ -1256,15 +1310,16 @@ fun buildVideoAgentTools(
                     )
                     if (autoAttachSfx) {
                         val sfxType = when (type) {
-                            VfxEffectType.SPARKLE_BURST, VfxEffectType.GLOW_FLASH, VfxEffectType.CONFETTI_BURST -> SfxType.SPARKLE
+                            VfxEffectType.SPARKLE_BURST, VfxEffectType.GLOW_FLASH -> SfxType.SPARKLE
+                            VfxEffectType.CONFETTI_BURST -> SfxType.LEVEL_UP_FANFARE
                             VfxEffectType.LIGHT_SWEEP, VfxEffectType.SPEED_LINES -> SfxType.WHOOSH
-                            VfxEffectType.VIGNETTE_PULSE, VfxEffectType.CINEMA_LETTERBOX -> SfxType.BOOM_SOFT
+                            VfxEffectType.VIGNETTE_PULSE, VfxEffectType.CINEMA_LETTERBOX -> SfxType.HEARTBEAT
                             VfxEffectType.CHROMATIC_GLITCH, VfxEffectType.SCANLINE_HUD -> SfxType.GLITCH_ZAP
                             VfxEffectType.FOCUS_RING, VfxEffectType.NEON_BORDER_PULSE -> SfxType.DING
                             VfxEffectType.FLOATING_PARTICLES, VfxEffectType.FILM_GRAIN, VfxEffectType.RAIN_STREAKS, VfxEffectType.LIGHT_LEAK_WARM, VfxEffectType.EMBERS_RISE -> null
-                            VfxEffectType.IMPACT_SHOCKWAVE -> SfxType.BOOM_SOFT
-                            VfxEffectType.RADAR_SWEEP -> SfxType.CLICK
-                            VfxEffectType.SPOTLIGHT_DIM -> SfxType.POP
+                            VfxEffectType.IMPACT_SHOCKWAVE -> SfxType.SUB_DROP
+                            VfxEffectType.RADAR_SWEEP -> SfxType.COUNTDOWN_BEEP
+                            VfxEffectType.SPOTLIGHT_DIM -> SfxType.REVERSE_WHOOSH
                         }
                         if (sfxType != null) {
                             autoSfxQueue += SfxCueItem(type = sfxType, startMs = s, volume = 0.45f, anchorSpace = anchor)
@@ -1317,12 +1372,19 @@ fun buildVideoAgentTools(
                         anchorSpace = anchor
                     )
                     if (autoAttachSfx) {
-                        autoSfxQueue += SfxCueItem(type = SfxType.WHOOSH, startMs = (atMs - durMs / 2L).coerceAtLeast(0L), volume = 0.50f, anchorSpace = anchor)
+                        autoSfxQueue += SfxCueItem(
+                            type = if (mood == TransitionMood.CLEAN) SfxType.SWIPE_SOFT else SfxType.REVERSE_WHOOSH,
+                            startMs = (atMs - durMs / 2L).coerceAtLeast(0L),
+                            volume = 0.50f,
+                            anchorSpace = anchor
+                        )
                         when (mood) {
-                            TransitionMood.EPIC -> autoSfxQueue += SfxCueItem(type = SfxType.BOOM_SOFT, startMs = atMs, volume = 0.62f, anchorSpace = anchor)
+                            TransitionMood.EPIC -> autoSfxQueue += SfxCueItem(type = SfxType.SUB_DROP, startMs = atMs, volume = 0.64f, anchorSpace = anchor)
+                            TransitionMood.ENERGETIC -> autoSfxQueue += SfxCueItem(type = SfxType.LEVEL_UP_FANFARE, startMs = atMs + 40L, volume = 0.40f, anchorSpace = anchor)
                             TransitionMood.TECH -> autoSfxQueue += SfxCueItem(type = SfxType.GLITCH_ZAP, startMs = atMs, volume = 0.44f, anchorSpace = anchor)
-                            TransitionMood.COMEDY -> autoSfxQueue += SfxCueItem(type = SfxType.DRAMATIC_THUD, startMs = atMs + 40L, volume = 0.50f, anchorSpace = anchor)
-                            else -> Unit
+                            TransitionMood.COMEDY -> autoSfxQueue += SfxCueItem(type = SfxType.RECORD_SCRATCH, startMs = atMs, volume = 0.50f, anchorSpace = anchor)
+                            TransitionMood.CINEMATIC -> autoSfxQueue += SfxCueItem(type = SfxType.RISER, startMs = (atMs - durMs / 2L - 100L).coerceAtLeast(0L), volume = 0.40f, anchorSpace = anchor)
+                            TransitionMood.CLEAN -> Unit
                         }
                     }
                 }
@@ -1371,7 +1433,19 @@ fun buildVideoAgentTools(
             args.optJSONArray("add_shapes")?.let { shArr ->
                 for (i in 0 until shArr.length()) {
                     val o = shArr.optJSONObject(i) ?: continue
-                    shapes += DrawOnShapeItem.fromJson(o)
+                    val shape = DrawOnShapeItem.fromJson(o)
+                    shapes += shape
+                    if (autoAttachSfx) {
+                        val sfxType = when (shape.shapeType) {
+                            DrawOnShapeType.CROSS_OUT_X, DrawOnShapeType.STRIKETHROUGH -> SfxType.WRONG_BUZZER
+                            DrawOnShapeType.HEARTBEAT_PULSE -> SfxType.HEARTBEAT
+                            DrawOnShapeType.WARNING_TRIANGLE -> SfxType.COUNTDOWN_BEEP
+                            DrawOnShapeType.CHECKMARK -> SfxType.DING
+                            DrawOnShapeType.PLUS_BURST -> SfxType.SPARKLE
+                            else -> SfxType.MARKER_WRITE
+                        }
+                        autoSfxQueue += SfxCueItem(type = sfxType, startMs = shape.startMs, volume = 0.44f, anchorSpace = shape.anchorSpace)
+                    }
                 }
             }
 
@@ -1504,7 +1578,9 @@ fun buildVideoAgentTools(
                 kineticTexts = kineticTexts,
                 progressBar = nextProgressBar,
                 colorGrade = nextColor,
-                audioMix = nextMix
+                audioMix = nextMix,
+                autoReframe = nextAutoReframe,
+                reframeKeyframes = smoothedReframeKeyframes
             )
             projectManager.saveProject(updatedProject)
 
@@ -1531,6 +1607,8 @@ fun buildVideoAgentTools(
                 .put("progress_bar_enabled", nextProgressBar.enabled)
                 .put("progress_bar_effective_color_hex", VideoColorHarmony.resolveProgressBarColor(updatedProject))
                 .put("aspect_ratio", nextAspect.name)
+                .put("auto_reframe_enabled", nextAutoReframe.enabled)
+                .put("reframe_keyframes_count", smoothedReframeKeyframes.size)
                 .put("color_preset", nextColor.preset.name)
                 .put("music_title", nextMix.musicTitle)
                 .put("auto_duck_on_speech", nextMix.autoDuckOnSpeech)

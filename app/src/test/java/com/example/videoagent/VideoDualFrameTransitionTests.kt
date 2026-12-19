@@ -147,8 +147,8 @@ class VideoDualFrameTransitionTests {
         val e = epic!!
         assertEquals(TransitionType.CIRCLE_CAROUSEL_LEFT, e.transitions.single().type)
         assertEquals(TransitionMood.EPIC, e.transitions.single().mood)
-        assertTrue(e.sfx.any { it.type == SfxType.WHOOSH })
-        assertTrue(e.sfx.any { it.type == SfxType.BOOM_SOFT })
+        assertTrue(e.sfx.any { it.type == SfxType.REVERSE_WHOOSH })
+        assertTrue(e.sfx.any { it.type == SfxType.SUB_DROP })
         assertEquals(CameraMoveType.MICRO_SHAKE, e.cameraMoves.single().type)
         assertEquals("بخش اول", e.callouts.single().text)
 
@@ -171,7 +171,7 @@ class VideoDualFrameTransitionTests {
                 .put("transition_type", "POLAROID_SWIPE")
                 .put("mood", "COMEDY")
         )!!
-        assertTrue(comedy.sfx.any { it.type == SfxType.DRAMATIC_THUD })
+        assertTrue(comedy.sfx.any { it.type == SfxType.RECORD_SCRATCH })
         assertEquals(CameraMoveType.PUNCH_IN_ZOOM, comedy.cameraMoves.single().type)
     }
 

@@ -523,6 +523,8 @@ class VideoAgentProjectManager(
             kineticTextsCount = project.kineticTexts.size,
             colorTheme = project.colorTheme,
             aspectRatio = project.aspectRatio,
+            autoReframeEnabled = project.autoReframe.enabled,
+            reframeKeyframesCount = project.reframeKeyframes.size,
             colorPreset = project.colorGrade.preset,
             musicTitle = project.audioMix.musicTitle,
             renderedOutputPath = if (renderedExists) project.lastRenderedPath else null,

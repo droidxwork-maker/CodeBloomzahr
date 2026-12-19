@@ -78,12 +78,23 @@ class VideoTransitionSnapshotCache {
                 val outRaw = decodeFrameSafe(retriever, outSrcMs)
                 val inRaw = if (kotlin.math.abs(inSrcMs - outSrcMs) < 35L) null else decodeFrameSafe(retriever, inSrcMs)
 
-                val outCropped = outRaw?.let { cropToTarget(it, snapW, snapH) }
+                val outFocal = VideoAutoReframeSolver.evaluateCenterAt(
+                    keyframes = project.reframeKeyframes,
+                    config = project.autoReframe,
+                    timestampMs = outSrcMs
+                )
+                val inFocal = VideoAutoReframeSolver.evaluateCenterAt(
+                    keyframes = project.reframeKeyframes,
+                    config = project.autoReframe,
+                    timestampMs = inSrcMs
+                )
+
+                val outCropped = outRaw?.let { cropToTarget(it, snapW, snapH, outFocal.first, outFocal.second) }
                 if (outRaw != null && outRaw !== outCropped && !outRaw.isRecycled) outRaw.recycle()
 
                 val inCropped = when {
                     inRaw != null -> {
-                        val c = cropToTarget(inRaw, snapW, snapH)
+                        val c = cropToTarget(inRaw, snapW, snapH, inFocal.first, inFocal.second)
                         if (inRaw !== c && !inRaw.isRecycled) inRaw.recycle()
                         c
                     }
@@ -123,16 +134,27 @@ class VideoTransitionSnapshotCache {
         }
     }
 
-    private fun cropToTarget(src: Bitmap, targetW: Int, targetH: Int): Bitmap {
+    private fun cropToTarget(
+        src: Bitmap,
+        targetW: Int,
+        targetH: Int,
+        centerXFraction: Float = 0.5f,
+        centerYFraction: Float = 0.5f
+    ): Bitmap {
         if (src.width == targetW && src.height == targetH) return src
         val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val scale = max(targetW.toFloat() / src.width.toFloat(), targetH.toFloat() / src.height.toFloat())
-        val dx = (targetW - src.width * scale) * 0.5f
-        val dy = (targetH - src.height * scale) * 0.5f
+        val crop = VideoAutoReframeSolver.computeCropTransform(
+            srcWidth = src.width,
+            srcHeight = src.height,
+            outWidth = targetW,
+            outHeight = targetH,
+            centerXFraction = centerXFraction,
+            centerYFraction = centerYFraction
+        )
         val matrix = Matrix().apply {
-            setScale(scale, scale)
-            postTranslate(dx, dy)
+            setScale(crop.canvasScale, crop.canvasScale)
+            postTranslate(crop.canvasDx, crop.canvasDy)
         }
         canvas.drawBitmap(src, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         return out

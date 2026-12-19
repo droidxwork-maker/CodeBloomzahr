@@ -370,21 +370,26 @@ class VideoRenderEngine(
                 val canvas = Canvas(outBitmap)
                 canvas.drawColor(Color.BLACK)
 
-                val scale = max(
-                    bundle.outputWidth.toFloat() / rawFrame.width.toFloat(),
-                    bundle.outputHeight.toFloat() / rawFrame.height.toFloat()
+                val (focalX, focalY) = VideoAutoReframeSolver.evaluateCenterAt(
+                    keyframes = project.reframeKeyframes,
+                    config = project.autoReframe,
+                    timestampMs = sourceMs
                 )
-                val scaledW = rawFrame.width * scale
-                val scaledH = rawFrame.height * scale
-                val dx = (bundle.outputWidth - scaledW) * 0.5f
-                val dy = (bundle.outputHeight - scaledH) * 0.5f
+                val crop = VideoAutoReframeSolver.computeCropTransform(
+                    srcWidth = rawFrame.width,
+                    srcHeight = rawFrame.height,
+                    outWidth = bundle.outputWidth,
+                    outHeight = bundle.outputHeight,
+                    centerXFraction = focalX,
+                    centerYFraction = focalY
+                )
                 val activeCam = bundle.cameraMoves.lastOrNull { clampedOutMs in it.startMs..it.endMs }
                 val camPose = activeCam?.let {
                     evaluateCameraMoveAt(it.item, clampedOutMs, it.startMs, it.endMs)
                 }
                 val matrix = Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(dx, dy)
+                    setScale(crop.canvasScale, crop.canvasScale)
+                    postTranslate(crop.canvasDx, crop.canvasDy)
                     if (camPose != null) {
                         val cx = bundle.outputWidth * 0.5f
                         val cy = bundle.outputHeight * 0.5f
@@ -498,6 +503,31 @@ class VideoRenderEngine(
                         sliceEffects += SpeedChangeEffect(slice.speed)
                     }
                     sliceEffects.addAll(colorEffects)
+                    // Pre-Presentation Auto-Reframe pan: MUST run before LAYOUT_SCALE_TO_FIT_WITH_CROP
+                    // so off-center speaker pixels are translated inside the crop window with zero black bars.
+                    val (dispW, dispH) = VideoAutoReframeSolver.resolveDisplayDimensions(clip)
+                    if (project.autoReframe.enabled &&
+                        project.reframeKeyframes.isNotEmpty() &&
+                        VideoAutoReframeSolver.isCropRequired(dispW, dispH, bundle.outputWidth, bundle.outputHeight)
+                    ) {
+                        val sliceSrcStartMs = slice.sourceStartMs
+                        val sliceSpeed = slice.speed
+                        val reframeFrames = project.reframeKeyframes
+                        val reframeCfg = project.autoReframe
+                        val outW = bundle.outputWidth
+                        val outH = bundle.outputHeight
+                        sliceEffects += MatrixTransformation { presentationTimeUs ->
+                            val localMs = (presentationTimeUs / 1000L).coerceAtLeast(0L)
+                            val sourceMs = sliceSrcStartMs + (localMs * sliceSpeed).roundToLong()
+                            val (fx, fy) = VideoAutoReframeSolver.evaluateCenterAt(reframeFrames, reframeCfg, sourceMs)
+                            val crop = VideoAutoReframeSolver.computeCropTransform(dispW, dispH, outW, outH, fx, fy)
+                            Matrix().apply {
+                                if (abs(crop.prePresentationNdcTx) > 0.0005f || abs(crop.prePresentationNdcTy) > 0.0005f) {
+                                    postTranslate(crop.prePresentationNdcTx, crop.prePresentationNdcTy)
+                                }
+                            }
+                        }
+                    }
                     sliceEffects += presentation
                     if (bundle.cameraMoves.isNotEmpty()) {
                         val sliceBaseMs = slice.outputStartMs
