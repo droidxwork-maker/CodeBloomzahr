@@ -126,6 +126,48 @@ object VideoVisionGridHelpers {
         }
     }
 
+    /**
+     * Packs up to 4 rendered composite preview frames onto a single gridded QA contact sheet JPEG
+     * so the Vision AI can verify pacing, color harmony, overlap, and safe zones in one API call.
+     */
+    suspend fun renderBatchPreviewContactSheet(
+        tilesWithTimestamps: List<Pair<Long, File>>,
+        outputJpegFile: File,
+        maxTileWidth: Int = 560
+    ): Result<List<Long>> = withContext(Dispatchers.IO) {
+        val loaded = mutableListOf<Pair<Long, Bitmap>>()
+        try {
+            for ((tsMs, file) in tilesWithTimestamps.take(4)) {
+                if (!file.exists()) continue
+                val raw = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: continue
+                val scale = if (raw.width > maxTileWidth) maxTileWidth.toFloat() / raw.width.toFloat() else 1f
+                val scaled = if (scale < 0.99f) {
+                    Bitmap.createScaledBitmap(
+                        raw,
+                        max(160, (raw.width * scale).roundToInt()),
+                        max(160, (raw.height * scale).roundToInt()),
+                        true
+                    ).also { if (it !== raw) raw.recycle() }
+                } else raw
+                loaded += tsMs to scaled
+            }
+            if (loaded.isEmpty()) {
+                return@withContext Result.failure(IllegalStateException("No preview frame files available for batch QA contact sheet."))
+            }
+            val composed = composeGridStripBitmap(loaded, emptyMap())
+            outputJpegFile.parentFile?.mkdirs()
+            FileOutputStream(outputJpegFile).use { fos ->
+                composed.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+            }
+            composed.recycle()
+            Result.success(loaded.map { it.first })
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            loaded.forEach { runCatching { if (!it.second.isRecycled) it.second.recycle() } }
+        }
+    }
+
     private fun composeGridStripBitmap(
         tiles: List<Pair<Long, Bitmap>>,
         hintsByTimestampMs: Map<Long, GridFrameTileHint>
@@ -269,6 +311,7 @@ object VideoVisionGridHelpers {
             Mode: $mode.
             Transcript/Story context: ${transcriptContext.ifBlank { "(none)" }}
             Specific director question: ${userFocusQuestion.ifBlank { "Analyze visible subject, gestures, embedded gameplay/PIP frames, text, and best overlay placement." }}
+            ${if (mode.contains("QA") || mode == "PREVIEW") "QA CHECKLIST: Flag any subtitle/callout overlap over the speaker's face, RTL alignment clipping, mismatched progress bar vs subtitle color harmony, excessive clutter, or graphics placed inside Reels/Shorts right-edge UI buttons (x > 0.86, y > 0.45) or bottom UI area (y > 0.87) inside preview_qa_issues." else ""}
 
             Return ONLY valid JSON with these exact keys:
             {

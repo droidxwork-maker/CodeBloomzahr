@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.ai.providers.VisionProtocolHelpers
 import com.example.ai.providers.VisionServiceType
+import com.example.videoagent.AnimatedCounterItem
 import com.example.videoagent.AnimationPreset
+import com.example.videoagent.CameraMoveItem
+import com.example.videoagent.CameraMoveType
 import com.example.videoagent.IconBackdropShape
 import com.example.videoagent.IconOverlayItem
 import com.example.videoagent.OverlayKeyframe
@@ -15,8 +18,11 @@ import com.example.videoagent.SubtitleSegment
 import com.example.videoagent.SubtitleStylePreset
 import com.example.videoagent.SubtitleWordTiming
 import com.example.videoagent.TextCalloutItem
+import com.example.videoagent.TransitionCueItem
+import com.example.videoagent.TransitionType
 import com.example.videoagent.VfxEffectType
 import com.example.videoagent.VfxOverlayItem
+import com.example.videoagent.VideoColorThemePreset
 import com.example.videoagent.VideoEditingPlaybookRepository
 import com.example.videoagent.VideoSourceClip
 import com.example.videoagent.VideoTimelineProject
@@ -195,5 +201,91 @@ class ExampleRobolectricTest {
     )!!
     assertTrue(parsed.getBoolean("worthy_to_edit"))
     assertEquals("Speaker raises both hands", parsed.getString("scene_summary"))
+  }
+
+  @Test
+  fun videoAgentV2_themeCameraTransitionsCountersAnd11Playbooks() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    val project = VideoTimelineProject(
+        projectId = "proj_v2_studio",
+        conversationId = "conv_v2_studio",
+        sourceClip = VideoSourceClip(
+            fileName = "demo.mp4",
+            filePath = "/tmp/demo.mp4",
+            durationMs = 20_000L,
+            width = 1080,
+            height = 1920
+        ),
+        colorTheme = VideoColorThemePreset.VIOLET_PULSE,
+        progressBar = ProgressBarConfig(enabled = true, position = "TOP", colorHex = "#A855F7", autoSyncColor = true),
+        vfxOverlays = listOf(
+            VfxOverlayItem(effectType = VfxEffectType.SPEED_LINES, startMs = 500L, endMs = 1500L),
+            VfxOverlayItem(effectType = VfxEffectType.CINEMA_LETTERBOX, startMs = 0L, endMs = 20000L, intensity = 0.7f)
+        ),
+        sfxCues = listOf(
+            SfxCueItem(type = SfxType.RISER, startMs = 200L),
+            SfxCueItem(type = SfxType.CASH_CHIME, startMs = 4500L)
+        ),
+        cameraMoves = listOf(
+            CameraMoveItem(type = CameraMoveType.KEN_BURNS_DRIFT, startMs = 0L, endMs = 5000L, zoomAmount = 1.12f)
+        ),
+        transitions = listOf(
+            TransitionCueItem(type = TransitionType.WHIP_PAN_LEFT, atMs = 5000L, durationMs = 360, colorHex = "#A855F7")
+        ),
+        counters = listOf(
+            AnimatedCounterItem(startValue = 0.0, targetValue = 499.0, prefix = "$", label = "Price", startMs = 4000L, endMs = 6500L)
+        )
+    )
+    val decoded = VideoTimelineProject.fromJsonString(project.toJsonString())!!
+    assertEquals(VideoColorThemePreset.VIOLET_PULSE, decoded.colorTheme)
+    assertTrue(decoded.progressBar.autoSyncColor)
+    assertEquals(2, decoded.vfxOverlays.size)
+    assertEquals(VfxEffectType.SPEED_LINES, decoded.vfxOverlays[0].effectType)
+    assertEquals(VfxEffectType.CINEMA_LETTERBOX, decoded.vfxOverlays[1].effectType)
+    assertEquals(SfxType.RISER, decoded.sfxCues[0].type)
+    assertEquals(SfxType.CASH_CHIME, decoded.sfxCues[1].type)
+    assertEquals(CameraMoveType.KEN_BURNS_DRIFT, decoded.cameraMoves.single().type)
+    assertEquals(TransitionType.WHIP_PAN_LEFT, decoded.transitions.single().type)
+    assertEquals("$", decoded.counters.single().prefix)
+    assertEquals(499.0, decoded.counters.single().targetValue, 0.01)
+
+    // Verify all 11 English playbooks load from real Android assets
+    val playbookRepo = VideoEditingPlaybookRepository(context.assets)
+    val playbooks = playbookRepo.listPlaybooks()
+    assertEquals("Expected 11 bundled playbooks", 11, playbooks.size)
+    assertTrue(playbooks.any { it.id == "visual_harmony_and_pacing" })
+    playbooks.forEach { pb ->
+        val md = playbookRepo.readPlaybookMarkdown(pb.id)
+        assertTrue("Playbook ${pb.id} markdown should not be blank", !md.isNullOrBlank())
+    }
+
+    // Verify studio macros expand cleanly using real Android org.json.JSONObject
+    val hook = com.example.videoagent.VideoEditMacros.applyMacro(
+        org.json.JSONObject().put("macro", "hook_slam").put("start_ms", 0).put("end_ms", 2000).put("title", "Big Reveal")
+    )!!
+    assertEquals(1, hook.callouts.size)
+    assertEquals(1, hook.cameraMoves.size)
+    assertEquals(1, hook.vfx.size)
+    assertEquals(1, hook.sfx.size)
+    assertEquals(1, hook.omitSubtitleRanges.size)
+
+    val vs = com.example.videoagent.VideoEditMacros.applyMacro(
+        org.json.JSONObject().put("macro", "vs_battle_card").put("start_ms", 1000).put("end_ms", 3500).put("left_label", "GPT").put("right_label", "Claude")
+    )!!
+    assertEquals(3, vs.callouts.size)
+    assertEquals(2, vs.sfx.size)
+
+    val rating = com.example.videoagent.VideoEditMacros.applyMacro(
+        org.json.JSONObject().put("macro", "star_rating_meter").put("start_ms", 4000).put("end_ms", 6500).put("score", 9.5)
+    )!!
+    assertEquals(1, rating.counters.size)
+    assertEquals(SfxType.SUCCESS_CHORD, rating.sfx.single().type)
+
+    val chapter = com.example.videoagent.VideoEditMacros.applyMacro(
+        org.json.JSONObject().put("macro", "chapter_title_card").put("start_ms", 7000).put("end_ms", 9000).put("title", "Part 2").put("chapter_number", "02")
+    )!!
+    assertEquals(1, chapter.transitions.size)
+    assertEquals("02", chapter.callouts.single().badgeNumber)
   }
 }

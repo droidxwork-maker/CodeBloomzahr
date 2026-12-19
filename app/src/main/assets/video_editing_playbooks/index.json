@@ -1,6 +1,12 @@
 {
-  "version": "1.0",
+  "version": "2.0",
   "playbooks": [
+    {
+      "id": "visual_harmony_and_pacing",
+      "title": "Visual Harmony, Color Sync & Pacing (Master)",
+      "best_for": "Mandatory master guide for color theme selection, progress bar ↔ subtitle color sync, anti-clutter budget, Reels UI safe zones, and moment-to-effect decisions.",
+      "triggers": ["theme", "color", "harmony", "progress", "style", "pacing", "transition", "effect", "رنگ", "هماهنگی", "ترانزیشن", "افکت", "نوار پیشرفت"]
+    },
     {
       "id": "tech_comparison",
       "title": "Tech & AI Model Comparison",
@@ -30,6 +36,36 @@
       "title": "Storytelling & Podcast Clips",
       "best_for": "Calm, restrained editorial edits for interviews, opinions, and emotional stories.",
       "triggers": ["story", "podcast", "interview", "talk", "opinion", "پادکست", "داستان", "مصاحبه"]
+    },
+    {
+      "id": "product_review_unboxing",
+      "title": "Product Review & Unboxing",
+      "best_for": "Gadgets, hardware, fashion, price reveals, spec callouts, close-up spotlights, and final ratings.",
+      "triggers": ["unbox", "product", "price", "buy", "worth", "review", "spec", "آنباکس", "محصول", "بررسی", "قیمت"]
+    },
+    {
+      "id": "top_list_countdown",
+      "title": "Top-List & Countdown",
+      "best_for": "Numbered rankings (Top 5, Top 10), countdown beeps, chapter wipes, and #1 hype reveals.",
+      "triggers": ["top", "best", "rank", "countdown", "list", "number", "بهترین", "برترین", "شماره", "لیست"]
+    },
+    {
+      "id": "news_fast_cut",
+      "title": "News, Updates & Fast-Cut",
+      "best_for": "Breaking news, tech announcements, stats counters, lower-third headlines, and crisp wipes.",
+      "triggers": ["news", "breaking", "update", "launch", "announce", "خبر", "آپدیت", "معرفی", "جدید"]
+    },
+    {
+      "id": "comedy_punchline",
+      "title": "Comedy, Meme & Punchline",
+      "best_for": "Punchline zooms, micro shake, anime speed lines, dramatic thud hits, and clean setup timing.",
+      "triggers": ["funny", "meme", "joke", "comedy", "laugh", "fail", "طنز", "خنده", "شوخی", "میم"]
+    },
+    {
+      "id": "cinematic_vlog",
+      "title": "Cinematic Vlog & Travel",
+      "best_for": "Warm color grades, letterbox bars, slow Ken Burns drift, film grain, and soft cross-dissolves.",
+      "triggers": ["vlog", "travel", "cinema", "aesthetic", "mood", "trip", "ولاگ", "سفر", "سینمایی"]
     }
   ]
 }

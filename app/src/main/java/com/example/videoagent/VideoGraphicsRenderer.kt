@@ -1224,6 +1224,9 @@ class VideoGraphicsRenderer(
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = grad }
                 canvas.drawRect(0f, 0f, w, h, paint)
             }
+            else -> {
+                VideoVfxRendererExtras.drawExtraVfx(canvas, w, h, vfx, p, bell, accent, intensity)
+            }
         }
     }
 

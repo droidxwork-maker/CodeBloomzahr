@@ -26,6 +26,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbAdjustment
@@ -103,6 +104,23 @@ class VideoRenderEngine(
         val endMs: Long
     )
 
+    data class ResolvedCameraMove(
+        val item: CameraMoveItem,
+        val startMs: Long,
+        val endMs: Long
+    )
+
+    data class ResolvedTransition(
+        val item: TransitionCueItem,
+        val atMs: Long
+    )
+
+    data class ResolvedCounter(
+        val item: AnimatedCounterItem,
+        val startMs: Long,
+        val endMs: Long
+    )
+
     /**
      * Lazy bounded LRU bitmap cache for image overlays so 16+ overlays never sit in RAM at once.
      */
@@ -158,6 +176,9 @@ class VideoRenderEngine(
         val callouts: List<ResolvedTextCallout>,
         val icons: List<ResolvedIconOverlay>,
         val vfxOverlays: List<ResolvedVfxOverlay>,
+        val cameraMoves: List<ResolvedCameraMove>,
+        val transitions: List<ResolvedTransition>,
+        val counters: List<ResolvedCounter>,
         val sfxCues: List<Pair<Long, SfxCueItem>>,
         val subtitleStyle: SubtitleStylePreset,
         val progressBar: ProgressBarConfig,
@@ -203,6 +224,28 @@ class VideoRenderEngine(
                 ?: return@mapNotNull null
             ResolvedVfxOverlay(item, interval.startMs, interval.endMs)
         }
+        val cameraMoves = project.cameraMoves.mapNotNull { item ->
+            if (item.type == CameraMoveType.NONE) return@mapNotNull null
+            val interval = project.resolveInterval(item.startMs, item.endMs, item.anchorSpace, slices)
+                ?: return@mapNotNull null
+            ResolvedCameraMove(item, interval.startMs, interval.endMs)
+        }
+        val transitions = project.transitions.mapNotNull { cue ->
+            if (cue.type == TransitionType.NONE) return@mapNotNull null
+            val half = max(90L, cue.durationMs.toLong() / 2L)
+            val interval = project.resolveInterval(
+                (cue.atMs - half).coerceAtLeast(0L),
+                cue.atMs + half,
+                cue.anchorSpace,
+                slices
+            ) ?: return@mapNotNull null
+            ResolvedTransition(cue, (interval.startMs + interval.endMs) / 2L)
+        }
+        val counters = project.counters.mapNotNull { item ->
+            val interval = project.resolveInterval(item.startMs, item.endMs, item.anchorSpace, slices)
+                ?: return@mapNotNull null
+            ResolvedCounter(item, interval.startMs, interval.endMs)
+        }
         val sfx = project.sfxCues.mapNotNull { cue ->
             val mapped = project.resolveInterval(
                 cue.startMs,
@@ -212,6 +255,9 @@ class VideoRenderEngine(
             ) ?: return@mapNotNull null
             mapped.startMs to cue
         }
+        val syncedProgressBar = project.progressBar.copy(
+            colorHex = VideoColorHarmony.resolveProgressBarColor(project)
+        )
         return ResolvedOverlayBundle(
             outputWidth = outW,
             outputHeight = outH,
@@ -221,9 +267,12 @@ class VideoRenderEngine(
             callouts = callouts,
             icons = icons,
             vfxOverlays = vfx,
+            cameraMoves = cameraMoves,
+            transitions = transitions,
+            counters = counters,
             sfxCues = sfx,
             subtitleStyle = project.subtitleStyle,
-            progressBar = project.progressBar
+            progressBar = syncedProgressBar
         )
     }
 
@@ -274,9 +323,25 @@ class VideoRenderEngine(
                 val scaledH = rawFrame.height * scale
                 val dx = (bundle.outputWidth - scaledW) * 0.5f
                 val dy = (bundle.outputHeight - scaledH) * 0.5f
+                val activeCam = bundle.cameraMoves.lastOrNull { clampedOutMs in it.startMs..it.endMs }
+                val camPose = activeCam?.let {
+                    evaluateCameraMoveAt(it.item, clampedOutMs, it.startMs, it.endMs)
+                }
                 val matrix = Matrix().apply {
                     setScale(scale, scale)
                     postTranslate(dx, dy)
+                    if (camPose != null) {
+                        val cx = bundle.outputWidth * 0.5f
+                        val cy = bundle.outputHeight * 0.5f
+                        postScale(camPose.scale, camPose.scale, cx, cy)
+                        if (abs(camPose.rotationDegrees) > 0.05f) {
+                            postRotate(camPose.rotationDegrees, cx, cy)
+                        }
+                        postTranslate(
+                            camPose.offsetXFraction * bundle.outputWidth,
+                            camPose.offsetYFraction * bundle.outputHeight
+                        )
+                    }
                 }
 
                 val framePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -379,6 +444,23 @@ class VideoRenderEngine(
                     }
                     sliceEffects.addAll(colorEffects)
                     sliceEffects += presentation
+                    if (bundle.cameraMoves.isNotEmpty()) {
+                        val sliceBaseMs = slice.outputStartMs
+                        sliceEffects += MatrixTransformation { presentationTimeUs ->
+                            val timelineMs = sliceBaseMs + (presentationTimeUs / 1000L)
+                            val activeCam = bundle.cameraMoves.lastOrNull { timelineMs in it.startMs..it.endMs }
+                            val m = Matrix()
+                            if (activeCam != null) {
+                                val pose = evaluateCameraMoveAt(activeCam.item, timelineMs, activeCam.startMs, activeCam.endMs)
+                                m.postScale(pose.scale, pose.scale)
+                                if (abs(pose.rotationDegrees) > 0.05f) {
+                                    m.postRotate(-pose.rotationDegrees)
+                                }
+                                m.postTranslate(pose.offsetXFraction * 2f, -pose.offsetYFraction * 2f)
+                            }
+                            m
+                        }
+                    }
                     sliceEffects += OverlayEffect(listOf(itemOverlay))
                     EditedMediaItem.Builder(mediaItem)
                         .setRemoveAudio(true)
@@ -647,9 +729,16 @@ class VideoRenderEngine(
         val activeCalls = bundle.callouts.filter { ms in it.startMs..it.endMs }
         val activeIcons = bundle.icons.filter { ms in it.startMs..it.endMs }
         val activeVfx = bundle.vfxOverlays.filter { ms in it.startMs..it.endMs }
+        val activeCounters = bundle.counters.filter { ms in it.startMs..it.endMs }
+        val activeTransitions = bundle.transitions.filter { trn ->
+            val half = max(90L, trn.item.durationMs.toLong() / 2L)
+            ms in (trn.atMs - half)..(trn.atMs + half)
+        }
         val activeSubs = bundle.subtitles.filter { ms in it.startMs..it.endMs }
 
         val anyAnimating = activeVfx.isNotEmpty() ||
+            activeCounters.isNotEmpty() ||
+            activeTransitions.isNotEmpty() ||
             activeImgs.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
             activeCalls.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
             activeIcons.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
@@ -666,6 +755,8 @@ class VideoRenderEngine(
             activeIcons.forEach { append('v').append(it.item.id).append(',') }
             activeCalls.forEach { append('c').append(it.item.id).append(',') }
             activeVfx.forEach { append('x').append(it.item.id).append(',') }
+            activeCounters.forEach { append('n').append(it.item.id).append(',') }
+            activeTransitions.forEach { append('t').append(it.item.id).append(',') }
             activeSubs.forEach { sub ->
                 val wordIdx = graphicsRenderer.activeWordIndexAt(sub.item, sub.startMs, sub.endMs, ms)
                 append('s').append(sub.item.id).append(':').append(wordIdx).append(',')
@@ -682,10 +773,16 @@ class VideoRenderEngine(
         val w = bundle.outputWidth.toFloat()
         val h = bundle.outputHeight.toFloat()
 
-        // 0. Vignette / background luminous VFX drawn beneath foreground graphics
+        // 0. Background / atmospheric VFX drawn beneath foreground graphics
+        val bgVfxTypes = setOf(
+            VfxEffectType.VIGNETTE_PULSE,
+            VfxEffectType.FILM_GRAIN,
+            VfxEffectType.CINEMA_LETTERBOX,
+            VfxEffectType.SCANLINE_HUD
+        )
         for (vfx in bundle.vfxOverlays) {
             if (timelineMs !in vfx.startMs..vfx.endMs) continue
-            if (vfx.item.effectType == VfxEffectType.VIGNETTE_PULSE) {
+            if (vfx.item.effectType in bgVfxTypes) {
                 graphicsRenderer.drawVfxOverlay(canvas, w, h, vfx.item, timelineMs, vfx.startMs, vfx.endMs)
             }
         }
@@ -790,6 +887,25 @@ class VideoRenderEngine(
             graphicsRenderer.drawTextCallout(canvas, w, h, effectiveCallout, typeface, finalAnim)
         }
 
+        // 3b. Animated Counters (e.g. "0 -> 95%", "$0 -> $499")
+        for (cnt in bundle.counters) {
+            if (timelineMs !in cnt.startMs..cnt.endMs) continue
+            val anim = graphicsRenderer.computeAnimationTransform(timelineMs, cnt.startMs, cnt.endMs, cnt.item.animation)
+            VideoVfxRendererExtras.drawAnimatedCounter(
+                canvas = canvas,
+                w = w,
+                h = h,
+                item = cnt.item,
+                timelineMs = timelineMs,
+                resolvedStartMs = cnt.startMs,
+                resolvedEndMs = cnt.endMs,
+                typeface = typeface,
+                animTransformAlpha = anim.alpha,
+                animTransformScale = anim.scale,
+                animTranslateY = anim.translateY
+            )
+        }
+
         // 4. Animated RTL/LTR Subtitles with Word-by-Word Karaoke Highlight
         for (sub in bundle.subtitles) {
             if (timelineMs !in sub.startMs..sub.endMs) continue
@@ -806,15 +922,20 @@ class VideoRenderEngine(
             )
         }
 
-        // 5. Luminous Glints / Sparkles / Light Sweep / Focus Ring VFX
+        // 5. Foreground Luminous Glints / Sparkles / Speed Lines / Confetti VFX
         for (vfx in bundle.vfxOverlays) {
             if (timelineMs !in vfx.startMs..vfx.endMs) continue
-            if (vfx.item.effectType != VfxEffectType.VIGNETTE_PULSE) {
+            if (vfx.item.effectType !in bgVfxTypes) {
                 graphicsRenderer.drawVfxOverlay(canvas, w, h, vfx.item, timelineMs, vfx.startMs, vfx.endMs)
             }
         }
 
-        // 6. Optional Sleek Video Progress Bar
+        // 5b. Full-Frame Scene Transitions (whip pan, dissolve, flash, wipe, glitch cut)
+        for (trn in bundle.transitions) {
+            VideoTransitionRenderer.drawTransition(canvas, w, h, trn.item, timelineMs, trn.atMs)
+        }
+
+        // 6. Optional Sleek Video Progress Bar (auto-synced with theme/subtitle accent color)
         if (bundle.progressBar.enabled && bundle.outputDurationMs > 0L) {
             val pct = (timelineMs.toFloat() / bundle.outputDurationMs.toFloat()).coerceIn(0f, 1f)
             graphicsRenderer.drawProgressBar(canvas, w, h, bundle.progressBar, pct)

@@ -13,9 +13,12 @@ import com.example.tool.engine.ToolExecutionOutput
 import com.example.tool.engine.ToolExecutionType
 import com.example.tool.engine.ToolManifest
 import com.example.tool.engine.VerificationStrategy
+import com.example.videoagent.AnimatedCounterItem
 import com.example.videoagent.AnimationPreset
 import com.example.videoagent.AspectRatioPreset
 import com.example.videoagent.CalloutFrameStyle
+import com.example.videoagent.CameraMoveItem
+import com.example.videoagent.CameraMoveType
 import com.example.videoagent.ColorFilterPreset
 import com.example.videoagent.CutRange
 import com.example.videoagent.GridFrameTileHint
@@ -35,15 +38,21 @@ import com.example.videoagent.SubtitleTimingHelpers
 import com.example.videoagent.SubtitleWordTiming
 import com.example.videoagent.TextCalloutItem
 import com.example.videoagent.TimelineAnchorSpace
+import com.example.videoagent.TransitionCueItem
+import com.example.videoagent.TransitionType
 import com.example.videoagent.VfxEffectType
 import com.example.videoagent.VfxOverlayItem
 import com.example.videoagent.VideoAgentProjectManager
 import com.example.videoagent.VideoAnalysisEngine
 import com.example.videoagent.VideoAudioSignalHelpers
+import com.example.videoagent.VideoColorHarmony
+import com.example.videoagent.VideoColorThemePreset
+import com.example.videoagent.VideoEditMacros
 import com.example.videoagent.VideoEditingPlaybookRepository
 import com.example.videoagent.VideoRenderEngine
 import com.example.videoagent.VideoRenderState
 import com.example.videoagent.VideoTimelineProject
+import com.example.videoagent.VideoTimelineQualityChecks
 import com.example.videoagent.VideoVisionGridHelpers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -184,7 +193,8 @@ fun buildVideoAgentTools(
                 .put("aspect_ratio", project.aspectRatio.name)
                 .put("export_resolution", project.exportResolution)
                 .put("subtitle_style", project.subtitleStyle.name)
-                .put("progress_bar", project.progressBar.toJson())
+                .put("color_theme", project.colorTheme.name)
+                .put("progress_bar", project.progressBar.toJson().put("effective_color_hex", VideoColorHarmony.resolveProgressBarColor(project)))
                 .put("color_grade", project.colorGrade.toJson())
                 .put("audio_mix", project.audioMix.toJson())
                 .put("cuts_count", project.cuts.size)
@@ -195,6 +205,12 @@ fun buildVideoAgentTools(
                 .put("icon_overlays_count", project.iconOverlays.size)
                 .put("vfx_overlays_count", project.vfxOverlays.size)
                 .put("sfx_cues_count", project.sfxCues.size)
+                .put("camera_moves_count", project.cameraMoves.size)
+                .put("transitions_count", project.transitions.size)
+                .put("counters_count", project.counters.size)
+                .put("quality_issues", JSONArray().apply {
+                    VideoTimelineQualityChecks.auditTimeline(project).forEach { put(it.toJson()) }
+                })
                 .put("has_transcript", transcript != null)
                 .put("last_rendered_path", project.lastRenderedPath ?: JSONObject.NULL)
 
@@ -393,6 +409,7 @@ fun buildVideoAgentTools(
                         .put("is_scene_change", kf.isSceneChange)
                         .put("is_left_hand_raised", kf.isLeftHandRaised)
                         .put("is_right_hand_raised", kf.isRightHandRaised)
+                        .put("dominant_color_hex", kf.dominantColorHex)
                         .put("faces", JSONArray().apply {
                             kf.faces.forEach { f ->
                                 put(
@@ -458,8 +475,13 @@ fun buildVideoAgentTools(
             val bestZoneName = allZoneCounts.maxByOrNull { it.value }?.key
             val bestZone = analyses.flatMap { it.safeZones }.firstOrNull { it.name == bestZoneName }
 
+            val sampleDominantHex = analyses.firstOrNull { it.dominantColorHex.isNotBlank() }?.dominantColorHex ?: "#00E5A3"
+            val suggestedTheme = VideoColorHarmony.suggestThemeForDominantHex(sampleDominantHex)
             val out = JSONObject()
                 .put("keyframes_analyzed", analyses.size)
+                .put("dominant_color_hex", sampleDominantHex)
+                .put("suggested_theme", suggestedTheme.name)
+                .put("suggested_theme_accent_hex", suggestedTheme.accentHex)
                 .put("consensus_subtitle_y_fraction", consensusSubtitleY.toDouble())
                 .put(
                     "top_recommended_overlay_zone",
@@ -561,11 +583,12 @@ fun buildVideoAgentTools(
             timeoutMs = 120_000L,
             inputSchema = vidSchema(
                 mapOf(
-                    "mode" to vidStr("'VIDEO_WINDOW' (default) to analyze source video frames across start_ms..end_ms, or 'PREVIEW' to QA a rendered composite preview frame at timestamp_ms."),
+                    "mode" to vidStr("'VIDEO_WINDOW' (default) to analyze source video frames across start_ms..end_ms, 'PREVIEW' to QA a single rendered composite preview frame at timestamp_ms, or 'BATCH_PREVIEW_QA' to pack up to 4 rendered preview frames from timestamps_ms onto one QA contact sheet."),
                     "start_ms" to vidInt("Window start in source ms for VIDEO_WINDOW mode."),
                     "end_ms" to vidInt("Window end in source ms for VIDEO_WINDOW mode."),
                     "frame_count" to vidInt("Number of tiles to pack in the contact strip (1..6, default 4)."),
                     "timestamp_ms" to vidInt("Output timestamp in ms when mode='PREVIEW'."),
+                    "timestamps_ms" to vidArr("Array of 1..4 output timestamps in ms when mode='BATCH_PREVIEW_QA'.", JSONObject().put("type", "integer")),
                     "question" to vidStr("Focused visual question (e.g., 'Did speaker raise both hands during comparison? Exact anchor x,y for icons and headline?')."),
                     "include_mlkit_hints" to vidBool("Overlay dashed pink ML Kit face boxes and cyan L/R wrist dots onto the analysis grid (default true).")
                 )
@@ -610,11 +633,41 @@ fun buildVideoAgentTools(
             val tmpPreview = if (mode == "PREVIEW") {
                 File(projectManager.previewsDir(convId), "vision_qa_${System.currentTimeMillis()}.png")
             } else null
+            val tmpBatchFiles = mutableListOf<File>()
 
             return try {
                 val timestampsUsed: List<Long>
                 val contextSnippet: String
-                if (mode == "PREVIEW" && tmpPreview != null) {
+                if (mode == "BATCH_PREVIEW_QA") {
+                    val outDur = project.computeOutputDurationMs().coerceAtLeast(1000L)
+                    val requestedTs = args.optJSONArray("timestamps_ms")?.let { arr ->
+                        buildList {
+                            for (i in 0 until arr.length()) {
+                                val raw = arr.optLong(i, -1L)
+                                if (raw >= 0L) add(raw.coerceIn(0L, outDur - 1L))
+                            }
+                        }
+                    }.orEmpty().distinct().take(4).ifEmpty {
+                        listOf(
+                            min(1200L, outDur / 5L),
+                            outDur / 2L,
+                            (outDur * 4L) / 5L
+                        ).distinct()
+                    }
+                    val renderedTiles = mutableListOf<Pair<Long, File>>()
+                    for ((idx, ts) in requestedTs.withIndex()) {
+                        val f = File(projectManager.previewsDir(convId), "vision_bqa_${idx}_${System.currentTimeMillis()}.png")
+                        tmpBatchFiles += f
+                        renderEngine.renderPreviewFrame(project, ts, f).getOrNull()?.let { rendered ->
+                            renderedTiles += ts to rendered
+                        }
+                    }
+                    timestampsUsed = VideoVisionGridHelpers.renderBatchPreviewContactSheet(renderedTiles, tmpGrid)
+                        .getOrElse { err ->
+                            return vidFail(context, "Batch preview QA failed: ${err.message}", err.message ?: "Batch QA failed")
+                        }
+                    contextSnippet = "Batch composite preview QA across ${timestampsUsed.size} key timestamps. Check color harmony (progress bar vs subtitles), overlap, RTL clipping, clutter, and Reels safe zones."
+                } else if (mode == "PREVIEW" && tmpPreview != null) {
                     val outDur = project.computeOutputDurationMs().coerceAtLeast(1000L)
                     val ts = args.optLong("timestamp_ms", min(1500L, outDur / 2L)).coerceIn(0L, outDur - 1L)
                     renderEngine.renderPreviewFrame(project, ts, tmpPreview).getOrElse { err ->
@@ -695,6 +748,7 @@ fun buildVideoAgentTools(
             } finally {
                 runCatching { tmpGrid.delete() }
                 runCatching { tmpPreview?.delete() }
+                tmpBatchFiles.forEach { runCatching { it.delete() } }
             }
         }
     },
@@ -742,6 +796,22 @@ fun buildVideoAgentTools(
                 })
                 .put("sfx_types", JSONArray().apply {
                     SfxType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label).put("duration_ms", it.defaultDurationMs)) }
+                })
+                .put("color_themes", JSONArray().apply {
+                    VideoColorThemePreset.entries.forEach {
+                        put(JSONObject().put("id", it.name).put("label", it.label).put("accent_hex", it.accentHex).put("secondary_hex", it.secondaryHex).put("highlight_hex", it.highlightHex))
+                    }
+                })
+                .put("camera_move_types", JSONArray().apply {
+                    CameraMoveType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("transition_types", JSONArray().apply {
+                    TransitionType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label).put("default_duration_ms", it.defaultDurationMs)) }
+                })
+                .put("edit_macros", JSONArray().apply {
+                    VideoEditMacros.describeMacros().forEach { (id, desc) ->
+                        put(JSONObject().put("id", id).put("description", desc))
+                    }
                 })
                 .put("total_icons_in_catalog", page.totalCatalogCount)
                 .put("matched_icons_count", page.totalMatchedCount)
@@ -800,11 +870,19 @@ fun buildVideoAgentTools(
                     "clear_icon_overlays" to vidBool("If true, removes existing standalone vector icon overlays."),
                     "add_icon_overlays" to vidArr("Array of {icon_id (from video_list_graphic_assets), start_ms, end_ms, x_fraction, y_fraction, size_fraction(0.06..0.40), backdrop_shape(CIRCLE/SQUIRCLE/HEXAGON/GLOW/OUTLINE/NONE), accent_color_hex, icon_color_hex, rotation_degrees, opacity, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_vfx_overlays" to vidBool("If true, clears existing luminous VFX overlays."),
-                    "add_vfx_overlays" to vidArr("Array of {effect_type(GLOW_FLASH/SPARKLE_BURST/LIGHT_SWEEP/FOCUS_RING/VIGNETTE_PULSE), start_ms, end_ms, x_fraction, y_fraction, radius_fraction(0.06..0.85), color_hex, intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
+                    "add_vfx_overlays" to vidArr("Array of {effect_type(GLOW_FLASH/SPARKLE_BURST/LIGHT_SWEEP/FOCUS_RING/VIGNETTE_PULSE/SPEED_LINES/CHROMATIC_GLITCH/SCANLINE_HUD/CONFETTI_BURST/NEON_BORDER_PULSE/FLOATING_PARTICLES/FILM_GRAIN/CINEMA_LETTERBOX), start_ms, end_ms, x_fraction, y_fraction, radius_fraction(0.06..0.85), color_hex, intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
                     "clear_sfx_cues" to vidBool("If true, clears existing procedural SFX cues."),
-                    "add_sfx_cues" to vidArr("Array of {type(POP/WHOOSH/DING/SPARKLE/CLICK/BOOM_SOFT), start_ms, volume(0.05..1.5), anchor_space}.", JSONObject().put("type", "object")),
-                    "auto_attach_sfx" to vidBool("If true, automatically adds tasteful offline POP/SPARKLE/WHOOSH SFX aligned to newly added overlays and VFX."),
-                    "progress_bar" to JSONObject().put("type", "object").put("description", "Optional sleek video progress bar: {enabled(bool), position('TOP'|'BOTTOM'), color_hex('#00E5A3'), height_fraction(0.002..0.02)}."),
+                    "add_sfx_cues" to vidArr("Array of {type(POP/WHOOSH/DING/SPARKLE/CLICK/BOOM_SOFT/RISER/CAMERA_SHUTTER/GLITCH_ZAP/DRAMATIC_THUD/SUCCESS_CHORD/TYPING_BURST/COUNTDOWN_BEEP/CASH_CHIME), start_ms, volume(0.05..1.5), anchor_space}.", JSONObject().put("type", "object")),
+                    "color_theme" to vidStr("Unified harmony theme: NONE, CYBER_NEON, TECH_BLUE, GAMING_FIRE, EDITORIAL_WARM, LUXURY_GOLD, EMERALD_CREATOR, VIOLET_PULSE, or MINIMAL_CLEAN. Automatically syncs subtitle accent, progress bar, and macro colors."),
+                    "clear_camera_moves" to vidBool("If true, clears existing digital camera moves."),
+                    "add_camera_moves" to vidArr("Array of {type(PUNCH_IN_ZOOM/KEN_BURNS_DRIFT/MICRO_SHAKE/SLOW_PULL_OUT), start_ms, end_ms, zoom_amount(1.0..1.55), focus_x(0.15..0.85), focus_y(0.15..0.85), intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
+                    "clear_transitions" to vidBool("If true, clears existing scene transitions."),
+                    "add_transitions" to vidArr("Array of {type(CROSS_DISSOLVE/WHIP_PAN_LEFT/WHIP_PAN_RIGHT/ZOOM_PUNCH_BLUR/FLASH_WHITE/SLIDE_WIPE_LEFT/SLIDE_WIPE_RIGHT/GLITCH_CUT/DIP_TO_BLACK), at_ms, duration_ms(180..1200), color_hex, anchor_space}.", JSONObject().put("type", "object")),
+                    "clear_counters" to vidBool("If true, clears existing animated counters."),
+                    "add_counters" to vidArr("Array of {start_value, target_value, decimals(0..2), prefix, suffix, label, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, scale, animation, anchor_space}.", JSONObject().put("type", "object")),
+                    "apply_macros" to vidArr("High-level studio macros: hook_slam, vs_battle_card, star_rating_meter, chapter_title_card, number_counter_pop, shock_emphasis, pip_spotlight. See video_list_graphic_assets for exact fields.", JSONObject().put("type", "object")),
+                    "auto_attach_sfx" to vidBool("If true, automatically adds tasteful offline SFX aligned to newly added overlays and VFX."),
+                    "progress_bar" to JSONObject().put("type", "object").put("description", "Optional sleek video progress bar: {enabled(bool), position('TOP'|'BOTTOM'), auto_sync_color(bool, default true), color_hex('#00E5A3'), height_fraction(0.002..0.02)}."),
                     "color_preset" to vidStr("NONE, CINEMATIC_WARM, COOL_TEAL, VINTAGE_FILM, HIGH_CONTRAST_BW, or VIBRANT_POP."),
                     "brightness" to vidNum("Brightness adjustment (-0.4 to 0.4)."),
                     "contrast" to vidNum("Contrast multiplier (0.6 to 1.6)."),
@@ -914,13 +992,21 @@ fun buildVideoAgentTools(
                 SubtitleStylePreset.fromString(args.optString("subtitle_style"))
             } else project.subtitleStyle
 
+            // Color Theme (drives harmonious defaults for subtitles, progress bar, macros, and VFX)
+            val nextColorTheme = if (args.has("color_theme")) {
+                VideoColorThemePreset.fromString(args.optString("color_theme"))
+            } else project.colorTheme
+            val themeAccent = if (nextColorTheme != VideoColorThemePreset.NONE) nextColorTheme.accentHex else "#00E5A3"
+            val themeSecondary = if (nextColorTheme != VideoColorThemePreset.NONE) nextColorTheme.secondaryHex else "#38BDF8"
+            val themeHighlight = if (nextColorTheme != VideoColorThemePreset.NONE) nextColorTheme.highlightHex else "#FFD43B"
+
             // Subtitles
             val subs = if (args.optBoolean("clear_subtitles", false)) mutableListOf() else project.subtitles.toMutableList()
             val defaultSubAnim = if (args.has("subtitle_animation")) {
                 AnimationPreset.fromString(args.optString("subtitle_animation"))
             } else AnimationPreset.WORD_POP
-            val defaultSubAccent = args.optString("subtitle_accent_color_hex", "#00E5A3").ifBlank { "#00E5A3" }
-            val defaultSubHighlight = args.optString("subtitle_highlight_color_hex", "#FFD43B").ifBlank { "#FFD43B" }
+            val defaultSubAccent = args.optString("subtitle_accent_color_hex", "").ifBlank { themeAccent }
+            val defaultSubHighlight = args.optString("subtitle_highlight_color_hex", "").ifBlank { themeHighlight }
 
             if (args.optBoolean("auto_fill_subtitles_from_transcript", false)) {
                 val transcript = projectManager.loadTranscript(convId)
@@ -1126,18 +1212,114 @@ fun buildVideoAgentTools(
                     )
                     if (autoAttachSfx) {
                         val sfxType = when (type) {
-                            VfxEffectType.SPARKLE_BURST, VfxEffectType.GLOW_FLASH -> SfxType.SPARKLE
-                            VfxEffectType.LIGHT_SWEEP -> SfxType.WHOOSH
-                            VfxEffectType.VIGNETTE_PULSE -> SfxType.BOOM_SOFT
-                            VfxEffectType.FOCUS_RING -> SfxType.DING
+                            VfxEffectType.SPARKLE_BURST, VfxEffectType.GLOW_FLASH, VfxEffectType.CONFETTI_BURST -> SfxType.SPARKLE
+                            VfxEffectType.LIGHT_SWEEP, VfxEffectType.SPEED_LINES -> SfxType.WHOOSH
+                            VfxEffectType.VIGNETTE_PULSE, VfxEffectType.CINEMA_LETTERBOX -> SfxType.BOOM_SOFT
+                            VfxEffectType.CHROMATIC_GLITCH, VfxEffectType.SCANLINE_HUD -> SfxType.GLITCH_ZAP
+                            VfxEffectType.FOCUS_RING, VfxEffectType.NEON_BORDER_PULSE -> SfxType.DING
+                            VfxEffectType.FLOATING_PARTICLES, VfxEffectType.FILM_GRAIN -> null
                         }
-                        autoSfxQueue += SfxCueItem(type = sfxType, startMs = s, volume = 0.45f, anchorSpace = anchor)
+                        if (sfxType != null) {
+                            autoSfxQueue += SfxCueItem(type = sfxType, startMs = s, volume = 0.45f, anchorSpace = anchor)
+                        }
                     }
                 }
             }
 
-            // Procedural Offline SFX Cues
+            // Camera Framing Moves (digital punch-in zoom, Ken Burns drift, micro shake, slow pull-out)
+            val cameraMoves = if (args.optBoolean("clear_camera_moves", false)) mutableListOf() else project.cameraMoves.toMutableList()
+            args.optJSONArray("add_camera_moves")?.let { cArr ->
+                for (i in 0 until cArr.length()) {
+                    val o = cArr.optJSONObject(i) ?: continue
+                    val s = o.optLong("start_ms", 0L).coerceAtLeast(0L)
+                    val e = max(s + 250L, o.optLong("end_ms", s + 1200L))
+                    cameraMoves += CameraMoveItem(
+                        type = CameraMoveType.fromString(o.optString("type", "PUNCH_IN_ZOOM")),
+                        startMs = s,
+                        endMs = e,
+                        zoomAmount = o.optDouble("zoom_amount", 1.14).toFloat().coerceIn(1.0f, 1.55f),
+                        focusX = o.optDouble("focus_x", 0.5).toFloat().coerceIn(0.15f, 0.85f),
+                        focusY = o.optDouble("focus_y", 0.42).toFloat().coerceIn(0.15f, 0.85f),
+                        intensity = o.optDouble("intensity", 0.7).toFloat().coerceIn(0.1f, 1.0f),
+                        anchorSpace = TimelineAnchorSpace.fromString(o.optString("anchor_space", "SOURCE_TIME"))
+                    )
+                }
+            }
+
+            // Scene Transitions
+            val transitions = if (args.optBoolean("clear_transitions", false)) mutableListOf() else project.transitions.toMutableList()
+            args.optJSONArray("add_transitions")?.let { tArr ->
+                for (i in 0 until tArr.length()) {
+                    val o = tArr.optJSONObject(i) ?: continue
+                    val type = TransitionType.fromString(o.optString("type", "WHIP_PAN_LEFT"))
+                    if (type == TransitionType.NONE) continue
+                    val atMs = o.optLong("at_ms", 0L).coerceAtLeast(0L)
+                    transitions += TransitionCueItem(
+                        type = type,
+                        atMs = atMs,
+                        durationMs = o.optInt("duration_ms", type.defaultDurationMs.coerceAtLeast(240)).coerceIn(180, 1200),
+                        colorHex = o.optString("color_hex", themeAccent).ifBlank { themeAccent },
+                        anchorSpace = TimelineAnchorSpace.fromString(o.optString("anchor_space", "SOURCE_TIME"))
+                    )
+                }
+            }
+
+            // Animated Counters
+            val counters = if (args.optBoolean("clear_counters", false)) mutableListOf() else project.counters.toMutableList()
+            args.optJSONArray("add_counters")?.let { nArr ->
+                for (i in 0 until nArr.length()) {
+                    val o = nArr.optJSONObject(i) ?: continue
+                    val s = o.optLong("start_ms", 0L).coerceAtLeast(0L)
+                    val e = max(s + 500L, o.optLong("end_ms", s + 2200L))
+                    counters += AnimatedCounterItem(
+                        startValue = o.optDouble("start_value", 0.0),
+                        targetValue = o.optDouble("target_value", 100.0),
+                        decimals = o.optInt("decimals", 0).coerceIn(0, 2),
+                        prefix = o.optString("prefix", ""),
+                        suffix = o.optString("suffix", ""),
+                        label = o.optString("label", ""),
+                        startMs = s,
+                        endMs = e,
+                        xFraction = o.optDouble("x_fraction", 0.5).toFloat().coerceIn(0.10f, 0.90f),
+                        yFraction = o.optDouble("y_fraction", 0.24).toFloat().coerceIn(0.08f, 0.90f),
+                        accentColorHex = o.optString("accent_color_hex", themeAccent).ifBlank { themeAccent },
+                        scale = o.optDouble("scale", 1.0).toFloat().coerceIn(0.6f, 2.0f),
+                        animation = AnimationPreset.fromString(o.optString("animation", "POP")),
+                        anchorSpace = TimelineAnchorSpace.fromString(o.optString("anchor_space", "SOURCE_TIME"))
+                    )
+                }
+            }
+
+            // High-Level Studio Edit Macros
+            val macroOmitRanges = mutableListOf<Pair<Long, Long>>()
             val sfxCues = if (args.optBoolean("clear_sfx_cues", false)) mutableListOf() else project.sfxCues.toMutableList()
+            args.optJSONArray("apply_macros")?.let { mArr ->
+                for (i in 0 until mArr.length()) {
+                    val mObj = mArr.optJSONObject(i) ?: continue
+                    val res = VideoEditMacros.applyMacro(
+                        macroObj = mObj,
+                        defaultAccent = themeAccent,
+                        defaultHighlight = themeHighlight,
+                        defaultSecondary = themeSecondary
+                    ) ?: continue
+                    callouts += res.callouts
+                    iconOverlays += res.icons
+                    counters += res.counters
+                    vfxOverlays += res.vfx
+                    sfxCues += res.sfx
+                    cameraMoves += res.cameraMoves
+                    transitions += res.transitions
+                    macroOmitRanges += res.omitSubtitleRanges
+                }
+            }
+            if (macroOmitRanges.isNotEmpty()) {
+                subs.removeAll { seg ->
+                    val mid = (seg.startMs + seg.endMs) / 2L
+                    macroOmitRanges.any { (rs, re) -> mid in rs..re }
+                }
+            }
+
+            // Procedural Offline SFX Cues
             args.optJSONArray("add_sfx_cues")?.let { sArr ->
                 for (i in 0 until sArr.length()) {
                     val sc = sArr.optJSONObject(i) ?: continue
@@ -1152,13 +1334,16 @@ fun buildVideoAgentTools(
             }
             sfxCues += autoSfxQueue
 
-            // Progress Bar
+            // Progress Bar (auto-synced to theme/subtitle accent color by default)
             val nextProgressBar = args.optJSONObject("progress_bar")?.let { pb ->
+                val hasExplicitHex = pb.has("color_hex") && pb.optString("color_hex", "").isNotBlank()
+                val autoSync = pb.optBoolean("auto_sync_color", if (hasExplicitHex) false else true)
                 ProgressBarConfig(
                     enabled = pb.optBoolean("enabled", project.progressBar.enabled),
                     position = pb.optString("position", project.progressBar.position).uppercase().let { if (it == "TOP") "TOP" else "BOTTOM" },
-                    colorHex = pb.optString("color_hex", project.progressBar.colorHex).ifBlank { "#00E5A3" },
-                    heightFraction = pb.optDouble("height_fraction", project.progressBar.heightFraction.toDouble()).toFloat().coerceIn(0.002f, 0.02f)
+                    colorHex = if (hasExplicitHex) pb.optString("color_hex") else themeAccent,
+                    heightFraction = pb.optDouble("height_fraction", project.progressBar.heightFraction.toDouble()).toFloat().coerceIn(0.002f, 0.02f),
+                    autoSyncColor = autoSync
                 )
             } ?: project.progressBar
 
@@ -1209,6 +1394,10 @@ fun buildVideoAgentTools(
                 iconOverlays = iconOverlays,
                 vfxOverlays = vfxOverlays,
                 sfxCues = sfxCues,
+                colorTheme = nextColorTheme,
+                cameraMoves = cameraMoves,
+                transitions = transitions,
+                counters = counters,
                 progressBar = nextProgressBar,
                 colorGrade = nextColor,
                 audioMix = nextMix
@@ -1216,22 +1405,29 @@ fun buildVideoAgentTools(
             projectManager.saveProject(updatedProject)
 
             val outDur = updatedProject.computeOutputDurationMs()
+            val qualityIssues = VideoTimelineQualityChecks.auditTimeline(updatedProject)
             val summaryJson = JSONObject()
                 .put("output_duration_ms", outDur)
                 .put("cuts_count", cuts.size)
                 .put("speed_segments_count", speeds.size)
                 .put("subtitles_count", subs.size)
                 .put("subtitle_style", nextSubStyle.name)
+                .put("color_theme", nextColorTheme.name)
                 .put("image_overlays_count", imgs.size)
                 .put("text_callouts_count", callouts.size)
                 .put("icon_overlays_count", iconOverlays.size)
                 .put("vfx_overlays_count", vfxOverlays.size)
                 .put("sfx_cues_count", sfxCues.size)
+                .put("camera_moves_count", cameraMoves.size)
+                .put("transitions_count", transitions.size)
+                .put("counters_count", counters.size)
                 .put("progress_bar_enabled", nextProgressBar.enabled)
+                .put("progress_bar_effective_color_hex", VideoColorHarmony.resolveProgressBarColor(updatedProject))
                 .put("aspect_ratio", nextAspect.name)
                 .put("color_preset", nextColor.preset.name)
                 .put("music_title", nextMix.musicTitle)
                 .put("auto_duck_on_speech", nextMix.autoDuckOnSpeech)
+                .put("quality_issues", JSONArray().apply { qualityIssues.forEach { put(it.toJson()) } })
 
             return ToolExecutionOutput(
                 callId = context.executionId,

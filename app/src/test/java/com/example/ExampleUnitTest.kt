@@ -51,8 +51,12 @@ import com.example.ui.components.parseMarkdownBlocks
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.VazirmatnFontFamily
 import com.example.ui.theme.buildAgentTypography
+import com.example.videoagent.AnimatedCounterItem
 import com.example.videoagent.AnimationPreset
+import com.example.videoagent.AspectRatioPreset
 import com.example.videoagent.AudioMixConfig
+import com.example.videoagent.CameraMoveItem
+import com.example.videoagent.CameraMoveType
 import com.example.videoagent.CutRange
 import com.example.videoagent.IconBackdropShape
 import com.example.videoagent.IconOverlayItem
@@ -63,7 +67,14 @@ import com.example.videoagent.ProgressBarConfig
 import com.example.videoagent.SfxCueItem
 import com.example.videoagent.SfxType
 import com.example.videoagent.SpeedSegment
+import com.example.videoagent.VfxEffectType
+import com.example.videoagent.VfxOverlayItem
+import com.example.videoagent.VideoColorHarmony
+import com.example.videoagent.VideoColorThemePreset
+import com.example.videoagent.VideoEditMacros
 import com.example.videoagent.VideoSfxLibrary
+import com.example.videoagent.VideoTimelineQualityChecks
+import com.example.videoagent.evaluateCameraMoveAt
 import com.example.videoagent.interpolateKeyframes
 import com.example.videoagent.SubtitleSegment
 import com.example.videoagent.SubtitleStylePreset
@@ -1164,5 +1175,69 @@ class ExampleUnitTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun videoAgentV2_harmonyCameraCountersMacrosAnd14Sfx() {
+        // 1. All 13 VFX and 14 SFX enum entries exist & synthesize cleanly
+        assertEquals(13, VfxEffectType.entries.size)
+        assertEquals(14, SfxType.entries.size)
+        SfxType.entries.forEach { sfx ->
+            val pcm = VideoSfxLibrary.synthesizeMono(sfx, 16_000)
+            assertTrue("SFX $sfx must be non-empty", pcm.size >= 200)
+            assertTrue("SFX $sfx must stay within [-1, 1]", pcm.all { it in -1f..1f })
+            assertTrue("SFX $sfx must be audible", pcm.any { kotlin.math.abs(it) > 0.04f })
+        }
+
+        // 2. Progress bar color auto-sync follows theme or subtitle accent
+        val themedProj = VideoTimelineProject(
+            projectId = "p_theme",
+            conversationId = "c_theme",
+            colorTheme = VideoColorThemePreset.CYBER_NEON,
+            progressBar = ProgressBarConfig(enabled = true, colorHex = "#FF0000", autoSyncColor = true),
+            subtitles = listOf(SubtitleSegment(startMs = 0L, endMs = 1000L, text = "Hello", accentColorHex = "#00F5D4"))
+        )
+        assertEquals(VideoColorThemePreset.CYBER_NEON.accentHex, VideoColorHarmony.resolveProgressBarColor(themedProj))
+        assertTrue(VideoColorHarmony.hexColorDistance01("#FF0000", "#00F5D4") > 0.5f)
+        assertEquals(VideoColorThemePreset.TECH_BLUE, VideoColorHarmony.suggestThemeForDominantHex("#2277EE"))
+        assertEquals(VideoColorThemePreset.MINIMAL_CLEAN, VideoColorHarmony.suggestThemeForDominantHex("#808080"))
+
+        // 3. Quality auditor flags mismatched progress bar, overlapping callouts, Reels safe zone, and VFX clutter
+        val badProj = VideoTimelineProject(
+            projectId = "p_bad",
+            conversationId = "c_bad",
+            aspectRatio = AspectRatioPreset.PORTRAIT_9_16,
+            progressBar = ProgressBarConfig(enabled = true, colorHex = "#FF0044", autoSyncColor = false),
+            subtitles = listOf(SubtitleSegment(startMs = 0L, endMs = 2000L, text = "Test", accentColorHex = "#00E5A3")),
+            textCallouts = listOf(
+                TextCalloutItem(text = "A", startMs = 0L, endMs = 2000L, xFraction = 0.5f, yFraction = 0.2f),
+                TextCalloutItem(text = "B", startMs = 400L, endMs = 2200L, xFraction = 0.52f, yFraction = 0.22f),
+                TextCalloutItem(text = "Low", startMs = 4000L, endMs = 5500L, xFraction = 0.90f, yFraction = 0.90f)
+            ),
+            vfxOverlays = (0 until 4).map { idx ->
+                VfxOverlayItem(effectType = VfxEffectType.GLOW_FLASH, startMs = idx * 400L, endMs = idx * 400L + 500L)
+            }
+        )
+        val issueCodes = VideoTimelineQualityChecks.auditTimeline(badProj).map { it.code }.toSet()
+        assertTrue(issueCodes.contains("PROGRESS_BAR_COLOR_MISMATCH"))
+        assertTrue(issueCodes.contains("CALLOUT_OVERLAP"))
+        assertTrue(issueCodes.contains("REELS_UI_SAFE_ZONE"))
+        assertTrue(issueCodes.contains("VFX_CLUTTER"))
+
+        // 4. Digital camera move evaluation
+        val cam = CameraMoveItem(type = CameraMoveType.PUNCH_IN_ZOOM, startMs = 1000L, endMs = 3000L, zoomAmount = 1.20f, focusX = 0.5f, focusY = 0.4f, intensity = 1.0f)
+        val midCam = evaluateCameraMoveAt(cam, 2000L, 1000L, 3000L)
+        assertTrue("Expected punch-in scale > 1.15 at midpoint, got ${midCam.scale}", midCam.scale > 1.15f)
+        val startCam = evaluateCameraMoveAt(cam, 1000L, 1000L, 3000L)
+        assertEquals(1.0f, startCam.scale, 0.001f)
+
+        // 5. Animated counter formatting
+        val counter = AnimatedCounterItem(startValue = 0.0, targetValue = 95.0, decimals = 0, prefix = "+", suffix = "%", startMs = 0L, endMs = 2000L)
+        assertEquals("+0%", counter.formattedValueAt(0f))
+        assertEquals("+95%", counter.formattedValueAt(1f))
+
+        // 6. All 7 studio macros are registered
+        assertEquals(7, VideoEditMacros.AVAILABLE_MACRO_IDS.size)
+        assertEquals(7, VideoEditMacros.describeMacros().size)
     }
 }

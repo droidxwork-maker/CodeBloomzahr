@@ -105,7 +105,8 @@ data class KeyframeSceneAnalysis(
     val leftWrist: NormalizedPoint? = null,
     val rightWrist: NormalizedPoint? = null,
     val isLeftHandRaised: Boolean = false,
-    val isRightHandRaised: Boolean = false
+    val isRightHandRaised: Boolean = false,
+    val dominantColorHex: String = ""
 )
 
 object VideoAudioSignalHelpers {
@@ -603,6 +604,7 @@ class VideoAnalysisEngine {
                 val hist = computeLumaHistogram(scaled)
                 val sceneDiff = prevHist?.let { compareHistograms(it, hist) } ?: 0f
                 prevHist = hist
+                val dominantHex = VideoColorHarmony.extractDominantColorHexFromBitmap(scaled)
 
                 val faces = runCatching { detectFacesOnBitmap(detector, scaled) }.getOrDefault(emptyList())
                 val pose = runCatching { detectPoseOnBitmap(poseDetector, scaled, tsMs) }.getOrNull()
@@ -620,7 +622,8 @@ class VideoAnalysisEngine {
                     leftWrist = pose?.leftWrist,
                     rightWrist = pose?.rightWrist,
                     isLeftHandRaised = pose?.isLeftHandRaised == true,
-                    isRightHandRaised = pose?.isRightHandRaised == true
+                    isRightHandRaised = pose?.isRightHandRaised == true,
+                    dominantColorHex = dominantHex
                 )
             }
         } finally {

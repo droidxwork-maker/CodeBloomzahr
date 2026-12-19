@@ -126,7 +126,15 @@ enum class VfxEffectType(val label: String) {
     SPARKLE_BURST("4-Point Sparkle Glint"),
     LIGHT_SWEEP("Specular Light Sweep"),
     FOCUS_RING("Expanding Focus Ring"),
-    VIGNETTE_PULSE("Subtle Beat Vignette");
+    VIGNETTE_PULSE("Subtle Beat Vignette"),
+    SPEED_LINES("Radial Action Speed Lines"),
+    CHROMATIC_GLITCH("RGB Chromatic Glitch"),
+    SCANLINE_HUD("Cyber Scanline & HUD Brackets"),
+    CONFETTI_BURST("Celebration Confetti Burst"),
+    NEON_BORDER_PULSE("Glowing Neon Edge Frame"),
+    FLOATING_PARTICLES("Ambient Bokeh / Dust Particles"),
+    FILM_GRAIN("Subtle Vintage Film Grain"),
+    CINEMA_LETTERBOX("Anamorphic Cinema Letterbox");
 
     companion object {
         fun fromString(raw: String?): VfxEffectType =
@@ -137,6 +145,14 @@ enum class VfxEffectType(val label: String) {
                     "SWEEP", "SHINE", "SHEEN" -> LIGHT_SWEEP
                     "RING", "RIPPLE", "FOCUS", "PULSE" -> FOCUS_RING
                     "VIGNETTE" -> VIGNETTE_PULSE
+                    "SPEED", "ANIME_LINES", "ACTION_LINES" -> SPEED_LINES
+                    "GLITCH", "RGB", "CHROMATIC" -> CHROMATIC_GLITCH
+                    "SCANLINE", "HUD", "CYBER", "BRACKETS" -> SCANLINE_HUD
+                    "CONFETTI", "CELEBRATE", "PARTY" -> CONFETTI_BURST
+                    "NEON_BORDER", "BORDER_PULSE", "NEON_FRAME" -> NEON_BORDER_PULSE
+                    "PARTICLES", "BOKEH", "DUST", "FLOATING" -> FLOATING_PARTICLES
+                    "GRAIN", "NOISE", "FILM" -> FILM_GRAIN
+                    "LETTERBOX", "BARS", "CINEMA_BARS", "ANAMORPHIC" -> CINEMA_LETTERBOX
                     else -> GLOW_FLASH
                 }
     }
@@ -681,13 +697,15 @@ data class ProgressBarConfig(
     val enabled: Boolean = false,
     val position: String = "BOTTOM", // TOP or BOTTOM
     val colorHex: String = "#00E5A3",
-    val heightFraction: Float = 0.006f
+    val heightFraction: Float = 0.006f,
+    val autoSyncColor: Boolean = true
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("enabled", enabled)
         .put("position", position)
         .put("colorHex", colorHex)
         .put("heightFraction", heightFraction.toDouble())
+        .put("autoSyncColor", autoSyncColor)
 
     companion object {
         fun fromJson(obj: JSONObject?): ProgressBarConfig {
@@ -696,7 +714,8 @@ data class ProgressBarConfig(
                 enabled = obj.optBoolean("enabled", false),
                 position = obj.optString("position", "BOTTOM").uppercase().let { if (it == "TOP") "TOP" else "BOTTOM" },
                 colorHex = obj.optString("colorHex", "#00E5A3"),
-                heightFraction = obj.optDouble("heightFraction", 0.006).toFloat().coerceIn(0.002f, 0.02f)
+                heightFraction = obj.optDouble("heightFraction", 0.006).toFloat().coerceIn(0.002f, 0.02f),
+                autoSyncColor = obj.optBoolean("autoSyncColor", true)
             )
         }
     }
@@ -804,6 +823,10 @@ data class VideoTimelineProject(
     val iconOverlays: List<IconOverlayItem> = emptyList(),
     val vfxOverlays: List<VfxOverlayItem> = emptyList(),
     val sfxCues: List<SfxCueItem> = emptyList(),
+    val colorTheme: VideoColorThemePreset = VideoColorThemePreset.NONE,
+    val cameraMoves: List<CameraMoveItem> = emptyList(),
+    val transitions: List<TransitionCueItem> = emptyList(),
+    val counters: List<AnimatedCounterItem> = emptyList(),
     val progressBar: ProgressBarConfig = ProgressBarConfig(),
     val colorGrade: ColorGradeSpec = ColorGradeSpec(),
     val audioMix: AudioMixConfig = AudioMixConfig(),
@@ -981,6 +1004,10 @@ data class VideoTimelineProject(
             .put("iconOverlays", JSONArray().apply { iconOverlays.forEach { put(it.toJson()) } })
             .put("vfxOverlays", JSONArray().apply { vfxOverlays.forEach { put(it.toJson()) } })
             .put("sfxCues", JSONArray().apply { sfxCues.forEach { put(it.toJson()) } })
+            .put("colorTheme", colorTheme.name)
+            .put("cameraMoves", JSONArray().apply { cameraMoves.forEach { put(it.toJson()) } })
+            .put("transitions", JSONArray().apply { transitions.forEach { put(it.toJson()) } })
+            .put("counters", JSONArray().apply { counters.forEach { put(it.toJson()) } })
             .put("progressBar", progressBar.toJson())
             .put("colorGrade", colorGrade.toJson())
             .put("audioMix", audioMix.toJson())
@@ -1002,6 +1029,9 @@ data class VideoTimelineProject(
             val iconsArr = root.optJSONArray("iconOverlays") ?: JSONArray()
             val vfxArr = root.optJSONArray("vfxOverlays") ?: JSONArray()
             val sfxArr = root.optJSONArray("sfxCues") ?: JSONArray()
+            val camArr = root.optJSONArray("cameraMoves") ?: JSONArray()
+            val trnArr = root.optJSONArray("transitions") ?: JSONArray()
+            val cntArr = root.optJSONArray("counters") ?: JSONArray()
 
             return VideoTimelineProject(
                 projectId = root.optString("projectId", UUID.randomUUID().toString().take(8)),
@@ -1048,6 +1078,22 @@ data class VideoTimelineProject(
                 sfxCues = buildList {
                     for (i in 0 until sfxArr.length()) {
                         sfxArr.optJSONObject(i)?.let { add(SfxCueItem.fromJson(it)) }
+                    }
+                },
+                colorTheme = VideoColorThemePreset.fromString(root.optString("colorTheme", "NONE")),
+                cameraMoves = buildList {
+                    for (i in 0 until camArr.length()) {
+                        camArr.optJSONObject(i)?.let { add(CameraMoveItem.fromJson(it)) }
+                    }
+                },
+                transitions = buildList {
+                    for (i in 0 until trnArr.length()) {
+                        trnArr.optJSONObject(i)?.let { add(TransitionCueItem.fromJson(it)) }
+                    }
+                },
+                counters = buildList {
+                    for (i in 0 until cntArr.length()) {
+                        cntArr.optJSONObject(i)?.let { add(AnimatedCounterItem.fromJson(it)) }
                     }
                 },
                 progressBar = ProgressBarConfig.fromJson(root.optJSONObject("progressBar")),
@@ -1311,6 +1357,10 @@ data class VideoWorkspaceSummary(
     val iconOverlaysCount: Int = 0,
     val vfxOverlaysCount: Int = 0,
     val sfxCuesCount: Int = 0,
+    val cameraMovesCount: Int = 0,
+    val transitionsCount: Int = 0,
+    val countersCount: Int = 0,
+    val colorTheme: VideoColorThemePreset = VideoColorThemePreset.NONE,
     val aspectRatio: AspectRatioPreset = AspectRatioPreset.ORIGINAL,
     val colorPreset: ColorFilterPreset = ColorFilterPreset.NONE,
     val musicTitle: String = "",
