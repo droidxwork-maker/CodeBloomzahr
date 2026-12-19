@@ -9,6 +9,9 @@ data class MacroApplicationResult(
     val callouts: List<TextCalloutItem> = emptyList(),
     val icons: List<IconOverlayItem> = emptyList(),
     val counters: List<AnimatedCounterItem> = emptyList(),
+    val charts: List<AnimatedChartItem> = emptyList(),
+    val shapes: List<DrawOnShapeItem> = emptyList(),
+    val kineticTexts: List<KineticTextItem> = emptyList(),
     val vfx: List<VfxOverlayItem> = emptyList(),
     val sfx: List<SfxCueItem> = emptyList(),
     val cameraMoves: List<CameraMoveItem> = emptyList(),
@@ -18,7 +21,7 @@ data class MacroApplicationResult(
 
 /**
  * High-level studio edit macros expanding a single AI director instruction into cohesive,
- * synchronized multi-layer graphics (callouts, VFX, SFX, camera moves, transitions, counters).
+ * synchronized multi-layer graphics (callouts, charts, shapes, kinetic typography, VFX, SFX, camera moves, transitions, counters).
  * Pure Kotlin for deterministic JVM unit testing.
  */
 object VideoEditMacros {
@@ -31,7 +34,7 @@ object VideoEditMacros {
         "number_counter_pop",
         "shock_emphasis",
         "pip_spotlight"
-    )
+    ) + VideoEditMacrosExtended.EXTENDED_MACRO_IDS
 
     fun describeMacros(): List<Pair<String, String>> = listOf(
         "hook_slam" to "Bold top headline + punch-in zoom + glow flash + soft boom + optional subtitle suppression. Args: {macro, start_ms, end_ms, title, subtitle?, accent_hex?, omit_subtitles?}",
@@ -41,7 +44,7 @@ object VideoEditMacros {
         "number_counter_pop" to "Animated counting metric pill + focus ring + ding/cash chime SFX. Args: {macro, start_ms, end_ms, target_value, start_value?(0), prefix?, suffix?, label?, decimals?, x_fraction?, y_fraction?, accent_hex?}",
         "shock_emphasis" to "Micro camera shake + radial speed lines + dramatic thud + optional caption badge. Args: {macro, start_ms, end_ms, title?, accent_hex?}",
         "pip_spotlight" to "Glowing focus ring + pointer callout aimed at an embedded screen/gameplay/product region. Args: {macro, start_ms, end_ms, title, x_fraction, y_fraction, pointer_direction?(UP/DOWN/LEFT/RIGHT), accent_hex?}"
-    )
+    ) + VideoEditMacrosExtended.describeExtendedMacros()
 
     fun applyMacro(
         macroObj: JSONObject,
@@ -411,7 +414,16 @@ object VideoEditMacros {
                 )
             }
 
-            else -> null
+            else -> VideoEditMacrosExtended.applyExtendedMacro(
+                macroId = macroId,
+                macroObj = macroObj,
+                startMs = startMs,
+                endMs = endMs,
+                accent = accent,
+                highlight = defaultHighlight,
+                secondary = secondary,
+                anchor = anchor
+            )
         }
     }
 }

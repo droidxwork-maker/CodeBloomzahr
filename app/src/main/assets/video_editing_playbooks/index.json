@@ -1,11 +1,65 @@
 {
-  "version": "2.0",
+  "version": "3.0",
   "playbooks": [
     {
       "id": "visual_harmony_and_pacing",
-      "title": "Visual Harmony, Color Sync & Pacing (Master)",
-      "best_for": "Mandatory master guide for color theme selection, progress bar ↔ subtitle color sync, anti-clutter budget, Reels UI safe zones, and moment-to-effect decisions.",
-      "triggers": ["theme", "color", "harmony", "progress", "style", "pacing", "transition", "effect", "رنگ", "هماهنگی", "ترانزیشن", "افکت", "نوار پیشرفت"]
+      "title": "Visual Harmony, 400-Scenario Router & Choreography (Master v3)",
+      "best_for": "Mandatory master director guide: color harmony, progress bar sync, anti-static-quote rules, multi-stage card choreography, 400+ scenario routing matrix, charts, draw-on shapes, kinetic typography, and safe-zone layout math.",
+      "triggers": ["theme", "color", "harmony", "progress", "style", "pacing", "transition", "effect", "chart", "kinetic", "motion", "رنگ", "هماهنگی", "ترانزیشن", "افکت", "نوار پیشرفت", "نمودار", "انیمیشن"]
+    },
+    {
+      "id": "youtuber_motion_explainer",
+      "title": "YouTuber Talking-Head & Motion Explainer",
+      "best_for": "Ali Abdaal / Vox / Iman Gadzhi style YouTube explainers with glass cards flanking the face, animated curved arrows, kinetic word-by-word punchlines, and dynamic topic pacing.",
+      "triggers": ["youtube", "explainer", "explain", "talking head", "creator", "essay", "یوتیوب", "یوتویوب", "توضیح", "موشن", "تحلیل"]
+    },
+    {
+      "id": "myth_busting_contrarian",
+      "title": "Myth-Busting, Mistakes & Contrarian Hooks",
+      "best_for": "Statements like 'You don't need X or Y', 'Stop doing this', '3 biggest myths' using multi-stage GLASS_CARD enter -> hold -> red X draw-on + dim -> synced fade out.",
+      "triggers": ["myth", "wrong", "mistake", "stop", "don't need", "lie", "truth", "اشتباه", "غلط", "نیاز نداری", "نیازی به", "باور غلط", "باید بدونی", "حقیقت"]
+    },
+    {
+      "id": "finance_economy_data",
+      "title": "Finance, Economy, Dollar & Data Storytelling",
+      "best_for": "Inflation, dollar/exchange rates, stocks, crypto, GDP, prices, profit/loss with animated rising/declining curves, dynamic arrowheads, candlesticks, KPI counters, and dual comparison bars.",
+      "triggers": ["dollar", "price", "inflation", "money", "crypto", "stock", "market", "economy", "profit", "loss", "roi", "دلار", "تورم", "گرونی", "قیمت", "ارز", "بورس", "سود", "ضرر", "اقتصاد", "پول"]
+    },
+    {
+      "id": "epic_hype_cinematic",
+      "title": "Epic Hype, Trailer & Cinematic Impact",
+      "best_for": "High-impact trailers, intense reveals, epic edits with anamorphic letterbox bars, bass drops, expanding shockwaves, rising fire embers, stacked kinetic slams, and dramatic pauses.",
+      "triggers": ["epic", "hype", "trailer", "dramatic", "intense", "beast", "legend", "drop", "حماسی", "هیجانی", "خفن", "تریلر", "انفجاری", "قدرتمند"]
+    },
+    {
+      "id": "coding_ai_dev_tutorial",
+      "title": "Coding, AI Agents & Developer Walkthrough",
+      "best_for": "Programming, AI agents, APIs, architectures, and tech tutorials using IDE code windows, monospace terminal reveals, typing SFX, flow connector arrows, and checklists.",
+      "triggers": ["code", "coding", "programming", "ai agent", "python", "kotlin", "dev", "api", "prompt", "برنامه نویسی", "کد", "هوش مصنوعی", "ایجنت", "پرامپت"]
+    },
+    {
+      "id": "documentary_deep_dive",
+      "title": "Documentary, History & Investigative Deep-Dive",
+      "best_for": "Evidence spotlights, timeline nodes, historical dates, map/document circle loops, spotlight dimming, film grain, and calm authoritative pacing.",
+      "triggers": ["documentary", "history", "mystery", "case", "evidence", "secret", "year", "مستند", "تاریخ", "راز", "پرونده", "ماجرا", "تحقیق"]
+    },
+    {
+      "id": "fitness_sports_action",
+      "title": "Fitness, Workout, Sports & Action Energy",
+      "best_for": "Workouts, challenges, gym transformations, sports highlights with fast beat cuts, speed ramps, rep/time counters, speed lines, shockwaves, and bold kinetic text.",
+      "triggers": ["workout", "fitness", "gym", "sport", "run", "muscle", "challenge", "ورزش", "بدنسازی", "فیتنس", "باشگاه", "چالش", "مسابقه"]
+    },
+    {
+      "id": "business_pitch_case_study",
+      "title": "Business Pitch, Marketing & Case Study",
+      "best_for": "Startup growth stories, revenue charts, conversion funnels, donut completion rings, pro/con splits, KPI gauges, and executive lower-thirds.",
+      "triggers": ["business", "startup", "sales", "marketing", "revenue", "growth", "funnel", "case study", "بیزینس", "کسب و کار", "فروش", "بازاریابی", "درآمد", "رشد"]
+    },
+    {
+      "id": "motivational_story_arc",
+      "title": "Motivational Speech & Emotional Story Arc",
+      "best_for": "Quiet intimate opening -> building tension -> solo word-by-word climax flashes -> warm light leaks, floating bokeh, and inspiring resolution.",
+      "triggers": ["motivation", "inspire", "dream", "success", "mindset", "discipline", "life", "انگیزشی", "موفقیت", "رویا", "تلاش", "زندگی", "ذهنیت"]
     },
     {
       "id": "tech_comparison",

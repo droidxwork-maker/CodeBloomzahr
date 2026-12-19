@@ -248,6 +248,102 @@ object VideoVfxRendererExtras {
                 canvas.drawRect(0f, 0f, w, barH, pPaint)
                 canvas.drawRect(0f, h - barH, w, h, pPaint)
             }
+            VfxEffectType.EMBERS_RISE -> {
+                val rng = Random(2027 + vfx.id.hashCode())
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                for (i in 0 until 26) {
+                    val baseX = rng.nextFloat() * w
+                    val driftY = (p * h * rng.nextDouble(0.35, 0.85).toFloat())
+                    val py = h - ((driftY + rng.nextFloat() * h * 0.45f) % (h * 1.1f))
+                    val px = baseX + sin(p * 6f + i * 0.9f).toFloat() * w * 0.045f
+                    val r = max(3f, min(w, h) * rng.nextDouble(0.005, 0.014).toFloat())
+                    val c = if (i % 2 == 0) accent else Color.rgb(255, 138, 36)
+                    paint.color = withAlpha(c, (bell * intensity * (150f + (i % 3) * 35f)).roundToInt())
+                    canvas.drawCircle(px, py, r, paint)
+                }
+            }
+            VfxEffectType.RADAR_SWEEP -> {
+                val cx = w * vfx.xFraction
+                val cy = h * vfx.yFraction
+                val maxR = min(w, h) * vfx.radiusFraction * 1.3f
+                val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(2f, min(w, h) * 0.004f)
+                    color = withAlpha(accent, (bell * intensity * 120f).roundToInt())
+                }
+                for (k in 1..3) {
+                    canvas.drawCircle(cx, cy, maxR * (k / 3f), ringPaint)
+                }
+                val sweepAngle = p * 360f * 1.5f
+                val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(accent, (bell * intensity * 80f).roundToInt())
+                }
+                val oval = RectF(cx - maxR, cy - maxR, cx + maxR, cy + maxR)
+                canvas.drawArc(oval, sweepAngle - 42f, 42f, true, arcPaint)
+            }
+            VfxEffectType.LIGHT_LEAK_WARM -> {
+                val sweepX = w * (0.15f + p * 0.70f)
+                val leakR = max(w, h) * 0.65f
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(accent, (bell * intensity * 95f).roundToInt())
+                    maskFilter = BlurMaskFilter(max(36f, min(w, h) * 0.14f), BlurMaskFilter.Blur.NORMAL)
+                }
+                canvas.drawCircle(sweepX, h * 0.25f, leakR * 0.55f, paint)
+                paint.color = Color.argb((bell * intensity * 65f).roundToInt(), 255, 168, 76)
+                canvas.drawCircle(w - sweepX, h * 0.78f, leakR * 0.42f, paint)
+            }
+            VfxEffectType.IMPACT_SHOCKWAVE -> {
+                val cx = w * vfx.xFraction
+                val cy = h * vfx.yFraction
+                val maxR = hypotLike(w, h) * vfx.radiusFraction * 1.45f
+                val curR = max(16f, maxR * p)
+                val fade = (1f - p).coerceIn(0f, 1f)
+                val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(4f, min(w, h) * 0.030f * fade)
+                    color = withAlpha(accent, (fade * intensity * 220f).roundToInt())
+                }
+                canvas.drawCircle(cx, cy, curR, ring)
+                val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(2f, min(w, h) * 0.012f * fade)
+                    color = Color.argb((fade * intensity * 185f).roundToInt(), 255, 255, 255)
+                }
+                canvas.drawCircle(cx, cy, curR * 0.86f, inner)
+            }
+            VfxEffectType.RAIN_STREAKS -> {
+                val rng = Random(4201 + vfx.id.hashCode())
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    strokeCap = Paint.Cap.ROUND
+                    strokeWidth = max(1.5f, min(w, h) * 0.0028f)
+                }
+                for (i in 0 until 42) {
+                    val x = rng.nextFloat() * w
+                    val y = ((rng.nextFloat() * h + p * h * 2.2f) % (h * 1.15f)) - h * 0.08f
+                    val len = h * rng.nextDouble(0.04, 0.09).toFloat()
+                    paint.color = Color.argb((bell * intensity * 85f).roundToInt(), 200, 224, 255)
+                    canvas.drawLine(x, y, x - len * 0.16f, y + len, paint)
+                }
+            }
+            VfxEffectType.SPOTLIGHT_DIM -> {
+                val cx = w * vfx.xFraction
+                val cy = h * vfx.yFraction
+                val spotR = max(min(w, h) * vfx.radiusFraction * 1.1f, 80f)
+                val dimAlpha = (bell * intensity * 155f).roundToInt().coerceIn(0, 195)
+                val path = Path().apply {
+                    addRect(0f, 0f, w, h, Path.Direction.CW)
+                    addCircle(cx, cy, spotR, Path.Direction.CCW)
+                }
+                path.fillType = Path.FillType.EVEN_ODD
+                canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(dimAlpha, 4, 6, 12)
+                })
+                canvas.drawCircle(cx, cy, spotR, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(3f, min(w, h) * 0.005f)
+                    color = withAlpha(accent, (bell * intensity * 145f).roundToInt())
+                })
+            }
             else -> Unit
         }
     }

@@ -53,7 +53,13 @@ enum class AnimationPreset(val label: String) {
     ZOOM_OUT("Zoom Out Settle"),
     TYPEWRITER("Typewriter Reveal"),
     BLUR_FADE("Soft Focus Settle"),
-    WORD_POP("Word-by-Word Pop");
+    WORD_POP("Word-by-Word Pop"),
+    SNAP_IN("Snappy Editorial Pop"),
+    GLITCH_IN("Cyber Glitch Flicker In"),
+    ROTATE_POP("Tilted Dynamic Pop"),
+    ELASTIC_SLIDE("Spring Slide Settle"),
+    STAMP_SLAM("Impact Stamp Slam"),
+    DRAW_ON("Progressive Draw-On Reveal");
 
     companion object {
         fun fromString(raw: String?): AnimationPreset {
@@ -65,6 +71,12 @@ enum class AnimationPreset(val label: String) {
                     "TYPE", "TYPING" -> TYPEWRITER
                     "SOFT", "BLUR" -> BLUR_FADE
                     "KARAOKE", "WORDS" -> WORD_POP
+                    "SNAP", "FAST_POP" -> SNAP_IN
+                    "GLITCH", "FLICKER" -> GLITCH_IN
+                    "ROTATE", "TILT" -> ROTATE_POP
+                    "SPRING_SLIDE" -> ELASTIC_SLIDE
+                    "SLAM", "STAMP", "DROP_IN" -> STAMP_SLAM
+                    "DRAW", "SKETCH", "STROKE" -> DRAW_ON
                     else -> FADE
                 }
         }
@@ -83,7 +95,17 @@ enum class CalloutFrameStyle(val label: String) {
     STAT_KPI("Stat / KPI Highlight"),
     POINTER_CALLOUT("Arrow Pointer Callout"),
     SUBSCRIBE_CTA("Social CTA Pill"),
-    GRADIENT_PILL("Vibrant Gradient Pill");
+    GRADIENT_PILL("Vibrant Gradient Pill"),
+    MYTH_BADGE("Myth / Reject Card"),
+    VS_SHIELD("VS Duel Shield Badge"),
+    CODE_WINDOW("Dark IDE Code Window"),
+    TERMINAL_CARD("Monospace Terminal Card"),
+    CHAT_REPLY("Modern Comment / Reply Card"),
+    ALERT_BANNER("Breaking Alert Banner"),
+    CHECKLIST_ITEM("Checklist Row Card"),
+    PRO_CON_TAG("Pro / Con Split Card"),
+    TIMELINE_NODE("Documentary Timeline Node"),
+    CHAPTER_PILL("Sleek Chapter Pill");
 
     companion object {
         fun fromString(raw: String?): CalloutFrameStyle {
@@ -101,6 +123,16 @@ enum class CalloutFrameStyle(val label: String) {
                     "CTA", "SUBSCRIBE", "FOLLOW" -> SUBSCRIBE_CTA
                     "GRADIENT", "PILL" -> GRADIENT_PILL
                     "TITLE", "LOWER" -> LOWER_THIRD
+                    "MYTH", "REJECT", "DEBUNK" -> MYTH_BADGE
+                    "VS", "SHIELD" -> VS_SHIELD
+                    "CODE", "IDE" -> CODE_WINDOW
+                    "TERMINAL", "CLI", "CONSOLE" -> TERMINAL_CARD
+                    "COMMENT", "REPLY", "SOCIAL" -> CHAT_REPLY
+                    "ALERT", "BREAKING", "WARNING" -> ALERT_BANNER
+                    "CHECKLIST", "TODO", "ITEM" -> CHECKLIST_ITEM
+                    "PRO", "CON", "PRO_CON" -> PRO_CON_TAG
+                    "TIMELINE", "NODE", "DATE", "YEAR" -> TIMELINE_NODE
+                    "CHAPTER" -> CHAPTER_PILL
                     else -> BADGE
                 }
         }
@@ -134,7 +166,13 @@ enum class VfxEffectType(val label: String) {
     NEON_BORDER_PULSE("Glowing Neon Edge Frame"),
     FLOATING_PARTICLES("Ambient Bokeh / Dust Particles"),
     FILM_GRAIN("Subtle Vintage Film Grain"),
-    CINEMA_LETTERBOX("Anamorphic Cinema Letterbox");
+    CINEMA_LETTERBOX("Anamorphic Cinema Letterbox"),
+    EMBERS_RISE("Rising Epic Fire Embers"),
+    RADAR_SWEEP("Scanning Radar / Sonar Sweep"),
+    LIGHT_LEAK_WARM("Warm Cinematic Light Leak"),
+    IMPACT_SHOCKWAVE("Expanding Bass Shockwave Ring"),
+    RAIN_STREAKS("Moody Atmospheric Rain Streaks"),
+    SPOTLIGHT_DIM("Focus Spotlight Dimmer");
 
     companion object {
         fun fromString(raw: String?): VfxEffectType =
@@ -153,6 +191,12 @@ enum class VfxEffectType(val label: String) {
                     "PARTICLES", "BOKEH", "DUST", "FLOATING" -> FLOATING_PARTICLES
                     "GRAIN", "NOISE", "FILM" -> FILM_GRAIN
                     "LETTERBOX", "BARS", "CINEMA_BARS", "ANAMORPHIC" -> CINEMA_LETTERBOX
+                    "EMBERS", "FIRE", "SPARKS" -> EMBERS_RISE
+                    "RADAR", "SONAR", "SCAN" -> RADAR_SWEEP
+                    "LIGHT_LEAK", "LEAK", "WARM_FLARE", "FLARE" -> LIGHT_LEAK_WARM
+                    "SHOCKWAVE", "WAVE", "BASS_RING", "IMPACT" -> IMPACT_SHOCKWAVE
+                    "RAIN", "DRIZZLE", "STORM" -> RAIN_STREAKS
+                    "SPOTLIGHT", "DIM", "FOCUS_DIM" -> SPOTLIGHT_DIM
                     else -> GLOW_FLASH
                 }
     }
@@ -588,9 +632,16 @@ data class TextCalloutItem(
     val badgeNumber: String = "",
     val scale: Float = 1.0f,
     val pointerDirection: String = "DOWN",
-    val keyframes: List<OverlayKeyframe> = emptyList()
+    val keyframes: List<OverlayKeyframe> = emptyList(),
+    val stampType: CalloutStateStamp = CalloutStateStamp.NONE,
+    val stampDelayMs: Long = 1200L,
+    val stampAtMs: Long? = null,
+    val stampColorHex: String = "#FF4757",
+    val dimOnStamp: Boolean = true
 ) {
     val frameStyle: CalloutFrameStyle get() = CalloutFrameStyle.fromString(style)
+
+    fun resolvedStampTimeMs(): Long = stampAtMs ?: (startMs + stampDelayMs.coerceAtLeast(150L))
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -610,6 +661,11 @@ data class TextCalloutItem(
         .put("scale", scale.toDouble())
         .put("pointerDirection", pointerDirection)
         .put("keyframes", JSONArray().apply { keyframes.forEach { put(it.toJson()) } })
+        .put("stampType", stampType.name)
+        .put("stampDelayMs", stampDelayMs)
+        .put("stampAtMs", stampAtMs ?: JSONObject.NULL)
+        .put("stampColorHex", stampColorHex)
+        .put("dimOnStamp", dimOnStamp)
 
     companion object {
         fun fromJson(obj: JSONObject): TextCalloutItem = TextCalloutItem(
@@ -629,7 +685,12 @@ data class TextCalloutItem(
             badgeNumber = obj.optString("badgeNumber", ""),
             scale = obj.optDouble("scale", 1.0).toFloat().coerceIn(0.55f, 2.0f),
             pointerDirection = obj.optString("pointerDirection", "DOWN"),
-            keyframes = OverlayKeyframe.parseList(obj.optJSONArray("keyframes"))
+            keyframes = OverlayKeyframe.parseList(obj.optJSONArray("keyframes")),
+            stampType = CalloutStateStamp.fromString(obj.optString("stampType", "NONE")),
+            stampDelayMs = obj.optLong("stampDelayMs", 1200L).coerceIn(150L, 12000L),
+            stampAtMs = if (obj.isNull("stampAtMs")) null else obj.optLong("stampAtMs", 0L).takeIf { it > 0L },
+            stampColorHex = obj.optString("stampColorHex", "#FF4757"),
+            dimOnStamp = obj.optBoolean("dimOnStamp", true)
         )
     }
 }
@@ -827,6 +888,9 @@ data class VideoTimelineProject(
     val cameraMoves: List<CameraMoveItem> = emptyList(),
     val transitions: List<TransitionCueItem> = emptyList(),
     val counters: List<AnimatedCounterItem> = emptyList(),
+    val charts: List<AnimatedChartItem> = emptyList(),
+    val shapes: List<DrawOnShapeItem> = emptyList(),
+    val kineticTexts: List<KineticTextItem> = emptyList(),
     val progressBar: ProgressBarConfig = ProgressBarConfig(),
     val colorGrade: ColorGradeSpec = ColorGradeSpec(),
     val audioMix: AudioMixConfig = AudioMixConfig(),
@@ -1008,6 +1072,9 @@ data class VideoTimelineProject(
             .put("cameraMoves", JSONArray().apply { cameraMoves.forEach { put(it.toJson()) } })
             .put("transitions", JSONArray().apply { transitions.forEach { put(it.toJson()) } })
             .put("counters", JSONArray().apply { counters.forEach { put(it.toJson()) } })
+            .put("charts", JSONArray().apply { charts.forEach { put(it.toJson()) } })
+            .put("shapes", JSONArray().apply { shapes.forEach { put(it.toJson()) } })
+            .put("kineticTexts", JSONArray().apply { kineticTexts.forEach { put(it.toJson()) } })
             .put("progressBar", progressBar.toJson())
             .put("colorGrade", colorGrade.toJson())
             .put("audioMix", audioMix.toJson())
@@ -1032,6 +1099,9 @@ data class VideoTimelineProject(
             val camArr = root.optJSONArray("cameraMoves") ?: JSONArray()
             val trnArr = root.optJSONArray("transitions") ?: JSONArray()
             val cntArr = root.optJSONArray("counters") ?: JSONArray()
+            val chtArr = root.optJSONArray("charts") ?: JSONArray()
+            val shpArr = root.optJSONArray("shapes") ?: JSONArray()
+            val kinArr = root.optJSONArray("kineticTexts") ?: JSONArray()
 
             return VideoTimelineProject(
                 projectId = root.optString("projectId", UUID.randomUUID().toString().take(8)),
@@ -1094,6 +1164,21 @@ data class VideoTimelineProject(
                 counters = buildList {
                     for (i in 0 until cntArr.length()) {
                         cntArr.optJSONObject(i)?.let { add(AnimatedCounterItem.fromJson(it)) }
+                    }
+                },
+                charts = buildList {
+                    for (i in 0 until chtArr.length()) {
+                        chtArr.optJSONObject(i)?.let { add(AnimatedChartItem.fromJson(it)) }
+                    }
+                },
+                shapes = buildList {
+                    for (i in 0 until shpArr.length()) {
+                        shpArr.optJSONObject(i)?.let { add(DrawOnShapeItem.fromJson(it)) }
+                    }
+                },
+                kineticTexts = buildList {
+                    for (i in 0 until kinArr.length()) {
+                        kinArr.optJSONObject(i)?.let { KineticTextItem.fromJson(it)?.let(::add) }
                     }
                 },
                 progressBar = ProgressBarConfig.fromJson(root.optJSONObject("progressBar")),
@@ -1360,6 +1445,9 @@ data class VideoWorkspaceSummary(
     val cameraMovesCount: Int = 0,
     val transitionsCount: Int = 0,
     val countersCount: Int = 0,
+    val chartsCount: Int = 0,
+    val shapesCount: Int = 0,
+    val kineticTextsCount: Int = 0,
     val colorTheme: VideoColorThemePreset = VideoColorThemePreset.NONE,
     val aspectRatio: AspectRatioPreset = AspectRatioPreset.ORIGINAL,
     val colorPreset: ColorFilterPreset = ColorFilterPreset.NONE,

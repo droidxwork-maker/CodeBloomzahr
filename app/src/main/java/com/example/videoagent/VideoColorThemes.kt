@@ -239,6 +239,33 @@ object VideoTimelineQualityChecks {
             }
         }
 
+        // 5. Chart overlap against callouts in same time window
+        project.charts.forEach { ch ->
+            project.textCallouts.forEach { c ->
+                if (c.startMs < ch.endMs - 150L && ch.startMs < c.endMs - 150L &&
+                    abs(c.xFraction - ch.xFraction) < (ch.widthFraction * 0.55f + 0.08f) &&
+                    abs(c.yFraction - ch.yFraction) < (ch.heightFraction * 0.55f + 0.08f)
+                ) {
+                    issues += TimelineQualityIssue(
+                        code = "CHART_CALLOUT_OVERLAP",
+                        severity = "WARNING",
+                        message = "Chart '${ch.title.ifBlank { ch.chartType.name }}' overlaps callout '${c.text.take(18)}' near ${ch.startMs}ms.",
+                        timestampMs = max(ch.startMs, c.startMs)
+                    )
+                }
+            }
+        }
+
+        // 6. Anti-Static-Quote fatigue check
+        val quoteFramesCount = project.textCallouts.count { it.frameStyle == CalloutFrameStyle.QUOTE_FRAME }
+        if (quoteFramesCount >= 3 && project.kineticTexts.isEmpty()) {
+            issues += TimelineQualityIssue(
+                code = "STATIC_QUOTE_OVERUSE",
+                severity = "INFO",
+                message = "Found $quoteFramesCount static QUOTE_FRAME cards with zero kinetic_texts. Prefer `kinetic_statement` or `solo_word_slam` for dynamic word-by-word motion."
+            )
+        }
+
         return issues
     }
 }

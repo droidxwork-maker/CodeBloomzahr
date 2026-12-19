@@ -121,6 +121,24 @@ class VideoRenderEngine(
         val endMs: Long
     )
 
+    data class ResolvedChart(
+        val item: AnimatedChartItem,
+        val startMs: Long,
+        val endMs: Long
+    )
+
+    data class ResolvedShape(
+        val item: DrawOnShapeItem,
+        val startMs: Long,
+        val endMs: Long
+    )
+
+    data class ResolvedKineticText(
+        val item: KineticTextItem,
+        val startMs: Long,
+        val endMs: Long
+    )
+
     /**
      * Lazy bounded LRU bitmap cache for image overlays so 16+ overlays never sit in RAM at once.
      */
@@ -179,6 +197,9 @@ class VideoRenderEngine(
         val cameraMoves: List<ResolvedCameraMove>,
         val transitions: List<ResolvedTransition>,
         val counters: List<ResolvedCounter>,
+        val charts: List<ResolvedChart>,
+        val shapes: List<ResolvedShape>,
+        val kineticTexts: List<ResolvedKineticText>,
         val sfxCues: List<Pair<Long, SfxCueItem>>,
         val subtitleStyle: SubtitleStylePreset,
         val progressBar: ProgressBarConfig,
@@ -246,6 +267,22 @@ class VideoRenderEngine(
                 ?: return@mapNotNull null
             ResolvedCounter(item, interval.startMs, interval.endMs)
         }
+        val charts = project.charts.mapNotNull { item ->
+            val interval = project.resolveInterval(item.startMs, item.endMs, item.anchorSpace, slices)
+                ?: return@mapNotNull null
+            ResolvedChart(item, interval.startMs, interval.endMs)
+        }
+        val shapes = project.shapes.mapNotNull { item ->
+            val interval = project.resolveInterval(item.startMs, item.endMs, item.anchorSpace, slices)
+                ?: return@mapNotNull null
+            ResolvedShape(item, interval.startMs, interval.endMs)
+        }
+        val kineticTexts = project.kineticTexts.mapNotNull { item ->
+            if (item.text.isBlank()) return@mapNotNull null
+            val interval = project.resolveInterval(item.startMs, item.endMs, item.anchorSpace, slices)
+                ?: return@mapNotNull null
+            ResolvedKineticText(item, interval.startMs, interval.endMs)
+        }
         val sfx = project.sfxCues.mapNotNull { cue ->
             val mapped = project.resolveInterval(
                 cue.startMs,
@@ -270,6 +307,9 @@ class VideoRenderEngine(
             cameraMoves = cameraMoves,
             transitions = transitions,
             counters = counters,
+            charts = charts,
+            shapes = shapes,
+            kineticTexts = kineticTexts,
             sfxCues = sfx,
             subtitleStyle = project.subtitleStyle,
             progressBar = syncedProgressBar
@@ -730,6 +770,9 @@ class VideoRenderEngine(
         val activeIcons = bundle.icons.filter { ms in it.startMs..it.endMs }
         val activeVfx = bundle.vfxOverlays.filter { ms in it.startMs..it.endMs }
         val activeCounters = bundle.counters.filter { ms in it.startMs..it.endMs }
+        val activeCharts = bundle.charts.filter { ms in it.startMs..it.endMs }
+        val activeShapes = bundle.shapes.filter { ms in it.startMs..it.endMs }
+        val activeKinetics = bundle.kineticTexts.filter { ms in it.startMs..it.endMs }
         val activeTransitions = bundle.transitions.filter { trn ->
             val half = max(90L, trn.item.durationMs.toLong() / 2L)
             ms in (trn.atMs - half)..(trn.atMs + half)
@@ -738,9 +781,12 @@ class VideoRenderEngine(
 
         val anyAnimating = activeVfx.isNotEmpty() ||
             activeCounters.isNotEmpty() ||
+            activeCharts.isNotEmpty() ||
+            activeShapes.isNotEmpty() ||
+            activeKinetics.isNotEmpty() ||
             activeTransitions.isNotEmpty() ||
             activeImgs.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
-            activeCalls.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
+            activeCalls.any { it.item.keyframes.size > 1 || it.item.stampType != CalloutStateStamp.NONE || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
             activeIcons.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
             activeSubs.any { graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) }
 
@@ -753,7 +799,10 @@ class VideoRenderEngine(
             append(animBucket).append('|').append(progressBucket).append('|')
             activeImgs.forEach { append('i').append(it.item.id).append(',') }
             activeIcons.forEach { append('v').append(it.item.id).append(',') }
+            activeCharts.forEach { append('g').append(it.item.id).append(',') }
             activeCalls.forEach { append('c').append(it.item.id).append(',') }
+            activeShapes.forEach { append('d').append(it.item.id).append(',') }
+            activeKinetics.forEach { append('k').append(it.item.id).append(',') }
             activeVfx.forEach { append('x').append(it.item.id).append(',') }
             activeCounters.forEach { append('n').append(it.item.id).append(',') }
             activeTransitions.forEach { append('t').append(it.item.id).append(',') }
@@ -778,7 +827,11 @@ class VideoRenderEngine(
             VfxEffectType.VIGNETTE_PULSE,
             VfxEffectType.FILM_GRAIN,
             VfxEffectType.CINEMA_LETTERBOX,
-            VfxEffectType.SCANLINE_HUD
+            VfxEffectType.SCANLINE_HUD,
+            VfxEffectType.EMBERS_RISE,
+            VfxEffectType.LIGHT_LEAK_WARM,
+            VfxEffectType.RAIN_STREAKS,
+            VfxEffectType.SPOTLIGHT_DIM
         )
         for (vfx in bundle.vfxOverlays) {
             if (timelineMs !in vfx.startMs..vfx.endMs) continue
@@ -860,7 +913,43 @@ class VideoRenderEngine(
             graphicsRenderer.drawIconOverlay(canvas, w, h, effectiveIcon, anim)
         }
 
-        // 3. Modern Animated Graphic Callout Frames (with optional motion keyframes)
+        // 2b. Animated Vector Data Charts & Market Curves
+        for (ch in bundle.charts) {
+            if (timelineMs !in ch.startMs..ch.endMs) continue
+            val progress01 = ((timelineMs - ch.startMs).toFloat() / max(1L, ch.endMs - ch.startMs).toFloat()).coerceIn(0f, 1f)
+            val pose = interpolateKeyframes(
+                keyframes = ch.item.keyframes,
+                progress01 = progress01,
+                baseX = ch.item.xFraction,
+                baseY = ch.item.yFraction,
+                baseScale = 1f,
+                baseRotation = 0f,
+                baseOpacity = 1f
+            )
+            val effectiveChart = if (ch.item.keyframes.isNotEmpty()) {
+                ch.item.copy(xFraction = pose.xFraction, yFraction = pose.yFraction)
+            } else ch.item
+            val baseAnim = graphicsRenderer.computeAnimationTransform(timelineMs, ch.startMs, ch.endMs, ch.item.animation)
+            val finalAnim = if (ch.item.keyframes.isNotEmpty()) {
+                baseAnim.copy(
+                    alpha = (baseAnim.alpha * pose.opacity).coerceIn(0f, 1f),
+                    scale = baseAnim.scale * pose.scale
+                )
+            } else baseAnim
+            VideoMotionGraphicsRenderer.drawAnimatedChart(
+                canvas = canvas,
+                w = w,
+                h = h,
+                chart = effectiveChart,
+                timelineMs = timelineMs,
+                resolvedStartMs = ch.startMs,
+                resolvedEndMs = ch.endMs,
+                typeface = typeface,
+                anim = finalAnim
+            )
+        }
+
+        // 3. Modern Animated Graphic Callout Frames (with optional motion keyframes & choreographed stamps)
         for (callout in bundle.callouts) {
             if (timelineMs !in callout.startMs..callout.endMs) continue
             val progress01 = ((timelineMs - callout.startMs).toFloat() / max(1L, callout.endMs - callout.startMs).toFloat()).coerceIn(0f, 1f)
@@ -884,7 +973,21 @@ class VideoRenderEngine(
             val finalAnim = if (callout.item.keyframes.isNotEmpty()) {
                 baseAnim.copy(alpha = (baseAnim.alpha * pose.opacity).coerceIn(0f, 1f))
             } else baseAnim
-            graphicsRenderer.drawTextCallout(canvas, w, h, effectiveCallout, typeface, finalAnim)
+            graphicsRenderer.drawTextCallout(canvas, w, h, effectiveCallout, typeface, finalAnim, timelineMs)
+        }
+
+        // 3a. PathMeasure Draw-On Animated Shapes, Arrows, Circles, Checkmarks & X Cross-Outs
+        for (shp in bundle.shapes) {
+            if (timelineMs !in shp.startMs..shp.endMs) continue
+            VideoMotionGraphicsRenderer.drawAnimatedShape(
+                canvas = canvas,
+                w = w,
+                h = h,
+                shape = shp.item,
+                timelineMs = timelineMs,
+                resolvedStartMs = shp.startMs,
+                resolvedEndMs = shp.endMs
+            )
         }
 
         // 3b. Animated Counters (e.g. "0 -> 95%", "$0 -> $499")
@@ -903,6 +1006,21 @@ class VideoRenderEngine(
                 animTransformAlpha = anim.alpha,
                 animTransformScale = anim.scale,
                 animTranslateY = anim.translateY
+            )
+        }
+
+        // 3c. True Kinetic Word-by-Word Typography
+        for (kin in bundle.kineticTexts) {
+            if (timelineMs !in kin.startMs..kin.endMs) continue
+            VideoMotionGraphicsRenderer.drawKineticText(
+                canvas = canvas,
+                w = w,
+                h = h,
+                item = kin.item,
+                timelineMs = timelineMs,
+                resolvedStartMs = kin.startMs,
+                resolvedEndMs = kin.endMs,
+                typeface = typeface
             )
         }
 

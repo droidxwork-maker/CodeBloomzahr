@@ -104,17 +104,49 @@ class VideoGraphicsRenderer(
             )
             AnimationPreset.WORD_POP -> AnimTransform(
                 alpha = ease,
-                scale = 0.94f + 0.06f * ease
+                scale = 0.94f + 0.06f * ease,
+                revealFraction = ((ms - startMs).toFloat() / max(250f, min(dur * 0.72f, max(380f, dur - 240f)))).coerceIn(0.05f, 1f)
             )
+            AnimationPreset.SNAP_IN -> {
+                val fastIn = easeOutCubic(((ms - startMs).toFloat() / min(150L, dur / 4L).coerceAtLeast(40L)).coerceIn(0f, 1f))
+                val a = min(fastIn, easeOutCubic(exitT))
+                AnimTransform(alpha = a, scale = 0.86f + 0.14f * fastIn)
+            }
+            AnimationPreset.GLITCH_IN -> {
+                val jitter = if (enterT < 0.85f) {
+                    val step = ((ms / 35L) % 3L).toInt()
+                    (step - 1) * 0.022f * (1f - enterT)
+                } else 0f
+                val flicker = if (enterT < 0.65f && ((ms / 40L) % 2L == 0L)) 0.55f else 1f
+                AnimTransform(alpha = ease * flicker, translateX = jitter)
+            }
+            AnimationPreset.ROTATE_POP -> AnimTransform(
+                alpha = ease,
+                scale = 0.78f + 0.22f * easeOutBack(enterT),
+                translateY = (1f - ease) * 0.03f
+            )
+            AnimationPreset.ELASTIC_SLIDE -> AnimTransform(
+                alpha = ease,
+                translateX = (1f - easeOutBack(enterT)) * 0.09f
+            )
+            AnimationPreset.STAMP_SLAM -> {
+                val slamScale = if (exitT < 1f) 0.92f + 0.08f * easeOutCubic(exitT) else (1.55f - 0.55f * easeOutCubic(enterT))
+                AnimTransform(alpha = min(easeOutCubic((enterT * 1.4f).coerceIn(0f, 1f)), easeOutCubic(exitT)), scale = slamScale)
+            }
+            AnimationPreset.DRAW_ON -> {
+                val drawWin = min(dur * 0.55f, max(320f, dur - 240f)).coerceAtLeast(180f)
+                val reveal = easeOutCubic(((ms - startMs).toFloat() / drawWin).coerceIn(0f, 1f))
+                AnimTransform(alpha = easeOutCubic(exitT), revealFraction = reveal)
+            }
         }
     }
 
     fun isAnimatingAt(ms: Long, startMs: Long, endMs: Long, anim: AnimationPreset): Boolean {
         if (anim == AnimationPreset.NONE) return false
-        if (anim == AnimationPreset.TYPEWRITER || anim == AnimationPreset.WORD_POP) return true
+        if (anim == AnimationPreset.TYPEWRITER || anim == AnimationPreset.WORD_POP || anim == AnimationPreset.DRAW_ON) return true
         val dur = max(1L, endMs - startMs)
-        val inWin = min(340L, dur / 3L)
-        val outWin = min(240L, dur / 4L)
+        val inWin = min(360L, dur / 3L)
+        val outWin = min(260L, dur / 4L)
         return (ms - startMs) < inWin || (endMs - ms) < outWin
     }
 
@@ -294,10 +326,15 @@ class VideoGraphicsRenderer(
         h: Float,
         callout: TextCalloutItem,
         typeface: Typeface,
-        anim: AnimTransform
+        anim: AnimTransform,
+        timelineMs: Long = Long.MIN_VALUE
     ) {
-        val alphaInt = (anim.alpha * 255f).roundToInt().coerceIn(0, 255)
-        if (alphaInt <= 2) return
+        val stampDim = if (timelineMs != Long.MIN_VALUE) {
+            VideoMotionGraphicsRenderer.computeStampDimFactor(callout, timelineMs)
+        } else 1f
+        val rawAlphaInt = (anim.alpha * 255f).roundToInt().coerceIn(0, 255)
+        val alphaInt = (rawAlphaInt * stampDim).roundToInt().coerceIn(0, 255)
+        if (rawAlphaInt <= 2) return
         val accent = parseColorSafe(callout.accentColorHex, Color.rgb(0, 200, 150))
         val iconColor = if (callout.iconColorHex.isNotBlank()) {
             parseColorSafe(callout.iconColorHex, Color.WHITE)
@@ -326,11 +363,25 @@ class VideoGraphicsRenderer(
         }
 
         val maxTextW = (w * 0.66f).roundToInt().coerceAtLeast(120)
-        val displayTitle = applyTypewriter(callout.text, anim.revealFraction)
+        val displayTitle = when (callout.animation) {
+            AnimationPreset.WORD_POP -> {
+                val words = callout.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                if (words.size <= 1) callout.text
+                else {
+                    val count = (words.size * anim.revealFraction.coerceIn(0.05f, 1f)).roundToInt().coerceIn(1, words.size)
+                    words.take(count).joinToString(" ")
+                }
+            }
+            AnimationPreset.TYPEWRITER -> applyTypewriter(callout.text, anim.revealFraction)
+            else -> callout.text
+        }
         val align = when (style) {
             CalloutFrameStyle.LOWER_THIRD,
             CalloutFrameStyle.NUMBER_STEP,
-            CalloutFrameStyle.QUOTE_FRAME -> Layout.Alignment.ALIGN_NORMAL
+            CalloutFrameStyle.QUOTE_FRAME,
+            CalloutFrameStyle.CODE_WINDOW,
+            CalloutFrameStyle.TERMINAL_CARD,
+            CalloutFrameStyle.CHECKLIST_ITEM -> Layout.Alignment.ALIGN_NORMAL
             else -> Layout.Alignment.ALIGN_CENTER
         }
         val titleLayout = buildBidiLayout(displayTitle, titlePaint, maxTextW, align, isRtl)
@@ -610,6 +661,11 @@ class VideoGraphicsRenderer(
                 }
                 canvas.drawRoundRect(boxRect, corner, corner, bg)
             }
+            else -> {
+                VideoCalloutExtraFrames.drawExtraFrame(
+                    canvas, style, boxRect, corner, w, h, accent, alphaInt, isRtl, titlePaint
+                )
+            }
         }
 
         // Draw optional badge number / vector icon inside frame
@@ -662,6 +718,10 @@ class VideoGraphicsRenderer(
             subLayout.draw(canvas)
         }
         canvas.restore()
+        // Multi-stage choreographed stamp overlay (e.g., X cross-out / checkmark / strike after hold delay)
+        if (timelineMs != Long.MIN_VALUE && callout.stampType != CalloutStateStamp.NONE) {
+            VideoMotionGraphicsRenderer.drawCalloutStateStamp(canvas, boxRect, callout, timelineMs, rawAlphaInt)
+        }
         canvas.restore()
     }
 

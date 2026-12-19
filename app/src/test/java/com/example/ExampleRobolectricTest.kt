@@ -250,10 +250,10 @@ class ExampleRobolectricTest {
     assertEquals("$", decoded.counters.single().prefix)
     assertEquals(499.0, decoded.counters.single().targetValue, 0.01)
 
-    // Verify all 11 English playbooks load from real Android assets
+    // Verify all 20 English playbooks load from real Android assets
     val playbookRepo = VideoEditingPlaybookRepository(context.assets)
     val playbooks = playbookRepo.listPlaybooks()
-    assertEquals("Expected 11 bundled playbooks", 11, playbooks.size)
+    assertEquals("Expected 20 bundled playbooks", 20, playbooks.size)
     assertTrue(playbooks.any { it.id == "visual_harmony_and_pacing" })
     playbooks.forEach { pb ->
         val md = playbookRepo.readPlaybookMarkdown(pb.id)

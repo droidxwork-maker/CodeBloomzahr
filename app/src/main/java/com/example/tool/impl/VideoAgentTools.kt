@@ -13,15 +13,23 @@ import com.example.tool.engine.ToolExecutionOutput
 import com.example.tool.engine.ToolExecutionType
 import com.example.tool.engine.ToolManifest
 import com.example.tool.engine.VerificationStrategy
+import com.example.videoagent.AnimatedChartItem
 import com.example.videoagent.AnimatedCounterItem
 import com.example.videoagent.AnimationPreset
 import com.example.videoagent.AspectRatioPreset
 import com.example.videoagent.CalloutFrameStyle
+import com.example.videoagent.CalloutStateStamp
 import com.example.videoagent.CameraMoveItem
 import com.example.videoagent.CameraMoveType
+import com.example.videoagent.ChartCardStyle
+import com.example.videoagent.ChartType
 import com.example.videoagent.ColorFilterPreset
 import com.example.videoagent.CutRange
+import com.example.videoagent.DrawOnShapeItem
+import com.example.videoagent.DrawOnShapeType
 import com.example.videoagent.GridFrameTileHint
+import com.example.videoagent.KineticTextItem
+import com.example.videoagent.KineticTextMode
 import com.example.videoagent.IconBackdropShape
 import com.example.videoagent.IconOverlayItem
 import com.example.videoagent.ImageOverlayItem
@@ -808,6 +816,21 @@ fun buildVideoAgentTools(
                 .put("transition_types", JSONArray().apply {
                     TransitionType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label).put("default_duration_ms", it.defaultDurationMs)) }
                 })
+                .put("chart_types", JSONArray().apply {
+                    ChartType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("chart_card_styles", JSONArray().apply {
+                    ChartCardStyle.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("draw_on_shape_types", JSONArray().apply {
+                    DrawOnShapeType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("kinetic_text_modes", JSONArray().apply {
+                    KineticTextMode.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
+                .put("callout_stamp_types", JSONArray().apply {
+                    CalloutStateStamp.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
+                })
                 .put("edit_macros", JSONArray().apply {
                     VideoEditMacros.describeMacros().forEach { (id, desc) ->
                         put(JSONObject().put("id", id).put("description", desc))
@@ -866,11 +889,11 @@ fun buildVideoAgentTools(
                     "clear_image_overlays" to vidBool("If true, removes existing image overlays before adding new ones."),
                     "add_image_overlays" to vidArr("Array of {asset_id, start_ms, end_ms, x_fraction, y_fraction, width_fraction, opacity, rotation_degrees, corner_radius_fraction, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_text_callouts" to vidBool("If true, removes existing text callout cards before adding new ones."),
-                    "add_text_callouts" to vidArr("Array of {text, subtitle, style(BADGE/LOWER_THIRD/GLASS_CARD/NEON_FRAME/SPEECH_BUBBLE/RIBBON_TAG/NUMBER_STEP/QUOTE_FRAME/STAT_KPI/POINTER_CALLOUT/SUBSCRIBE_CTA/GRADIENT_PILL), icon_id, icon_color_hex, badge_number, pointer_direction(UP/DOWN/LEFT/RIGHT), scale, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
+                    "add_text_callouts" to vidArr("Array of {text, subtitle, style(BADGE/LOWER_THIRD/GLASS_CARD/NEON_FRAME/SPEECH_BUBBLE/RIBBON_TAG/NUMBER_STEP/QUOTE_FRAME/STAT_KPI/POINTER_CALLOUT/SUBSCRIBE_CTA/GRADIENT_PILL/MYTH_BADGE/VS_SHIELD/CODE_WINDOW/TERMINAL_CARD/CHAT_REPLY/ALERT_BANNER/CHECKLIST_ITEM/PRO_CON_TAG/TIMELINE_NODE/CHAPTER_PILL), icon_id, icon_color_hex, badge_number, pointer_direction(UP/DOWN/LEFT/RIGHT), scale, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, animation, stamp_type(NONE/REJECT_X/APPROVE_CHECK/STRIKETHROUGH/HIGHLIGHT_PULSE/DIM_OUT), stamp_delay_ms, stamp_at_ms, stamp_color_hex, dim_on_stamp, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_icon_overlays" to vidBool("If true, removes existing standalone vector icon overlays."),
                     "add_icon_overlays" to vidArr("Array of {icon_id (from video_list_graphic_assets), start_ms, end_ms, x_fraction, y_fraction, size_fraction(0.06..0.40), backdrop_shape(CIRCLE/SQUIRCLE/HEXAGON/GLOW/OUTLINE/NONE), accent_color_hex, icon_color_hex, rotation_degrees, opacity, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_vfx_overlays" to vidBool("If true, clears existing luminous VFX overlays."),
-                    "add_vfx_overlays" to vidArr("Array of {effect_type(GLOW_FLASH/SPARKLE_BURST/LIGHT_SWEEP/FOCUS_RING/VIGNETTE_PULSE/SPEED_LINES/CHROMATIC_GLITCH/SCANLINE_HUD/CONFETTI_BURST/NEON_BORDER_PULSE/FLOATING_PARTICLES/FILM_GRAIN/CINEMA_LETTERBOX), start_ms, end_ms, x_fraction, y_fraction, radius_fraction(0.06..0.85), color_hex, intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
+                    "add_vfx_overlays" to vidArr("Array of {effect_type(GLOW_FLASH/SPARKLE_BURST/LIGHT_SWEEP/FOCUS_RING/VIGNETTE_PULSE/SPEED_LINES/CHROMATIC_GLITCH/SCANLINE_HUD/CONFETTI_BURST/NEON_BORDER_PULSE/FLOATING_PARTICLES/FILM_GRAIN/CINEMA_LETTERBOX/EMBERS_RISE/RADAR_SWEEP/LIGHT_LEAK_WARM/IMPACT_SHOCKWAVE/RAIN_STREAKS/SPOTLIGHT_DIM), start_ms, end_ms, x_fraction, y_fraction, radius_fraction(0.06..0.85), color_hex, intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
                     "clear_sfx_cues" to vidBool("If true, clears existing procedural SFX cues."),
                     "add_sfx_cues" to vidArr("Array of {type(POP/WHOOSH/DING/SPARKLE/CLICK/BOOM_SOFT/RISER/CAMERA_SHUTTER/GLITCH_ZAP/DRAMATIC_THUD/SUCCESS_CHORD/TYPING_BURST/COUNTDOWN_BEEP/CASH_CHIME), start_ms, volume(0.05..1.5), anchor_space}.", JSONObject().put("type", "object")),
                     "color_theme" to vidStr("Unified harmony theme: NONE, CYBER_NEON, TECH_BLUE, GAMING_FIRE, EDITORIAL_WARM, LUXURY_GOLD, EMERALD_CREATOR, VIOLET_PULSE, or MINIMAL_CLEAN. Automatically syncs subtitle accent, progress bar, and macro colors."),
@@ -880,7 +903,13 @@ fun buildVideoAgentTools(
                     "add_transitions" to vidArr("Array of {type(CROSS_DISSOLVE/WHIP_PAN_LEFT/WHIP_PAN_RIGHT/ZOOM_PUNCH_BLUR/FLASH_WHITE/SLIDE_WIPE_LEFT/SLIDE_WIPE_RIGHT/GLITCH_CUT/DIP_TO_BLACK), at_ms, duration_ms(180..1200), color_hex, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_counters" to vidBool("If true, clears existing animated counters."),
                     "add_counters" to vidArr("Array of {start_value, target_value, decimals(0..2), prefix, suffix, label, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, scale, animation, anchor_space}.", JSONObject().put("type", "object")),
-                    "apply_macros" to vidArr("High-level studio macros: hook_slam, vs_battle_card, star_rating_meter, chapter_title_card, number_counter_pop, shock_emphasis, pip_spotlight. See video_list_graphic_assets for exact fields.", JSONObject().put("type", "object")),
+                    "clear_charts" to vidBool("If true, clears existing animated data charts."),
+                    "add_charts" to vidArr("Array of {chart_type(LINE_TREND/LINE_DECLINE/LINE_RISE/BAR_VERTICAL/BAR_HORIZONTAL/AREA_SPARKLINE/DONUT_PROGRESS/SEMI_GAUGE/COMPARE_DUAL_BAR/CANDLE_PULSE), title, subtitle, highlight_text, values:[...], labels:[...], unit_prefix, unit_suffix, arrow_direction(AUTO/UP/DOWN/NONE), start_ms, end_ms, x_fraction, y_fraction, width_fraction, height_fraction, accent_color_hex, secondary_color_hex, card_style(GLASS/DARK/NEON/MINIMAL), draw_end_fraction, animation, anchor_space}.", JSONObject().put("type", "object")),
+                    "clear_shapes" to vidBool("If true, clears existing PathMeasure draw-on shapes."),
+                    "add_shapes" to vidArr("Array of {shape_type(CROSS_OUT_X/CHECKMARK/CIRCLE_LOOP/UNDERLINE_SWEEP/STRIKETHROUGH/ARROW_CURVED/ARROW_STRAIGHT/ARROW_DECLINE/ARROW_RISE/BRACKET_HIGHLIGHT/RECTANGLE_BOX/PLUS_BURST/WARNING_TRIANGLE/HEARTBEAT_PULSE), start_ms, end_ms, x_fraction, y_fraction, target_x_fraction, target_y_fraction, width_fraction, height_fraction, color_hex, stroke_width_fraction, draw_duration_ms, rotation_degrees, filled, glow_enabled, anchor_space}.", JSONObject().put("type", "object")),
+                    "clear_kinetic_texts" to vidBool("If true, clears existing word-by-word kinetic typography blocks."),
+                    "add_kinetic_texts" to vidArr("Array of {text, mode(WORD_BY_WORD_POP/WORD_BY_WORD_SOLO/WORD_SLIDE_UP/WORD_BLUR_IN/STACKED_IMPACT/GLITCH_REVEAL/HIGHLIGHT_WIPE/WAVE_STAGGER), start_ms, end_ms, x_fraction, y_fraction, font_scale, primary_color_hex, accent_color_hex, highlight_words:[...], backdrop(NONE/SOFT_SCRIM/GLASS_PILL/NEON_GLOW), word_stagger_fraction, max_width_fraction, anchor_space}.", JSONObject().put("type", "object")),
+                    "apply_macros" to vidArr("18 high-level studio macros: hook_slam, vs_battle_card, star_rating_meter, chapter_title_card, number_counter_pop, shock_emphasis, pip_spotlight, myth_bust_cards, market_trend_chart, kinetic_statement, solo_word_slam, pro_con_split, code_terminal_reveal, epic_drop_impact, callout_arrow_link, checklist_reveal, metric_comparison_bars, circle_focus_callout. See video_list_graphic_assets for exact fields.", JSONObject().put("type", "object")),
                     "auto_attach_sfx" to vidBool("If true, automatically adds tasteful offline SFX aligned to newly added overlays and VFX."),
                     "progress_bar" to JSONObject().put("type", "object").put("description", "Optional sleek video progress bar: {enabled(bool), position('TOP'|'BOTTOM'), auto_sync_color(bool, default true), color_hex('#00E5A3'), height_fraction(0.002..0.02)}."),
                     "color_preset" to vidStr("NONE, CINEMATIC_WARM, COOL_TEAL, VINTAGE_FILM, HIGH_CONTRAST_BW, or VIBRANT_POP."),
@@ -1141,7 +1170,12 @@ fun buildVideoAgentTools(
                         badgeNumber = cObj.optString("badge_number", "").trim(),
                         scale = cObj.optDouble("scale", 1.0).toFloat().coerceIn(0.55f, 2.0f),
                         pointerDirection = cObj.optString("pointer_direction", "DOWN").uppercase(),
-                        keyframes = OverlayKeyframe.parseList(cObj.optJSONArray("keyframes"))
+                        keyframes = OverlayKeyframe.parseList(cObj.optJSONArray("keyframes")),
+                        stampType = CalloutStateStamp.fromString(cObj.optString("stamp_type", "NONE")),
+                        stampDelayMs = cObj.optLong("stamp_delay_ms", 1200L).coerceIn(150L, 12000L),
+                        stampAtMs = if (cObj.has("stamp_at_ms") && !cObj.isNull("stamp_at_ms")) cObj.optLong("stamp_at_ms", 0L).takeIf { it > 0L } else null,
+                        stampColorHex = cObj.optString("stamp_color_hex", "#FF4757").ifBlank { "#FF4757" },
+                        dimOnStamp = cObj.optBoolean("dim_on_stamp", true)
                     )
                     if (autoAttachSfx) {
                         val cueType = when (anim) {
@@ -1217,7 +1251,10 @@ fun buildVideoAgentTools(
                             VfxEffectType.VIGNETTE_PULSE, VfxEffectType.CINEMA_LETTERBOX -> SfxType.BOOM_SOFT
                             VfxEffectType.CHROMATIC_GLITCH, VfxEffectType.SCANLINE_HUD -> SfxType.GLITCH_ZAP
                             VfxEffectType.FOCUS_RING, VfxEffectType.NEON_BORDER_PULSE -> SfxType.DING
-                            VfxEffectType.FLOATING_PARTICLES, VfxEffectType.FILM_GRAIN -> null
+                            VfxEffectType.FLOATING_PARTICLES, VfxEffectType.FILM_GRAIN, VfxEffectType.RAIN_STREAKS, VfxEffectType.LIGHT_LEAK_WARM, VfxEffectType.EMBERS_RISE -> null
+                            VfxEffectType.IMPACT_SHOCKWAVE -> SfxType.BOOM_SOFT
+                            VfxEffectType.RADAR_SWEEP -> SfxType.CLICK
+                            VfxEffectType.SPOTLIGHT_DIM -> SfxType.POP
                         }
                         if (sfxType != null) {
                             autoSfxQueue += SfxCueItem(type = sfxType, startMs = s, volume = 0.45f, anchorSpace = anchor)
@@ -1290,7 +1327,41 @@ fun buildVideoAgentTools(
                 }
             }
 
-            // High-Level Studio Edit Macros
+            // Animated Charts & Data Visualizations
+            val charts = if (args.optBoolean("clear_charts", false)) mutableListOf() else project.charts.toMutableList()
+            args.optJSONArray("add_charts")?.let { chArr ->
+                for (i in 0 until chArr.length()) {
+                    val o = chArr.optJSONObject(i) ?: continue
+                    val parsed = AnimatedChartItem.fromJson(o)
+                    charts += if (!o.has("accent_color_hex") && !o.has("accentColorHex")) {
+                        parsed.copy(accentColorHex = themeAccent)
+                    } else parsed
+                }
+            }
+
+            // Draw-On Animated Shapes & Annotations
+            val shapes = if (args.optBoolean("clear_shapes", false)) mutableListOf() else project.shapes.toMutableList()
+            args.optJSONArray("add_shapes")?.let { shArr ->
+                for (i in 0 until shArr.length()) {
+                    val o = shArr.optJSONObject(i) ?: continue
+                    shapes += DrawOnShapeItem.fromJson(o)
+                }
+            }
+
+            // True Kinetic Word-by-Word Typography
+            val kineticTexts = if (args.optBoolean("clear_kinetic_texts", false)) mutableListOf() else project.kineticTexts.toMutableList()
+            args.optJSONArray("add_kinetic_texts")?.let { kArr ->
+                for (i in 0 until kArr.length()) {
+                    val o = kArr.optJSONObject(i) ?: continue
+                    KineticTextItem.fromJson(o)?.let { item ->
+                        kineticTexts += if (!o.has("accent_color_hex") && !o.has("accentColorHex")) {
+                            item.copy(accentColorHex = themeHighlight)
+                        } else item
+                    }
+                }
+            }
+
+            // High-Level Studio Edit Macros (18 macros)
             val macroOmitRanges = mutableListOf<Pair<Long, Long>>()
             val sfxCues = if (args.optBoolean("clear_sfx_cues", false)) mutableListOf() else project.sfxCues.toMutableList()
             args.optJSONArray("apply_macros")?.let { mArr ->
@@ -1305,6 +1376,9 @@ fun buildVideoAgentTools(
                     callouts += res.callouts
                     iconOverlays += res.icons
                     counters += res.counters
+                    charts += res.charts
+                    shapes += res.shapes
+                    kineticTexts += res.kineticTexts
                     vfxOverlays += res.vfx
                     sfxCues += res.sfx
                     cameraMoves += res.cameraMoves
@@ -1398,6 +1472,9 @@ fun buildVideoAgentTools(
                 cameraMoves = cameraMoves,
                 transitions = transitions,
                 counters = counters,
+                charts = charts,
+                shapes = shapes,
+                kineticTexts = kineticTexts,
                 progressBar = nextProgressBar,
                 colorGrade = nextColor,
                 audioMix = nextMix
@@ -1421,6 +1498,9 @@ fun buildVideoAgentTools(
                 .put("camera_moves_count", cameraMoves.size)
                 .put("transitions_count", transitions.size)
                 .put("counters_count", counters.size)
+                .put("charts_count", charts.size)
+                .put("shapes_count", shapes.size)
+                .put("kinetic_texts_count", kineticTexts.size)
                 .put("progress_bar_enabled", nextProgressBar.enabled)
                 .put("progress_bar_effective_color_hex", VideoColorHarmony.resolveProgressBarColor(updatedProject))
                 .put("aspect_ratio", nextAspect.name)
@@ -1434,7 +1514,7 @@ fun buildVideoAgentTools(
                 executionId = context.executionId,
                 success = true,
                 structuredJson = summaryJson,
-                summaryForUser = "Updated timeline (${outDur / 1000}s, ${subs.size} subs, ${imgs.size + callouts.size + iconOverlays.size + vfxOverlays.size} fx/graphics, ${sfxCues.size} sfx, ${cuts.size} cuts)",
+                summaryForUser = "Updated timeline (${outDur / 1000}s, ${subs.size} subs, ${imgs.size + callouts.size + iconOverlays.size + vfxOverlays.size + charts.size + shapes.size + kineticTexts.size} fx/graphics, ${sfxCues.size} sfx, ${cuts.size} cuts)",
                 summaryForModel = summaryJson.toString(),
                 targetPathOrScope = convId,
                 evidenceJson = summaryJson
