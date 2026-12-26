@@ -22,7 +22,12 @@ enum class ChartType(val label: String) {
     FUNNEL_CHART("Conversion / Stage Funnel Chart"),
     PIE_BREAKDOWN("Multi-Slice Pie Breakdown"),
     HORIZONTAL_TIMELINE("Horizontal Milestone Timeline"),
-    SCORECARD_TABLE("Multi-Row Comparison Scorecard");
+    SCORECARD_TABLE("Multi-Row Comparison Scorecard"),
+    RADAR_SPIDER("Multi-Axis Radar / Spider Chart"),
+    DELTA_BADGE("KPI Metric + Growth Delta Pill"),
+    STOPWATCH_RING("Animated Countdown / Timer Ring"),
+    AUDIO_SPECTRUM("Audio Equalizer Spectrum Bars"),
+    HEAT_MATRIX("2x2 Strategic Quadrant Matrix");
 
     companion object {
         fun fromString(raw: String?): ChartType {
@@ -43,6 +48,11 @@ enum class ChartType(val label: String) {
                     "PIE", "PIE_CHART", "BREAKDOWN", "SHARE", "SLICE", "SLICES" -> PIE_BREAKDOWN
                     "TIMELINE", "ROADMAP", "MILESTONE", "MILESTONES", "HISTORY_LINE" -> HORIZONTAL_TIMELINE
                     "SCORECARD", "TABLE", "SCORE_TABLE", "SPECS", "MATRIX", "COMPARE_TABLE" -> SCORECARD_TABLE
+                    "RADAR", "SPIDER", "SKILLS", "POLYGON" -> RADAR_SPIDER
+                    "DELTA", "KPI_DELTA", "GROWTH_BADGE", "CHANGE" -> DELTA_BADGE
+                    "STOPWATCH", "TIMER", "COUNTDOWN_RING", "CLOCK" -> STOPWATCH_RING
+                    "SPECTRUM", "EQUALIZER", "EQ_BARS", "AUDIO_BARS" -> AUDIO_SPECTRUM
+                    "HEAT", "HEATMAP", "QUADRANT", "GRID_2X2" -> HEAT_MATRIX
                     else -> LINE_TREND
                 }
         }
@@ -246,7 +256,13 @@ enum class DrawOnShapeType(val label: String) {
     WARNING_TRIANGLE("Drawn Warning Alert Triangle"),
     HEARTBEAT_PULSE("Animated Pulse / EKG Wave"),
     TAP_RIPPLE("Touch / Tap Ripple Rings"),
-    POINTER_CLICK_ARROW("Animated Cursor & Click Pointer");
+    POINTER_CLICK_ARROW("Animated Cursor & Click Pointer"),
+    SWIPE_GESTURE("Mobile Swipe Gesture Trail"),
+    DOUBLE_TAP_HEART("Double-Tap Heart Burst"),
+    MAGNIFIER_LOUPE("Magnifying Glass Detail Loupe"),
+    HAND_DRAWN_STAR("Hand-Drawn Animated Star"),
+    STEP_CONNECTOR("Dashed Step Connector Curve"),
+    BRACKET_CURLY("Editorial Curly Brace Highlight");
 
     companion object {
         fun fromString(raw: String?): DrawOnShapeType {
@@ -269,6 +285,12 @@ enum class DrawOnShapeType(val label: String) {
                     "PULSE", "EKG", "HEARTBEAT", "WAVE" -> HEARTBEAT_PULSE
                     "TAP", "RIPPLE", "TOUCH", "CLICK_RING", "TOUCH_RIPPLE" -> TAP_RIPPLE
                     "CURSOR", "CLICK", "POINTER_ARROW", "CLICK_ARROW", "HAND_POINTER" -> POINTER_CLICK_ARROW
+                    "SWIPE", "DRAG_GESTURE", "GESTURE" -> SWIPE_GESTURE
+                    "HEART", "LIKE", "DOUBLE_TAP" -> DOUBLE_TAP_HEART
+                    "MAGNIFIER", "LOUPE", "ZOOM_RING" -> MAGNIFIER_LOUPE
+                    "STAR", "FAVORITE_DRAW" -> HAND_DRAWN_STAR
+                    "STEP_LINE", "FLOW_LINE" -> STEP_CONNECTOR
+                    "CURLY", "CURLY_BRACE" -> BRACKET_CURLY
                     else -> CROSS_OUT_X
                 }
         }
@@ -363,7 +385,11 @@ enum class KineticTextMode(val label: String) {
     WAVE_STAGGER("Playful Bounce Wave Stagger"),
     LIQUID_GLASS_HERO("Liquid Glass Hero with Shimmer Sweep"),
     TORN_PAPER_CUTOUT("Torn Paper Collage Cutout Card"),
-    STOP_MOTION_BOIL("Stop-Motion Hand-Cut Editorial Boil");
+    STOP_MOTION_BOIL("Stop-Motion Hand-Cut Editorial Boil"),
+    TYPEWRITER_CURSOR("Typewriter Reveal + Blinking Cursor"),
+    TRACKING_EXPAND("Cinematic Letter-Spacing Expand"),
+    GRADIENT_SWEEP("Smooth Karaoke Gradient Sweep"),
+    DUAL_LANG_STACK("Bilingual Two-Line Stacked Title");
 
     companion object {
         fun fromString(raw: String?): KineticTextMode {
@@ -381,6 +407,10 @@ enum class KineticTextMode(val label: String) {
                     "GLASS", "LIQUID_GLASS", "GLASS_HERO", "SHIMMER", "CRYSTAL", "FROSTED_HERO" -> LIQUID_GLASS_HERO
                     "PAPER", "TORN_PAPER", "CUTOUT", "COLLAGE", "RANSOM", "PAPER_CUTOUT", "NEWSPAPER" -> TORN_PAPER_CUTOUT
                     "BOIL", "STOP_MOTION", "HANDMADE", "JITTER", "PAPER_BOIL" -> STOP_MOTION_BOIL
+                    "TYPEWRITER", "TYPING_CURSOR", "CURSOR_TYPE" -> TYPEWRITER_CURSOR
+                    "TRACKING", "EXPAND", "CINEMA_TRACK" -> TRACKING_EXPAND
+                    "SWEEP", "GRADIENT", "KARAOKE_SWEEP" -> GRADIENT_SWEEP
+                    "DUAL_LANG", "BILINGUAL", "TWO_LANG" -> DUAL_LANG_STACK
                     else -> WORD_BY_WORD_POP
                 }
         }

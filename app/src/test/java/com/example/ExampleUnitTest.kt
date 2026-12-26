@@ -804,11 +804,14 @@ class ExampleUnitTest {
 
     @Test
     fun videoAgentToolIsolation_strictlyAllowsOnlyVideoAndApprovedWebTools() {
-        assertEquals(12, VIDEO_AGENT_ONLY_TOOL_IDS.size)
-        assertEquals(15, VIDEO_AGENT_ALLOWED_TOOL_IDS.size)
+        assertEquals(15, VIDEO_AGENT_ONLY_TOOL_IDS.size)
+        assertEquals(18, VIDEO_AGENT_ALLOWED_TOOL_IDS.size)
         assertTrue(VIDEO_AGENT_ONLY_TOOL_IDS.contains("video_list_graphic_assets"))
         assertTrue(VIDEO_AGENT_ONLY_TOOL_IDS.contains("video_read_editing_playbook"))
         assertTrue(VIDEO_AGENT_ONLY_TOOL_IDS.contains("video_analyze_frames_vision"))
+        assertTrue(VIDEO_AGENT_ONLY_TOOL_IDS.contains("video_search_images"))
+        assertTrue(VIDEO_AGENT_ONLY_TOOL_IDS.contains("video_download_image_asset"))
+        assertTrue(VIDEO_AGENT_ONLY_TOOL_IDS.contains("video_fetch_brand_icon"))
         assertTrue(VIDEO_AGENT_ALLOWED_TOOL_IDS.containsAll(VIDEO_AGENT_ONLY_TOOL_IDS))
         assertTrue(VIDEO_AGENT_ALLOWED_TOOL_IDS.contains("web_search"))
         assertTrue(VIDEO_AGENT_ALLOWED_TOOL_IDS.contains("extract_page_content"))

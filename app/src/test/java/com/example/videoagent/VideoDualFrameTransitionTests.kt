@@ -19,8 +19,8 @@ class VideoDualFrameTransitionTests {
 
     @Test
     fun transitionCatalog_containsClassicAndDualFrameTypesWithAliases() {
-        assertEquals(20, TransitionType.entries.size)
-        assertEquals(10, TransitionType.entries.count { it.isDualFrame })
+        assertEquals(25, TransitionType.entries.size)
+        assertEquals(15, TransitionType.entries.count { it.isDualFrame })
         assertEquals(10, TransitionType.entries.count { !it.isDualFrame })
         assertEquals(6, TransitionMood.entries.size)
         assertEquals(3, TransitionBackdropStyle.entries.size)

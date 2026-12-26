@@ -18,7 +18,8 @@ data class MacroApplicationResult(
     val transitions: List<TransitionCueItem> = emptyList(),
     val omitSubtitleRanges: List<Pair<Long, Long>> = emptyList(),
     val freezeFrames: List<FreezeFrameSegment> = emptyList(),
-    val spotlights: List<SpotlightOverlayItem> = emptyList()
+    val spotlights: List<SpotlightOverlayItem> = emptyList(),
+    val imageOverlays: List<ImageOverlayItem> = emptyList()
 )
 
 /**
@@ -36,7 +37,7 @@ object VideoEditMacros {
         "number_counter_pop",
         "shock_emphasis",
         "pip_spotlight"
-    ) + VideoEditMacrosExtended.EXTENDED_MACRO_IDS + VideoEditMacrosPro.PRO_MACRO_IDS + VideoEditMacrosCore15.CORE15_MACRO_IDS
+    ) + VideoEditMacrosExtended.EXTENDED_MACRO_IDS + VideoEditMacrosPro.PRO_MACRO_IDS + VideoEditMacrosCore15.CORE15_MACRO_IDS + VideoEditMacrosStudio.STUDIO_MACRO_IDS + VideoEditMacrosMedia.MEDIA_MACRO_IDS
 
     fun describeMacros(): List<Pair<String, String>> = listOf(
         "hook_slam" to "Bold top headline + punch-in zoom + glow flash + soft boom + optional subtitle suppression. Args: {macro, start_ms, end_ms, title, subtitle?, accent_hex?, omit_subtitles?}",
@@ -46,7 +47,7 @@ object VideoEditMacros {
         "number_counter_pop" to "Animated counting metric pill + focus ring + ding/cash chime SFX. Args: {macro, start_ms, end_ms, target_value, start_value?(0), prefix?, suffix?, label?, decimals?, x_fraction?, y_fraction?, accent_hex?}",
         "shock_emphasis" to "Micro camera shake + radial speed lines + dramatic thud + optional caption badge. Args: {macro, start_ms, end_ms, title?, accent_hex?}",
         "pip_spotlight" to "Glowing focus ring + pointer callout aimed at an embedded screen/gameplay/product region. Args: {macro, start_ms, end_ms, title, x_fraction, y_fraction, pointer_direction?(UP/DOWN/LEFT/RIGHT), accent_hex?}"
-    ) + VideoEditMacrosExtended.describeExtendedMacros() + VideoEditMacrosPro.describeProMacros() + VideoEditMacrosCore15.describeCore15Macros()
+    ) + VideoEditMacrosExtended.describeExtendedMacros() + VideoEditMacrosPro.describeProMacros() + VideoEditMacrosCore15.describeCore15Macros() + VideoEditMacrosStudio.describeStudioMacros() + VideoEditMacrosMedia.describeMediaMacros()
 
     fun applyMacro(
         macroObj: JSONObject,
@@ -435,6 +436,24 @@ object VideoEditMacros {
                 secondary = secondary,
                 anchor = anchor
             ) ?: VideoEditMacrosCore15.applyCore15Macro(
+                macroId = macroId,
+                macroObj = macroObj,
+                startMs = startMs,
+                endMs = endMs,
+                accent = accent,
+                highlight = defaultHighlight,
+                secondary = secondary,
+                anchor = anchor
+            ) ?: VideoEditMacrosStudio.applyStudioMacro(
+                macroId = macroId,
+                macroObj = macroObj,
+                startMs = startMs,
+                endMs = endMs,
+                accent = accent,
+                highlight = defaultHighlight,
+                secondary = secondary,
+                anchor = anchor
+            ) ?: VideoEditMacrosMedia.applyMediaMacro(
                 macroId = macroId,
                 macroObj = macroObj,
                 startMs = startMs,

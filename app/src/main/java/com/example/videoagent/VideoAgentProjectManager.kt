@@ -299,6 +299,49 @@ class VideoAgentProjectManager(
         asset
     }
 
+    suspend fun saveDownloadedOverlayImageAsset(
+        bytes: ByteArray,
+        extension: String,
+        title: String,
+        sourceUrl: String,
+        attribution: String = ""
+    ): OfflineVideoAsset = withContext(Dispatchers.IO) {
+        val safeExt = extension.lowercase().trim().let {
+            if (it in setOf("png", "jpg", "jpeg", "webp")) if (it == "jpeg") "jpg" else it else "png"
+        }
+        val assetId = "img_${UUID.randomUUID().toString().take(8)}"
+        val safeFileName = "${assetId}.$safeExt"
+        val destFile = File(overlayAssetsDir, safeFileName)
+        destFile.writeBytes(bytes)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(destFile.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            runCatching { destFile.delete() }
+            throw IllegalArgumentException("Downloaded bytes could not be decoded as a valid image (.$safeExt).")
+        }
+        val mime = when (safeExt) {
+            "jpg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            else -> "image/png"
+        }
+        val asset = OfflineVideoAsset(
+            id = assetId,
+            type = OfflineAssetType.OVERLAY_IMAGE,
+            title = title.trim().ifBlank { "Web Image" },
+            fileName = safeFileName,
+            filePath = destFile.absolutePath,
+            mimeType = mime,
+            sizeBytes = destFile.length(),
+            width = bounds.outWidth.coerceAtLeast(0),
+            height = bounds.outHeight.coerceAtLeast(0),
+            sourceUrl = sourceUrl,
+            promptUsed = attribution.trim()
+        )
+        saveAssetMetadata(asset)
+        refreshOfflineAssets()
+        asset
+    }
+
     suspend fun listOfflineAssets(typeFilter: OfflineAssetType? = null): List<OfflineVideoAsset> =
         withContext(Dispatchers.IO) {
             val all = loadAllAssetsFromDisk()

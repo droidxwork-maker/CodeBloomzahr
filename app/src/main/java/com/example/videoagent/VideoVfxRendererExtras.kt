@@ -461,7 +461,9 @@ object VideoVfxRendererExtras {
                     canvas.drawLine(x1, y1, x2, y2, streakPaint)
                 }
             }
-            else -> Unit
+            else -> {
+                VideoVfxStudioExtras.drawStudioVfx(canvas, w, h, vfx, p, bell, accent, intensity)
+            }
         }
     }
 

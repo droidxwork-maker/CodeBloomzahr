@@ -36,7 +36,22 @@ enum class SfxType(val label: String, val defaultDurationMs: Int) {
     NOTIFICATION_PING("Clean Notification Ping", 340),
     CAMERA_FOCUS_BEEP("Camera Autofocus Double Beep", 230),
     LOW_TENSION_DRONE("Subtle Low Tension Drone", 1600),
-    SOFT_CLAP("Soft Percussive Accent Clap", 210);
+    SOFT_CLAP("Soft Percussive Accent Clap", 210),
+    STAMP_THUMP("Rubber Stamp Ink Thump", 340),
+    SONAR_PING("Alert Sonar Double-Ping", 620),
+    COIN_STACK("Coin Stack Success Cascade", 480),
+    ENTER_KEY("Keyboard Enter Key Thunk", 180),
+    DOUBLE_CLICK("Mouse Double-Click Tap", 210),
+    ZOOM_MOTOR("Camera Lens Zoom Motor", 540),
+    VINYL_CRACKLE("Warm Vinyl Crackle Ambience", 1800),
+    CLOCK_TICK("Crisp Clock Tick-Tock", 1500),
+    MESSAGE_POP("Soft Chat Message Pop", 190),
+    MAGIC_SHIMMER("Ethereal Magic Shimmer Sweep", 780),
+    ELECTRIC_SPARK("Crisp Electric Spark Zap", 310),
+    PENCIL_SKETCH("Pencil Sketch Paper Friction", 620),
+    BELL_SOFT("Warm Soft Chime Bell", 720),
+    SWOOSH_LOW("Deep Low Air Swoosh", 520),
+    PHONE_BUZZ("Dual Phone Vibrate Buzz", 420);
 
     companion object {
         fun fromString(raw: String?): SfxType =
@@ -70,6 +85,21 @@ enum class SfxType(val label: String, val defaultDurationMs: Int) {
                     "FOCUS", "FOCUS_BEEP", "AUTOFOCUS", "CAMERA_BEEP" -> CAMERA_FOCUS_BEEP
                     "DRONE", "TENSION_DRONE", "BED", "AMBIENT_DARK", "HUM" -> LOW_TENSION_DRONE
                     "CLAP", "SNAP_CLAP", "HANDCLAP", "BEAT_CLAP" -> SOFT_CLAP
+                    "STAMP", "VERDICT_STAMP", "INK_THUMP" -> STAMP_THUMP
+                    "SONAR", "RADAR_PING" -> SONAR_PING
+                    "COINS", "COIN_CASCADE", "REWARD" -> COIN_STACK
+                    "ENTER", "RETURN_KEY" -> ENTER_KEY
+                    "DBL_CLICK", "MOUSE_CLICK" -> DOUBLE_CLICK
+                    "MOTOR", "LENS_ZOOM" -> ZOOM_MOTOR
+                    "VINYL", "CRACKLE", "LOFI" -> VINYL_CRACKLE
+                    "CLOCK", "TICK_TOCK", "STOPWATCH" -> CLOCK_TICK
+                    "MESSAGE", "DM_POP", "BUBBLE_POP" -> MESSAGE_POP
+                    "WAND", "FAIRY", "SPARKLE_SWEEP" -> MAGIC_SHIMMER
+                    "SPARK", "ELECTRIC", "BOLT" -> ELECTRIC_SPARK
+                    "PENCIL", "DRAWING", "SCRIBBLE" -> PENCIL_SKETCH
+                    "SOFT_BELL", "MEDITATION_BELL" -> BELL_SOFT
+                    "LOW_SWOOSH", "DEEP_WHOOSH" -> SWOOSH_LOW
+                    "VIBRATE", "BUZZ", "HAPTIC" -> PHONE_BUZZ
                     else -> POP
                 }
     }
@@ -144,6 +174,7 @@ object VideoSfxLibrary {
                 SfxType.CAMERA_FOCUS_BEEP -> generateCameraFocusBeep(out, sr)
                 SfxType.LOW_TENSION_DRONE -> generateLowTensionDrone(out, sr)
                 SfxType.SOFT_CLAP -> generateSoftClap(out, sr)
+                else -> VideoSfxStudioSynths.synthesize(type, out, sr)
             }
             // Apply subtle soft clip to guarantee zero harsh peaks
             for (i in out.indices) {

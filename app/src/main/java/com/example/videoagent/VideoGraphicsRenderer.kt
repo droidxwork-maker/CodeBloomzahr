@@ -408,14 +408,28 @@ class VideoGraphicsRenderer(
         val isRtl = SubtitleTimingHelpers.containsRtlScript(callout.text) ||
             SubtitleTimingHelpers.containsRtlScript(callout.subtitle)
 
+        val isLightCardStyle = when (style) {
+            CalloutFrameStyle.SOCIAL_COMMENT,
+            CalloutFrameStyle.SEARCH_BAR,
+            CalloutFrameStyle.POLAROID_FRAME,
+            CalloutFrameStyle.NEWSPAPER_CLIP,
+            CalloutFrameStyle.TORN_PAPER_NOTE -> true
+            CalloutFrameStyle.CHAT_BUBBLE_OUT -> {
+                val luma = 0.2126f * Color.red(accent) + 0.7152f * Color.green(accent) + 0.0722f * Color.blue(accent)
+                luma > 180f
+            }
+            else -> false
+        }
+        val titleColor = if (isLightCardStyle) Color.rgb(18, 22, 30) else Color.WHITE
+        val subColor = if (isLightCardStyle) Color.rgb(55, 65, 81) else Color.rgb(225, 232, 245)
         val isMonoStyle = style == CalloutFrameStyle.CODE_WINDOW || style == CalloutFrameStyle.TERMINAL_CARD
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(Color.WHITE, alphaInt)
+            color = withAlpha(titleColor, alphaInt)
             textSize = titleSize
             this.typeface = if (isMonoStyle) Typeface.MONOSPACE else typeface
         }
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb((alphaInt * 0.86f).roundToInt(), 225, 232, 245)
+            color = Color.argb((alphaInt * 0.88f).roundToInt(), Color.red(subColor), Color.green(subColor), Color.blue(subColor))
             textSize = subSize
             this.typeface = if (isMonoStyle) Typeface.MONOSPACE else typeface
         }
@@ -815,9 +829,13 @@ class VideoGraphicsRenderer(
         val alphaInt = (anim.alpha * 255f).roundToInt().coerceIn(0, 255)
         if (alphaInt <= 2) return
 
-        val displayText = if (sub.animation == AnimationPreset.TYPEWRITER) {
+        val rawDisplayText = if (sub.animation == AnimationPreset.TYPEWRITER) {
             applyTypewriter(sub.text, anim.revealFraction)
         } else sub.text
+        val bilingualPipeIdx = if (style == SubtitleStylePreset.BILINGUAL_STACK) rawDisplayText.indexOf('|') else -1
+        val displayText = if (bilingualPipeIdx > 0) {
+            rawDisplayText.substring(0, bilingualPipeIdx).trim() + "\n" + rawDisplayText.substring(bilingualPipeIdx + 1).trim()
+        } else rawDisplayText
 
         val isRtl = SubtitleTimingHelpers.containsRtlScript(displayText)
         val accent = parseColorSafe(sub.accentColorHex, Color.rgb(0, 229, 163))
@@ -848,7 +866,9 @@ class VideoGraphicsRenderer(
                 style == SubtitleStylePreset.KARAOKE_POP ||
                 style == SubtitleStylePreset.UNDERLINE_ACCENT ||
                 style == SubtitleStylePreset.MARKER_HIGHLIGHT ||
-                style == SubtitleStylePreset.TWO_TONE_DUO
+                style == SubtitleStylePreset.TWO_TONE_DUO ||
+                style == SubtitleStylePreset.KARAOKE_SWEEP ||
+                style == SubtitleStylePreset.BILINGUAL_STACK
             ) {
                 setShadowLayer(8f, 0f, 3f, Color.argb((alphaInt * 0.88f).roundToInt(), 0, 0, 0))
             }
@@ -856,6 +876,16 @@ class VideoGraphicsRenderer(
 
         // Build styled Spannable preserving full Persian/Arabic shaping & ligatures
         val spannable = SpannableString(displayText)
+        if (style == SubtitleStylePreset.BILINGUAL_STACK) {
+            val nl = displayText.indexOf('\n')
+            if (nl in 1 until displayText.length - 1) {
+                spannable.setSpan(RelativeSizeSpan(0.76f), nl + 1, displayText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                spannable.setSpan(
+                    ForegroundColorSpan(Color.argb((alphaInt * 0.90f).roundToInt(), 226, 232, 240)),
+                    nl + 1, displayText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+        }
         if (activeRange != null && activeRange.first < activeRange.second && activeRange.second <= displayText.length) {
             when (style) {
                 SubtitleStylePreset.KARAOKE_POP,
@@ -896,6 +926,16 @@ class VideoGraphicsRenderer(
                     )
                     spannable.setSpan(
                         RelativeSizeSpan(1.09f),
+                        activeRange.first, activeRange.second, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                }
+                SubtitleStylePreset.KARAOKE_SWEEP -> {
+                    spannable.setSpan(
+                        ForegroundColorSpan(withAlpha(Color.rgb(12, 16, 24), alphaInt)),
+                        activeRange.first, activeRange.second, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    spannable.setSpan(
+                        RelativeSizeSpan(1.07f),
                         activeRange.first, activeRange.second, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                     )
                 }
@@ -1005,30 +1045,61 @@ class VideoGraphicsRenderer(
                     canvas.drawText(sub.speakerLabel, cx, boxRect.top + padV * 0.85f + baseSize * 0.42f, spPaint)
                 }
             }
+            SubtitleStylePreset.BROADCAST_LOWER -> {
+                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb((alphaInt * 0.90f).roundToInt(), 11, 16, 28)
+                }
+                val r = max(8f, w * 0.012f)
+                canvas.drawRoundRect(boxRect, r, r, bg)
+                val bar = RectF(boxRect.left, boxRect.bottom - max(4f, h * 0.0045f), boxRect.right, boxRect.bottom)
+                canvas.drawRoundRect(bar, 2f, 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(accent, alphaInt) })
+            }
+            SubtitleStylePreset.BILINGUAL_STACK -> {
+                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb((alphaInt * 0.78f).roundToInt(), 10, 14, 24)
+                }
+                val r = max(16f, w * 0.022f)
+                canvas.drawRoundRect(boxRect, r, r, bg)
+                canvas.drawRoundRect(boxRect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = max(2f, w * 0.0022f)
+                    color = withAlpha(accent, (alphaInt * 0.55f).roundToInt())
+                })
+            }
             SubtitleStylePreset.YELLOW_CINEMA,
             SubtitleStylePreset.MINIMAL_SHADOW,
             SubtitleStylePreset.KARAOKE_POP,
             SubtitleStylePreset.MARKER_HIGHLIGHT,
             SubtitleStylePreset.REELS_BOLD,
             SubtitleStylePreset.UNDERLINE_ACCENT,
-            SubtitleStylePreset.TWO_TONE_DUO -> Unit
+            SubtitleStylePreset.TWO_TONE_DUO,
+            SubtitleStylePreset.KARAOKE_SWEEP -> Unit
         }
 
-        // Draw active-word marker pill or kinetic underline behind/under exact RTL/LTR glyph bounds
-        if (activeRange != null && (style == SubtitleStylePreset.MARKER_HIGHLIGHT || style == SubtitleStylePreset.UNDERLINE_ACCENT)) {
+        // Draw active-word marker pill, karaoke sweep glow pill, or kinetic underline behind/under exact RTL/LTR glyph bounds
+        if (activeRange != null && (style == SubtitleStylePreset.MARKER_HIGHLIGHT || style == SubtitleStylePreset.UNDERLINE_ACCENT || style == SubtitleStylePreset.KARAOKE_SWEEP)) {
             val wordRect = computeWordBounds(layout, activeRange.first, activeRange.second)
             if (wordRect != null) {
                 canvas.save()
                 canvas.translate(textX, textY)
-                if (style == SubtitleStylePreset.MARKER_HIGHLIGHT) {
+                if (style == SubtitleStylePreset.MARKER_HIGHLIGHT || style == SubtitleStylePreset.KARAOKE_SWEEP) {
                     val pill = RectF(
-                        wordRect.left - baseSize * 0.22f,
-                        wordRect.top - baseSize * 0.06f,
-                        wordRect.right + baseSize * 0.22f,
-                        wordRect.bottom + baseSize * 0.08f
+                        wordRect.left - baseSize * 0.24f,
+                        wordRect.top - baseSize * 0.07f,
+                        wordRect.right + baseSize * 0.24f,
+                        wordRect.bottom + baseSize * 0.09f
                     )
-                    val mPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(highlight, alphaInt) }
-                    canvas.drawRoundRect(pill, baseSize * 0.22f, baseSize * 0.22f, mPaint)
+                    val mPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = withAlpha(if (style == SubtitleStylePreset.KARAOKE_SWEEP) accent else highlight, alphaInt)
+                    }
+                    canvas.drawRoundRect(pill, baseSize * 0.24f, baseSize * 0.24f, mPaint)
+                    if (style == SubtitleStylePreset.KARAOKE_SWEEP) {
+                        canvas.drawRoundRect(pill, baseSize * 0.24f, baseSize * 0.24f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            this.style = Paint.Style.STROKE
+                            strokeWidth = max(2f, baseSize * 0.05f)
+                            color = Color.argb((alphaInt * 0.85f).roundToInt(), 255, 255, 255)
+                        })
+                    }
                 } else {
                     val barH = max(5f, baseSize * 0.13f)
                     val uRect = RectF(
@@ -1052,7 +1123,8 @@ class VideoGraphicsRenderer(
             SubtitleStylePreset.REELS_BOLD,
             SubtitleStylePreset.MARKER_HIGHLIGHT,
             SubtitleStylePreset.UNDERLINE_ACCENT,
-            SubtitleStylePreset.TWO_TONE_DUO
+            SubtitleStylePreset.TWO_TONE_DUO,
+            SubtitleStylePreset.KARAOKE_SWEEP
         )
         if (needsStroke) {
             val strokePaint = TextPaint(textPaint).apply {

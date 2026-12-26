@@ -197,7 +197,7 @@ class VideoAutoReframeAndSfxTests {
 
     @Test
     fun sfxLibrary_all24CuesSynthesizeValidFiniteClippedWaveformsAndAliases() {
-        assertEquals(29, SfxType.entries.size)
+        assertEquals(44, SfxType.entries.size)
 
         assertEquals(SfxType.WRONG_BUZZER, SfxType.fromString("myth"))
         assertEquals(SfxType.WRONG_BUZZER, SfxType.fromString("buzzer"))

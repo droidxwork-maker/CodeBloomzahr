@@ -256,6 +256,23 @@ object VideoMotionGraphicsRenderer {
                     canvas, plot, values, chart.labels, primaryColor, secondaryColor, drawProgress,
                     alphaInt, typeface, chart.unitPrefix, chart.unitSuffix
                 )
+                ChartType.RADAR_SPIDER -> VideoMotionChartsStudio.drawRadarSpider(
+                    canvas, plot, values, chart.labels, primaryColor, drawProgress, alphaInt, typeface
+                )
+                ChartType.DELTA_BADGE -> VideoMotionChartsStudio.drawDeltaBadge(
+                    canvas, plot, values, chart.labels, primaryColor, secondaryColor, drawProgress,
+                    alphaInt, typeface, chart.unitPrefix, chart.unitSuffix
+                )
+                ChartType.STOPWATCH_RING -> VideoMotionChartsStudio.drawStopwatchRing(
+                    canvas, plot, values, primaryColor, secondaryColor, drawProgress,
+                    alphaInt, typeface, chart.unitSuffix
+                )
+                ChartType.AUDIO_SPECTRUM -> VideoMotionChartsStudio.drawAudioSpectrum(
+                    canvas, plot, values, primaryColor, secondaryColor, timelineMs, alphaInt
+                )
+                ChartType.HEAT_MATRIX -> VideoMotionChartsStudio.drawHeatMatrix(
+                    canvas, plot, values, chart.labels, primaryColor, secondaryColor, drawProgress, alphaInt, typeface
+                )
             }
         }
 
@@ -978,6 +995,29 @@ object VideoMotionGraphicsRenderer {
                     alphaInt = alphaInt
                 )
             }
+            DrawOnShapeType.SWIPE_GESTURE,
+            DrawOnShapeType.DOUBLE_TAP_HEART,
+            DrawOnShapeType.MAGNIFIER_LOUPE,
+            DrawOnShapeType.HAND_DRAWN_STAR,
+            DrawOnShapeType.STEP_CONNECTOR,
+            DrawOnShapeType.BRACKET_CURLY -> {
+                VideoMotionShapesStudio.drawStudioShape(
+                    canvas = canvas,
+                    type = shape.shapeType,
+                    cx = cx,
+                    cy = cy,
+                    halfW = halfW,
+                    halfH = halfH,
+                    targetX = w * shape.targetXFraction,
+                    targetY = h * shape.targetYFraction,
+                    strokePaint = strokePaint,
+                    glowPaint = glowPaint,
+                    color = color,
+                    drawT = drawT,
+                    alphaInt = alphaInt,
+                    elapsedMs = (timelineMs - resolvedStartMs).coerceAtLeast(0L)
+                )
+            }
         }
         canvas.restore()
     }
@@ -1172,6 +1212,12 @@ object VideoMotionGraphicsRenderer {
             )
             return
         }
+        if (VideoMotionShapesStudio.drawStudioKineticText(
+                canvas, w, h, item, timelineMs, resolvedStartMs, resolvedEndMs, typeface
+            )
+        ) {
+            return
+        }
 
         if (item.mode == KineticTextMode.WORD_BY_WORD_SOLO) {
             val slotDur = 1f / tokens.size.toFloat()
@@ -1316,7 +1362,7 @@ object VideoMotionGraphicsRenderer {
                         }
                     }
                     KineticTextMode.WAVE_STAGGER -> dy = sin(p * 12f + wordIdx * 0.8f) * baseSize * 0.14f + (1f - ease) * baseSize * 0.5f
-                    KineticTextMode.WORD_BY_WORD_SOLO -> Unit
+                    else -> Unit
                 }
 
                 val finalTextColor = if (item.mode == KineticTextMode.HIGHLIGHT_WIPE && isHi) {

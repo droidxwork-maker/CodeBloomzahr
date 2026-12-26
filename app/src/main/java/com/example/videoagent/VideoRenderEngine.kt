@@ -1331,72 +1331,17 @@ class VideoRenderEngine(
         val targetW = w * img.item.widthFraction
         val kenBurnsScale = if (img.item.kenBurnsEnabled) 1f + 0.08f * progress01 else 1f
         val bmp = bundle.imageCache.getOrLoad(img.file, (targetW * pose.scale * kenBurnsScale).roundToInt()) ?: return
-        val aspect = if (img.item.circleCrop) 1f else bmp.height.toFloat() / bmp.width.coerceAtLeast(1).toFloat()
-        val targetH = targetW * aspect
-        val cx = w * pose.xFraction + anim.translateX * w
-        val cy = h * pose.yFraction + anim.translateY * h
-        val drawW = targetW * anim.scale * pose.scale
-        val drawH = targetH * anim.scale * pose.scale
-
-        val dst = RectF(cx - drawW * 0.5f, cy - drawH * 0.5f, cx + drawW * 0.5f, cy + drawH * 0.5f)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            alpha = (pose.opacity * anim.alpha * 255f).roundToInt().coerceIn(0, 255)
-        }
-        val radius = if (img.item.circleCrop) min(drawW, drawH) * 0.5f else max(0f, min(drawW, drawH) * img.item.cornerRadiusFraction)
-        val borderW = if (img.item.borderHex.isNotBlank() && img.item.borderWidthFraction > 0f) {
-            max(2f, min(w, h) * img.item.borderWidthFraction)
-        } else 0f
-        val borderColor = if (borderW > 0f) {
-            runCatching { Color.parseColor(img.item.borderHex.trim()) }.getOrDefault(Color.WHITE)
-        } else Color.TRANSPARENT
-
-        canvas.save()
-        if (abs(pose.rotationDegrees) > 0.1f) canvas.rotate(pose.rotationDegrees, cx, cy)
-        if (img.item.shadowEnabled) {
-            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb((80 * anim.alpha * pose.opacity).roundToInt().coerceIn(0, 255), 0, 0, 0)
-            }
-            if (img.item.circleCrop) {
-                canvas.drawCircle(cx + 4f, cy + 6f, min(drawW, drawH) * 0.5f, shadowPaint)
-            } else {
-                canvas.drawRoundRect(RectF(dst.left + 4f, dst.top + 6f, dst.right + 4f, dst.bottom + 6f), radius, radius, shadowPaint)
-            }
-        }
-        canvas.save()
-        if (img.item.circleCrop) {
-            canvas.clipPath(Path().apply { addCircle(cx, cy, min(drawW, drawH) * 0.5f, Path.Direction.CW) })
-        } else if (radius > 1f) {
-            canvas.clipPath(Path().apply { addRoundRect(dst, radius, radius, Path.Direction.CW) })
-        }
-        if (img.item.kenBurnsEnabled) {
-            val driftX = (progress01 - 0.5f) * drawW * 0.04f
-            val kRect = RectF(
-                cx - drawW * 0.5f * kenBurnsScale + driftX,
-                cy - drawH * 0.5f * kenBurnsScale,
-                cx + drawW * 0.5f * kenBurnsScale + driftX,
-                cy + drawH * 0.5f * kenBurnsScale
-            )
-            canvas.drawBitmap(bmp, null, kRect, paint)
-        } else {
-            canvas.drawBitmap(bmp, null, dst, paint)
-        }
-        canvas.restore()
-        if (borderW > 0f) {
-            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = borderW
-                color = Color.argb(
-                    (pose.opacity * anim.alpha * 255f).roundToInt().coerceIn(0, 255),
-                    Color.red(borderColor), Color.green(borderColor), Color.blue(borderColor)
-                )
-            }
-            if (img.item.circleCrop) {
-                canvas.drawCircle(cx, cy, min(drawW, drawH) * 0.5f - borderW * 0.5f, borderPaint)
-            } else {
-                canvas.drawRoundRect(dst, radius, radius, borderPaint)
-            }
-        }
-        canvas.restore()
+        VideoImageFrameRenderer.drawFramedImage(
+            canvas = canvas,
+            canvasW = w,
+            canvasH = h,
+            bmp = bmp,
+            item = img.item,
+            pose = pose,
+            anim = anim,
+            progress01 = progress01,
+            typeface = loadVazirmatnBold()
+        )
     }
 
     private fun drawSingleCallout(

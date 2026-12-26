@@ -29,12 +29,32 @@ enum class VideoColorThemePreset(
     LUXURY_GOLD("Luxury Gold (Gold + Onyx)", "#F4C430", "#EAB308", "#FFF3B0", ColorFilterPreset.CINEMATIC_WARM),
     EMERALD_CREATOR("Emerald Creator (Mint + Gold)", "#00E5A3", "#10B981", "#FFD43B", ColorFilterPreset.VIBRANT_POP),
     VIOLET_PULSE("AI Studio (Violet + Cyan)", "#A855F7", "#22D3EE", "#FDE047", ColorFilterPreset.COOL_TEAL),
-    MINIMAL_CLEAN("Minimal Clean (White + Ice)", "#F8FAFC", "#94A3B8", "#38BDF8", ColorFilterPreset.NONE);
+    MINIMAL_CLEAN("Minimal Clean (White + Ice)", "#F8FAFC", "#94A3B8", "#38BDF8", ColorFilterPreset.NONE),
+    MEDICAL_CLEAN("Medical Clean (Clinical Teal + Sky)", "#0EA5A4", "#38BDF8", "#CCFBF1", ColorFilterPreset.CLEAN_PODCAST),
+    FOOD_WARM("Food Warm (Terracotta + Honey)", "#EA580C", "#F59E0B", "#FEF08A", ColorFilterPreset.CINEMATIC_WARM),
+    BEAUTY_PASTEL("Beauty Pastel (Blush + Champagne)", "#F472B6", "#FBCFE8", "#FEF3C7", ColorFilterPreset.MATTE_FADE),
+    REAL_ESTATE_SLATE("Real Estate (Slate + Brass)", "#D4AF37", "#475569", "#F8FAFC", ColorFilterPreset.CINEMATIC_WARM),
+    TRUE_CRIME_NOIR("True Crime Noir (Crimson + Steel)", "#DC2626", "#64748B", "#FCA5A5", ColorFilterPreset.MOODY_DOC),
+    LEGAL_CLASSIC("Legal Classic (Navy + Antique Gold)", "#C5A059", "#1E3A8A", "#FEF3C7", ColorFilterPreset.CLEAN_PODCAST),
+    NATURE_ORGANIC("Nature Organic (Sage + Earth)", "#4ADE80", "#84CC16", "#FDE68A", ColorFilterPreset.CINEMATIC_WARM),
+    KIDS_PLAYFUL("Kids Playful (Coral + Sunny Cyan)", "#FB7185", "#22D3EE", "#FDE047", ColorFilterPreset.VIBRANT_POP),
+    RETRO_VHS("Retro VHS (Magenta + CRT Amber)", "#E879F9", "#FB923C", "#67E8F9", ColorFilterPreset.VINTAGE_FILM),
+    STUDY_PAPER("Study Paper (Indigo Ink + Parchment)", "#6366F1", "#F59E0B", "#FEF3C7", ColorFilterPreset.MATTE_FADE);
 
     companion object {
         fun fromString(raw: String?): VideoColorThemePreset {
             val clean = raw?.trim()?.uppercase().orEmpty()
             return entries.firstOrNull { it.name == clean } ?: when {
+                clean.contains("MEDICAL") || clean.contains("CLINIC") || clean.contains("HEALTH") -> MEDICAL_CLEAN
+                clean.contains("FOOD") || clean.contains("COOK") || clean.contains("RECIPE") -> FOOD_WARM
+                clean.contains("BEAUTY") || clean.contains("PASTEL") || clean.contains("MAKEUP") -> BEAUTY_PASTEL
+                clean.contains("ESTATE") || clean.contains("SLATE") || clean.contains("ARCHITECT") -> REAL_ESTATE_SLATE
+                clean.contains("CRIME") || clean.contains("NOIR") || clean.contains("MYSTERY") -> TRUE_CRIME_NOIR
+                clean.contains("LEGAL") || clean.contains("LAW") || clean.contains("COURT") -> LEGAL_CLASSIC
+                clean.contains("NATURE") || clean.contains("ORGANIC") || clean.contains("FOREST") -> NATURE_ORGANIC
+                clean.contains("KID") || clean.contains("PLAYFUL") || clean.contains("TOY") -> KIDS_PLAYFUL
+                clean.contains("RETRO") || clean.contains("VHS") || clean.contains("CRT") -> RETRO_VHS
+                clean.contains("STUDY") || clean.contains("BOOK") || clean.contains("PAPER") -> STUDY_PAPER
                 clean.contains("CYBER") || clean.contains("NEON") -> CYBER_NEON
                 clean.contains("TECH") || clean.contains("BLUE") -> TECH_BLUE
                 clean.contains("GAME") || clean.contains("FIRE") || clean.contains("ORANGE") -> GAMING_FIRE
@@ -514,6 +534,62 @@ object VideoTimelineQualityChecks {
                 code = "PAPER_STYLE_OVERUSE",
                 severity = "INFO",
                 message = "High torn-paper collage density ($paperCards cards in ${durationSec}s). Reserve paper cutouts for top punchlines so contrast stays impactful."
+            )
+        }
+
+        // 16. Quality Engine v2: Theme-Mood Conflict Guard (keeps serious niches clean & respectful)
+        val seriousThemes = setOf(
+            VideoColorThemePreset.MEDICAL_CLEAN,
+            VideoColorThemePreset.LEGAL_CLASSIC,
+            VideoColorThemePreset.TRUE_CRIME_NOIR
+        )
+        if (project.colorTheme in seriousThemes) {
+            val playfulSfx = setOf(SfxType.RECORD_SCRATCH, SfxType.WRONG_BUZZER, SfxType.LEVEL_UP_FANFARE)
+            project.sfxCues.firstOrNull { it.type in playfulSfx }?.let { bad ->
+                issues += TimelineQualityIssue(
+                    code = "MOOD_STYLE_CONFLICT",
+                    severity = "WARNING",
+                    message = "Playful SFX '${bad.type.name}' conflicts with serious theme '${project.colorTheme.name}'. Swap to SWIPE_SOFT, STAMP_THUMP, or LOW_TENSION_DRONE.",
+                    timestampMs = bad.startMs
+                )
+            }
+            project.vfxOverlays.firstOrNull { it.effectType == VfxEffectType.CONFETTI_BURST || it.effectType == VfxEffectType.HALFTONE_COMIC }?.let { badVfx ->
+                issues += TimelineQualityIssue(
+                    code = "MOOD_STYLE_CONFLICT",
+                    severity = "WARNING",
+                    message = "Playful VFX '${badVfx.effectType.name}' conflicts with serious theme '${project.colorTheme.name}'.",
+                    timestampMs = badVfx.startMs
+                )
+            }
+        }
+
+        // 17. Quality Engine v2: Calm/Authority Overlay Density Budget
+        val totalPrimaryOverlays = project.textCallouts.size + project.charts.size + project.kineticTexts.size + project.shapes.size
+        val densityPer10s = if (outputDurMs > 0L) (totalPrimaryOverlays * 10_000.0 / outputDurMs.toDouble()) else 0.0
+        val densityCap = when (project.colorTheme) {
+            VideoColorThemePreset.MEDICAL_CLEAN,
+            VideoColorThemePreset.LEGAL_CLASSIC,
+            VideoColorThemePreset.NATURE_ORGANIC,
+            VideoColorThemePreset.STUDY_PAPER -> 3.2
+            else -> 6.5
+        }
+        if (outputDurMs >= 10_000L && densityPer10s > densityCap) {
+            issues += TimelineQualityIssue(
+                code = "OVERLAY_DENSITY_HIGH",
+                severity = "INFO",
+                message = "Overlay density is ${String.format(Locale.US, "%.1f", densityPer10s)}/10s (recommended <= ${String.format(Locale.US, "%.1f", densityCap)}/10s for ${project.colorTheme.name}). Trim secondary cards for visual breathing room."
+            )
+        }
+
+        // 18. Quality Engine v2: Bilingual Separator Check
+        project.kineticTexts.firstOrNull {
+            it.mode == KineticTextMode.DUAL_LANG_STACK && !it.text.contains('|')
+        }?.let { kin ->
+            issues += TimelineQualityIssue(
+                code = "BILINGUAL_FORMAT_HINT",
+                severity = "INFO",
+                message = "DUAL_LANG_STACK kinetic text '${kin.text.take(24)}' is missing '|' separator between primary and translated lines.",
+                timestampMs = kin.startMs
             )
         }
 

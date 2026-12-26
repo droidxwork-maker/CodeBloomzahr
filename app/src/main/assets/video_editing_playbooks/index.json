@@ -1,5 +1,5 @@
 {
-  "version": "5.0",
+  "version": "6.0",
   "playbooks": [
     {
       "id": "visual_harmony_and_pacing",
@@ -8,10 +8,33 @@
       "priority": 100,
       "recommended_theme": "EMERALD_CREATOR",
       "recommended_pacing": "BALANCED",
-      "pairs_with": ["youtuber_motion_explainer", "depth_layer_editorial", "tutorial_freeze_frame_mastery"],
+      "pairs_with": [
+        "youtuber_motion_explainer",
+        "depth_layer_editorial",
+        "tutorial_freeze_frame_mastery"
+      ],
       "avoid_with": [],
       "best_for": "Mandatory master director guide (v1.5 core): color harmony, progress bar sync, anti-static-quote rules, Vision entity confidence gate (>=0.75), behind-subject depth layering, torn-paper collage, pre-tap freeze frames, Persian/RTL reading-time formula, anti-repetition rules, and safe-zone layout math.",
-      "triggers": ["theme", "color", "harmony", "progress", "style", "pacing", "transition", "effect", "chart", "kinetic", "motion", "رنگ", "هماهنگی", "ترانزیشن", "افکت", "نوار پیشرفت", "نمودار", "انیمیشن"]
+      "triggers": [
+        "theme",
+        "color",
+        "harmony",
+        "progress",
+        "style",
+        "pacing",
+        "transition",
+        "effect",
+        "chart",
+        "kinetic",
+        "motion",
+        "رنگ",
+        "هماهنگی",
+        "ترانزیشن",
+        "افکت",
+        "نوار پیشرفت",
+        "نمودار",
+        "انیمیشن"
+      ]
     },
     {
       "id": "depth_layer_editorial",
@@ -20,10 +43,37 @@
       "priority": 92,
       "recommended_theme": "CINEMA_DARK",
       "recommended_pacing": "ENERGETIC",
-      "pairs_with": ["youtuber_motion_explainer", "celebrity_biography_interview", "semantic_scene_transitions"],
-      "avoid_with": ["screen_record_app_walkthrough"],
+      "pairs_with": [
+        "youtuber_motion_explainer",
+        "celebrity_biography_interview",
+        "semantic_scene_transitions"
+      ],
+      "avoid_with": [
+        "screen_record_app_walkthrough"
+      ],
       "best_for": "World-class YouTube commentary/explainer depth edits: glossy liquid-glass hero keywords rotoscoped BEHIND the speaker via ML Kit Selfie Segmentation, tilted torn-paper cutout collage stacks with masking tape & 3fps stop-motion boil, and clean Z-order rules.",
-      "triggers": ["behind", "subject", "depth", "rotoscope", "glass", "liquid glass", "shimmer", "paper", "cutout", "collage", "torn", "ransom", "godzilla", "پشت سر", "پشت سوژه", "عمق", "شیشه‌ای", "کاغذ", "کلاژ", "کج"]
+      "triggers": [
+        "behind",
+        "subject",
+        "depth",
+        "rotoscope",
+        "glass",
+        "liquid glass",
+        "shimmer",
+        "paper",
+        "cutout",
+        "collage",
+        "torn",
+        "ransom",
+        "godzilla",
+        "پشت سر",
+        "پشت سوژه",
+        "عمق",
+        "شیشه‌ای",
+        "کاغذ",
+        "کلاژ",
+        "کج"
+      ]
     },
     {
       "id": "tutorial_freeze_frame_mastery",
@@ -32,10 +82,38 @@
       "priority": 94,
       "recommended_theme": "TECH_BLUE",
       "recommended_pacing": "BALANCED",
-      "pairs_with": ["screen_record_app_walkthrough", "coding_ai_dev_tutorial", "tutorial_explainer"],
-      "avoid_with": ["epic_hype_cinematic"],
+      "pairs_with": [
+        "screen_record_app_walkthrough",
+        "coding_ai_dev_tutorial",
+        "tutorial_explainer"
+      ],
+      "avoid_with": [
+        "epic_hype_cinematic"
+      ],
       "best_for": "2D mobile/desktop screen recordings and hybrid videos: UI_TUTORIAL bounding-box grounding, pre-tap Freeze-Frame holds (200-350ms before click), PAUSE_AUDIO vs KEEP_VOICE_RUNNING sync, EVEN_ODD spotlight cutout mask, animated outline box, curved click arrow, and touch ripple.",
-      "triggers": ["freeze", "hold frame", "pause", "tap", "click", "ui tutorial", "screen record", "2d", "hybrid", "spotlight", "مکث", "فریز", "توقف فریم", "اسکرین رکور", "اسکرین ریکورد", "کلیک", "فلش", "دورخط", "دوبعدی", "ترکیبی", "آموزش گوشی"]
+      "triggers": [
+        "freeze",
+        "hold frame",
+        "pause",
+        "tap",
+        "click",
+        "ui tutorial",
+        "screen record",
+        "2d",
+        "hybrid",
+        "spotlight",
+        "مکث",
+        "فریز",
+        "توقف فریم",
+        "اسکرین رکور",
+        "اسکرین ریکورد",
+        "کلیک",
+        "فلش",
+        "دورخط",
+        "دوبعدی",
+        "ترکیبی",
+        "آموزش گوشی"
+      ]
     },
     {
       "id": "youtuber_motion_explainer",
@@ -44,10 +122,27 @@
       "priority": 82,
       "recommended_theme": "EMERALD_CREATOR",
       "recommended_pacing": "ENERGETIC",
-      "pairs_with": ["myth_busting_contrarian", "semantic_scene_transitions"],
-      "avoid_with": ["storytelling_podcast"],
+      "pairs_with": [
+        "myth_busting_contrarian",
+        "semantic_scene_transitions"
+      ],
+      "avoid_with": [
+        "storytelling_podcast"
+      ],
       "best_for": "Ali Abdaal / Vox / Iman Gadzhi style YouTube explainers with glass cards flanking the face, animated curved arrows, kinetic word-by-word punchlines, and dynamic topic pacing.",
-      "triggers": ["youtube", "explainer", "explain", "talking head", "creator", "essay", "یوتیوب", "یوتویوب", "توضیح", "موشن", "تحلیل"]
+      "triggers": [
+        "youtube",
+        "explainer",
+        "explain",
+        "talking head",
+        "creator",
+        "essay",
+        "یوتیوب",
+        "یوتویوب",
+        "توضیح",
+        "موشن",
+        "تحلیل"
+      ]
     },
     {
       "id": "celebrity_biography_interview",
@@ -56,10 +151,36 @@
       "priority": 86,
       "recommended_theme": "LUXURY_GOLD",
       "recommended_pacing": "CINEMATIC",
-      "pairs_with": ["documentary_deep_dive", "multi_speaker_podcast"],
-      "avoid_with": ["comedy_punchline"],
+      "pairs_with": [
+        "documentary_deep_dive",
+        "multi_speaker_podcast"
+      ],
+      "avoid_with": [
+        "comedy_punchline"
+      ],
       "best_for": "Identifying famous faces/public figures with Vision confidence >= 0.75, single non-duplicate PERSON_INTRO lower-thirds, historical timeline milestones, source citations, and respectful film grading.",
-      "triggers": ["celebrity", "famous", "biography", "bio", "actor", "founder", "ceo", "athlete", "singer", "interview", "guest", "سلبریتی", "مشهور", "معروف", "بیوگرافی", "بازیگر", "بنیان‌گذار", "مصاحبه", "مهمان", "چهره"]
+      "triggers": [
+        "celebrity",
+        "famous",
+        "biography",
+        "bio",
+        "actor",
+        "founder",
+        "ceo",
+        "athlete",
+        "singer",
+        "interview",
+        "guest",
+        "سلبریتی",
+        "مشهور",
+        "معروف",
+        "بیوگرافی",
+        "بازیگر",
+        "بنیان‌گذار",
+        "مصاحبه",
+        "مهمان",
+        "چهره"
+      ]
     },
     {
       "id": "screen_record_app_walkthrough",
@@ -68,10 +189,32 @@
       "priority": 84,
       "recommended_theme": "TECH_BLUE",
       "recommended_pacing": "BALANCED",
-      "pairs_with": ["coding_ai_dev_tutorial", "tutorial_explainer"],
-      "avoid_with": ["epic_hype_cinematic"],
+      "pairs_with": [
+        "coding_ai_dev_tutorial",
+        "tutorial_explainer"
+      ],
+      "avoid_with": [
+        "epic_hype_cinematic"
+      ],
       "best_for": "Mobile/desktop screen recordings and app demos using focus spotlight dimming, pointer callouts, segmented chapter progress bars, subtle click/ping SFX, and crisp crash-zooms onto UI controls.",
-      "triggers": ["screen", "app", "demo", "ui", "walkthrough", "feature", "button", "click", "settings", "اسکرین", "اپلیکیشن", "اپ", "دمو", "آموزش برنامه", "رابط کاربری", "تنظیمات"]
+      "triggers": [
+        "screen",
+        "app",
+        "demo",
+        "ui",
+        "walkthrough",
+        "feature",
+        "button",
+        "click",
+        "settings",
+        "اسکرین",
+        "اپلیکیشن",
+        "اپ",
+        "دمو",
+        "آموزش برنامه",
+        "رابط کاربری",
+        "تنظیمات"
+      ]
     },
     {
       "id": "multi_speaker_podcast",
@@ -80,10 +223,29 @@
       "priority": 83,
       "recommended_theme": "EDITORIAL_WARM",
       "recommended_pacing": "CALM",
-      "pairs_with": ["celebrity_biography_interview", "storytelling_podcast"],
-      "avoid_with": ["fitness_sports_action"],
+      "pairs_with": [
+        "celebrity_biography_interview",
+        "storytelling_podcast"
+      ],
+      "avoid_with": [
+        "fitness_sports_action"
+      ],
       "best_for": "2+ speakers using distinct speaker labels, animated WAVEFORM_QUOTE cards, CLEAN_PODCAST color grade, gentle cross-dissolves, and single intro lower-thirds per guest.",
-      "triggers": ["podcast", "co-host", "roundtable", "two speakers", "debate", "conversation", "clip", "پادکست", "گفتگو", "مناظره", "دو نفر", "گوینده", "مهمان"]
+      "triggers": [
+        "podcast",
+        "co-host",
+        "roundtable",
+        "two speakers",
+        "debate",
+        "conversation",
+        "clip",
+        "پادکست",
+        "گفتگو",
+        "مناظره",
+        "دو نفر",
+        "گوینده",
+        "مهمان"
+      ]
     },
     {
       "id": "fact_check_news_analysis",
@@ -92,10 +254,36 @@
       "priority": 85,
       "recommended_theme": "TECH_BLUE",
       "recommended_pacing": "BALANCED",
-      "pairs_with": ["news_fast_cut", "finance_economy_data", "myth_busting_contrarian"],
-      "avoid_with": ["comedy_punchline"],
+      "pairs_with": [
+        "news_fast_cut",
+        "finance_economy_data",
+        "myth_busting_contrarian"
+      ],
+      "avoid_with": [
+        "comedy_punchline"
+      ],
       "best_for": "Evidence-backed journalism, news tickers, SOURCE_CITATION pills, before/after comparison splits, scorecard tables, and calm authoritative pacing with verified attributions.",
-      "triggers": ["fact check", "source", "evidence", "report", "study", "claim", "true", "false", "news", "journalism", "فکت چک", "منبع", "سند", "گزارش", "پژوهش", "ادعا", "راستی‌آزمایی", "خبر", "تحلیل خبری"]
+      "triggers": [
+        "fact check",
+        "source",
+        "evidence",
+        "report",
+        "study",
+        "claim",
+        "true",
+        "false",
+        "news",
+        "journalism",
+        "فکت چک",
+        "منبع",
+        "سند",
+        "گزارش",
+        "پژوهش",
+        "ادعا",
+        "راستی‌آزمایی",
+        "خبر",
+        "تحلیل خبری"
+      ]
     },
     {
       "id": "myth_busting_contrarian",
@@ -104,10 +292,28 @@
       "priority": 78,
       "recommended_theme": "GAMING_FIRE",
       "recommended_pacing": "ENERGETIC",
-      "pairs_with": ["youtuber_motion_explainer", "fact_check_news_analysis"],
+      "pairs_with": [
+        "youtuber_motion_explainer",
+        "fact_check_news_analysis"
+      ],
       "avoid_with": [],
       "best_for": "Statements like 'You don't need X or Y', 'Stop doing this', '3 biggest myths' using multi-stage GLASS_CARD enter -> hold -> red X draw-on + dim -> synced fade out.",
-      "triggers": ["myth", "wrong", "mistake", "stop", "don't need", "lie", "truth", "اشتباه", "غلط", "نیاز نداری", "نیازی به", "باور غلط", "باید بدونی", "حقیقت"]
+      "triggers": [
+        "myth",
+        "wrong",
+        "mistake",
+        "stop",
+        "don't need",
+        "lie",
+        "truth",
+        "اشتباه",
+        "غلط",
+        "نیاز نداری",
+        "نیازی به",
+        "باور غلط",
+        "باید بدونی",
+        "حقیقت"
+      ]
     },
     {
       "id": "finance_economy_data",
@@ -116,10 +322,35 @@
       "priority": 80,
       "recommended_theme": "EMERALD_CREATOR",
       "recommended_pacing": "BALANCED",
-      "pairs_with": ["business_pitch_case_study", "fact_check_news_analysis"],
+      "pairs_with": [
+        "business_pitch_case_study",
+        "fact_check_news_analysis"
+      ],
       "avoid_with": [],
       "best_for": "Inflation, dollar/exchange rates, stocks, crypto, GDP, prices, profit/loss with animated rising/declining curves, pie breakdowns, candlesticks, KPI counters, and scorecard tables.",
-      "triggers": ["dollar", "price", "inflation", "money", "crypto", "stock", "market", "economy", "profit", "loss", "roi", "دلار", "تورم", "گرونی", "قیمت", "ارز", "بورس", "سود", "ضرر", "اقتصاد", "پول"]
+      "triggers": [
+        "dollar",
+        "price",
+        "inflation",
+        "money",
+        "crypto",
+        "stock",
+        "market",
+        "economy",
+        "profit",
+        "loss",
+        "roi",
+        "دلار",
+        "تورم",
+        "گرونی",
+        "قیمت",
+        "ارز",
+        "بورس",
+        "سود",
+        "ضرر",
+        "اقتصاد",
+        "پول"
+      ]
     },
     {
       "id": "epic_hype_cinematic",
@@ -128,10 +359,31 @@
       "priority": 75,
       "recommended_theme": "LUXURY_GOLD",
       "recommended_pacing": "HIGH_ENERGY",
-      "pairs_with": ["fitness_sports_action", "semantic_scene_transitions"],
-      "avoid_with": ["storytelling_podcast", "screen_record_app_walkthrough"],
+      "pairs_with": [
+        "fitness_sports_action",
+        "semantic_scene_transitions"
+      ],
+      "avoid_with": [
+        "storytelling_podcast",
+        "screen_record_app_walkthrough"
+      ],
       "best_for": "High-impact trailers, intense reveals, epic edits with anamorphic letterbox bars, bass drops, expanding shockwaves, rising fire embers, crash zooms, and dramatic pauses.",
-      "triggers": ["epic", "hype", "trailer", "dramatic", "intense", "beast", "legend", "drop", "حماسی", "هیجانی", "خفن", "تریلر", "انفجاری", "قدرتمند"]
+      "triggers": [
+        "epic",
+        "hype",
+        "trailer",
+        "dramatic",
+        "intense",
+        "beast",
+        "legend",
+        "drop",
+        "حماسی",
+        "هیجانی",
+        "خفن",
+        "تریلر",
+        "انفجاری",
+        "قدرتمند"
+      ]
     },
     {
       "id": "coding_ai_dev_tutorial",
@@ -140,10 +392,30 @@
       "priority": 81,
       "recommended_theme": "VIOLET_PULSE",
       "recommended_pacing": "BALANCED",
-      "pairs_with": ["screen_record_app_walkthrough", "tech_comparison"],
-      "avoid_with": ["cinematic_vlog"],
+      "pairs_with": [
+        "screen_record_app_walkthrough",
+        "tech_comparison"
+      ],
+      "avoid_with": [
+        "cinematic_vlog"
+      ],
       "best_for": "Programming, AI agents, APIs, architectures, and tech tutorials using IDE code windows, monospace terminal reveals, typing SFX, flow connector arrows, and checklists.",
-      "triggers": ["code", "coding", "programming", "ai agent", "python", "kotlin", "dev", "api", "prompt", "برنامه نویسی", "کد", "هوش مصنوعی", "ایجنت", "پرامپت"]
+      "triggers": [
+        "code",
+        "coding",
+        "programming",
+        "ai agent",
+        "python",
+        "kotlin",
+        "dev",
+        "api",
+        "prompt",
+        "برنامه نویسی",
+        "کد",
+        "هوش مصنوعی",
+        "ایجنت",
+        "پرامپت"
+      ]
     },
     {
       "id": "documentary_deep_dive",
@@ -152,10 +424,29 @@
       "priority": 79,
       "recommended_theme": "EDITORIAL_WARM",
       "recommended_pacing": "CINEMATIC",
-      "pairs_with": ["celebrity_biography_interview", "fact_check_news_analysis"],
-      "avoid_with": ["viral_reels_shorts"],
+      "pairs_with": [
+        "celebrity_biography_interview",
+        "fact_check_news_analysis"
+      ],
+      "avoid_with": [
+        "viral_reels_shorts"
+      ],
       "best_for": "Evidence spotlights, horizontal timeline nodes, historical dates, film scratches/grain, spotlight dimming, moody doc grading, and calm authoritative pacing.",
-      "triggers": ["documentary", "history", "mystery", "case", "evidence", "secret", "year", "مستند", "تاریخ", "راز", "پرونده", "ماجرا", "تحقیق"]
+      "triggers": [
+        "documentary",
+        "history",
+        "mystery",
+        "case",
+        "evidence",
+        "secret",
+        "year",
+        "مستند",
+        "تاریخ",
+        "راز",
+        "پرونده",
+        "ماجرا",
+        "تحقیق"
+      ]
     },
     {
       "id": "fitness_sports_action",
@@ -164,10 +455,28 @@
       "priority": 74,
       "recommended_theme": "GAMING_FIRE",
       "recommended_pacing": "HIGH_ENERGY",
-      "pairs_with": ["epic_hype_cinematic"],
-      "avoid_with": ["multi_speaker_podcast"],
+      "pairs_with": [
+        "epic_hype_cinematic"
+      ],
+      "avoid_with": [
+        "multi_speaker_podcast"
+      ],
       "best_for": "Workouts, challenges, gym transformations, sports highlights with beat cuts, speed ramps, rep/time counters, edge color flashes, and crash zooms.",
-      "triggers": ["workout", "fitness", "gym", "sport", "run", "muscle", "challenge", "ورزش", "بدنسازی", "فیتنس", "باشگاه", "چالش", "مسابقه"]
+      "triggers": [
+        "workout",
+        "fitness",
+        "gym",
+        "sport",
+        "run",
+        "muscle",
+        "challenge",
+        "ورزش",
+        "بدنسازی",
+        "فیتنس",
+        "باشگاه",
+        "چالش",
+        "مسابقه"
+      ]
     },
     {
       "id": "business_pitch_case_study",
@@ -176,10 +485,28 @@
       "priority": 77,
       "recommended_theme": "TECH_BLUE",
       "recommended_pacing": "BALANCED",
-      "pairs_with": ["finance_economy_data", "tutorial_explainer"],
+      "pairs_with": [
+        "finance_economy_data",
+        "tutorial_explainer"
+      ],
       "avoid_with": [],
       "best_for": "Startup growth stories, revenue charts, FUNNEL_CHART conversion stages, PIE_BREAKDOWN shares, before/after splits, and SCORECARD_TABLE executive comparisons.",
-      "triggers": ["business", "startup", "sales", "marketing", "revenue", "growth", "funnel", "case study", "بیزینس", "کسب و کار", "فروش", "بازاریابی", "درآمد", "رشد"]
+      "triggers": [
+        "business",
+        "startup",
+        "sales",
+        "marketing",
+        "revenue",
+        "growth",
+        "funnel",
+        "case study",
+        "بیزینس",
+        "کسب و کار",
+        "فروش",
+        "بازاریابی",
+        "درآمد",
+        "رشد"
+      ]
     },
     {
       "id": "motivational_story_arc",
@@ -188,10 +515,28 @@
       "priority": 72,
       "recommended_theme": "EDITORIAL_WARM",
       "recommended_pacing": "CINEMATIC",
-      "pairs_with": ["cinematic_vlog"],
-      "avoid_with": ["news_fast_cut"],
+      "pairs_with": [
+        "cinematic_vlog"
+      ],
+      "avoid_with": [
+        "news_fast_cut"
+      ],
       "best_for": "Quiet intimate opening -> building tension -> solo word-by-word climax flashes -> warm light leaks, floating bokeh, low tension drone, and inspiring resolution.",
-      "triggers": ["motivation", "inspire", "dream", "success", "mindset", "discipline", "life", "انگیزشی", "موفقیت", "رویا", "تلاش", "زندگی", "ذهنیت"]
+      "triggers": [
+        "motivation",
+        "inspire",
+        "dream",
+        "success",
+        "mindset",
+        "discipline",
+        "life",
+        "انگیزشی",
+        "موفقیت",
+        "رویا",
+        "تلاش",
+        "زندگی",
+        "ذهنیت"
+      ]
     },
     {
       "id": "tech_comparison",
@@ -200,10 +545,24 @@
       "priority": 76,
       "recommended_theme": "CYBER_NEON",
       "recommended_pacing": "ENERGETIC",
-      "pairs_with": ["coding_ai_dev_tutorial", "product_review_unboxing"],
+      "pairs_with": [
+        "coding_ai_dev_tutorial",
+        "product_review_unboxing"
+      ],
       "avoid_with": [],
       "best_for": "Comparing two or more products, AI models, phones, or tools (e.g., GPT vs Claude) using VS shields, before/after splits, and SCORECARD_TABLE.",
-      "triggers": ["vs", "versus", "better", "compare", "comparison", "model", "ai", "مقایسه", "بهتره", "یا"]
+      "triggers": [
+        "vs",
+        "versus",
+        "better",
+        "compare",
+        "comparison",
+        "model",
+        "ai",
+        "مقایسه",
+        "بهتره",
+        "یا"
+      ]
     },
     {
       "id": "gaming_review",
@@ -212,10 +571,25 @@
       "priority": 71,
       "recommended_theme": "GAMING_FIRE",
       "recommended_pacing": "HIGH_ENERGY",
-      "pairs_with": ["top_list_countdown", "epic_hype_cinematic"],
-      "avoid_with": ["documentary_deep_dive"],
+      "pairs_with": [
+        "top_list_countdown",
+        "epic_hype_cinematic"
+      ],
+      "avoid_with": [
+        "documentary_deep_dive"
+      ],
       "best_for": "Introducing games, commentary over gameplay PIP boxes, prism aberration hits, ratings, and hype reveals.",
-      "triggers": ["game", "gameplay", "fps", "boss", "review", "rating", "بازی", "گیم‌پلی", "گیم"]
+      "triggers": [
+        "game",
+        "gameplay",
+        "fps",
+        "boss",
+        "review",
+        "rating",
+        "بازی",
+        "گیم‌پلی",
+        "گیم"
+      ]
     },
     {
       "id": "tutorial_explainer",
@@ -224,10 +598,23 @@
       "priority": 73,
       "recommended_theme": "TECH_BLUE",
       "recommended_pacing": "BALANCED",
-      "pairs_with": ["screen_record_app_walkthrough", "coding_ai_dev_tutorial"],
+      "pairs_with": [
+        "screen_record_app_walkthrough",
+        "coding_ai_dev_tutorial"
+      ],
       "avoid_with": [],
       "best_for": "Educational videos, how-to guides, chapter step indicators, segmented progress bars, numbered steps, tips, and checklists.",
-      "triggers": ["how to", "step", "tip", "guide", "learn", "tutorial", "آموزش", "ترفند", "مرحله"]
+      "triggers": [
+        "how to",
+        "step",
+        "tip",
+        "guide",
+        "learn",
+        "tutorial",
+        "آموزش",
+        "ترفند",
+        "مرحله"
+      ]
     },
     {
       "id": "viral_reels_shorts",
@@ -236,10 +623,25 @@
       "priority": 80,
       "recommended_theme": "CYBER_NEON",
       "recommended_pacing": "HIGH_ENERGY",
-      "pairs_with": ["myth_busting_contrarian", "semantic_scene_transitions"],
-      "avoid_with": ["documentary_deep_dive"],
+      "pairs_with": [
+        "myth_busting_contrarian",
+        "semantic_scene_transitions"
+      ],
+      "avoid_with": [
+        "documentary_deep_dive"
+      ],
       "best_for": "Fast-paced vertical 9:16 clips with a 0-3s hook, kinetic subtitles, strict UI safe-zones, punchy crash-zooms, and progress bar.",
-      "triggers": ["reel", "short", "tiktok", "viral", "hook", "fast", "ریلز", "شورتس", "اینستاگرام"]
+      "triggers": [
+        "reel",
+        "short",
+        "tiktok",
+        "viral",
+        "hook",
+        "fast",
+        "ریلز",
+        "شورتس",
+        "اینستاگرام"
+      ]
     },
     {
       "id": "storytelling_podcast",
@@ -248,10 +650,24 @@
       "priority": 70,
       "recommended_theme": "EDITORIAL_WARM",
       "recommended_pacing": "CALM",
-      "pairs_with": ["multi_speaker_podcast", "celebrity_biography_interview"],
-      "avoid_with": ["youtuber_motion_explainer"],
+      "pairs_with": [
+        "multi_speaker_podcast",
+        "celebrity_biography_interview"
+      ],
+      "avoid_with": [
+        "youtuber_motion_explainer"
+      ],
       "best_for": "Calm, restrained editorial edits for interviews, opinions, and emotional stories with waveform quotes and matte fade grading.",
-      "triggers": ["story", "podcast", "interview", "talk", "opinion", "پادکست", "داستان", "مصاحبه"]
+      "triggers": [
+        "story",
+        "podcast",
+        "interview",
+        "talk",
+        "opinion",
+        "پادکست",
+        "داستان",
+        "مصاحبه"
+      ]
     },
     {
       "id": "product_review_unboxing",
@@ -260,10 +676,24 @@
       "priority": 72,
       "recommended_theme": "MINIMAL_CLEAN",
       "recommended_pacing": "BALANCED",
-      "pairs_with": ["tech_comparison"],
+      "pairs_with": [
+        "tech_comparison"
+      ],
       "avoid_with": [],
       "best_for": "Gadgets, hardware, fashion, price reveals, spec scorecards, close-up spotlights, autofocus beep SFX, and final ratings.",
-      "triggers": ["unbox", "product", "price", "buy", "worth", "review", "spec", "آنباکس", "محصول", "بررسی", "قیمت"]
+      "triggers": [
+        "unbox",
+        "product",
+        "price",
+        "buy",
+        "worth",
+        "review",
+        "spec",
+        "آنباکس",
+        "محصول",
+        "بررسی",
+        "قیمت"
+      ]
     },
     {
       "id": "top_list_countdown",
@@ -272,10 +702,23 @@
       "priority": 71,
       "recommended_theme": "LUXURY_GOLD",
       "recommended_pacing": "ENERGETIC",
-      "pairs_with": ["semantic_scene_transitions"],
+      "pairs_with": [
+        "semantic_scene_transitions"
+      ],
       "avoid_with": [],
       "best_for": "Numbered rankings (Top 5, Top 10), segmented chapter progress bars, countdown beeps, chapter wipes, and #1 hype reveals.",
-      "triggers": ["top", "best", "rank", "countdown", "list", "number", "بهترین", "برترین", "شماره", "لیست"]
+      "triggers": [
+        "top",
+        "best",
+        "rank",
+        "countdown",
+        "list",
+        "number",
+        "بهترین",
+        "برترین",
+        "شماره",
+        "لیست"
+      ]
     },
     {
       "id": "news_fast_cut",
@@ -284,10 +727,24 @@
       "priority": 74,
       "recommended_theme": "TECH_BLUE",
       "recommended_pacing": "ENERGETIC",
-      "pairs_with": ["fact_check_news_analysis"],
-      "avoid_with": ["motivational_story_arc"],
+      "pairs_with": [
+        "fact_check_news_analysis"
+      ],
+      "avoid_with": [
+        "motivational_story_arc"
+      ],
       "best_for": "Breaking news, tech announcements, NEWS_TICKER bars, stats counters, source citation pills, and crisp wipes.",
-      "triggers": ["news", "breaking", "update", "launch", "announce", "خبر", "آپدیت", "معرفی", "جدید"]
+      "triggers": [
+        "news",
+        "breaking",
+        "update",
+        "launch",
+        "announce",
+        "خبر",
+        "آپدیت",
+        "معرفی",
+        "جدید"
+      ]
     },
     {
       "id": "comedy_punchline",
@@ -296,10 +753,26 @@
       "priority": 68,
       "recommended_theme": "GAMING_FIRE",
       "recommended_pacing": "ENERGETIC",
-      "pairs_with": ["viral_reels_shorts"],
-      "avoid_with": ["celebrity_biography_interview", "fact_check_news_analysis"],
+      "pairs_with": [
+        "viral_reels_shorts"
+      ],
+      "avoid_with": [
+        "celebrity_biography_interview",
+        "fact_check_news_analysis"
+      ],
       "best_for": "Punchline crash zooms, dutch tilts, micro shake, anime speed lines, record scratch, and clean setup timing.",
-      "triggers": ["funny", "meme", "joke", "comedy", "laugh", "fail", "طنز", "خنده", "شوخی", "میم"]
+      "triggers": [
+        "funny",
+        "meme",
+        "joke",
+        "comedy",
+        "laugh",
+        "fail",
+        "طنز",
+        "خنده",
+        "شوخی",
+        "میم"
+      ]
     },
     {
       "id": "cinematic_vlog",
@@ -308,10 +781,24 @@
       "priority": 69,
       "recommended_theme": "EDITORIAL_WARM",
       "recommended_pacing": "CALM",
-      "pairs_with": ["motivational_story_arc"],
-      "avoid_with": ["coding_ai_dev_tutorial"],
+      "pairs_with": [
+        "motivational_story_arc"
+      ],
+      "avoid_with": [
+        "coding_ai_dev_tutorial"
+      ],
       "best_for": "Teal & orange cinema grades, letterbox bars, handheld organic drift, film scratches & dust, and soft cross-dissolves.",
-      "triggers": ["vlog", "travel", "cinema", "aesthetic", "mood", "trip", "ولاگ", "سفر", "سینمایی"]
+      "triggers": [
+        "vlog",
+        "travel",
+        "cinema",
+        "aesthetic",
+        "mood",
+        "trip",
+        "ولاگ",
+        "سفر",
+        "سینمایی"
+      ]
     },
     {
       "id": "semantic_scene_transitions",
@@ -320,10 +807,1530 @@
       "priority": 75,
       "recommended_theme": "EMERALD_CREATOR",
       "recommended_pacing": "BALANCED",
-      "pairs_with": ["youtuber_motion_explainer", "viral_reels_shorts", "top_list_countdown"],
+      "pairs_with": [
+        "youtuber_motion_explainer",
+        "viral_reels_shorts",
+        "top_list_countdown"
+      ],
       "avoid_with": [],
       "best_for": "Spoken pivot moments ('Let's go!', 'بریم سراغ...', 'شماره دو') using real dual-frame transitions (rotating circular frame carousel, 3D card flip, cube rotate, filmstrip, polaroid swipe, split curtain) with mood-matched VFX and SFX.",
-      "triggers": ["transition", "scene", "pivot", "carousel", "flip", "cube", "let's go", "next", "بریم", "بزن بریم", "انتقال", "ترانزیشن", "صحنه بعدی", "دایره", "چرخش"]
+      "triggers": [
+        "transition",
+        "scene",
+        "pivot",
+        "carousel",
+        "flip",
+        "cube",
+        "let's go",
+        "next",
+        "بریم",
+        "بزن بریم",
+        "انتقال",
+        "ترانزیشن",
+        "صحنه بعدی",
+        "دایره",
+        "چرخش"
+      ]
+    },
+    {
+      "id": "cooking_food_recipe",
+      "title": "Cooking, Baking & Recipe Step-by-Step",
+      "category": "lifestyle",
+      "priority": 79,
+      "recommended_theme": "FOOD_WARM",
+      "recommended_pacing": "BALANCED",
+      "pairs_with": [
+        "restaurant_cafe_review",
+        "tutorial_explainer"
+      ],
+      "avoid_with": [
+        "true_crime_mystery",
+        "legal_law_compliance"
+      ],
+      "anti_triggers": [
+        "stock",
+        "crypto",
+        "lawsuit"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "CINEMATIC",
+        "ENERGETIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Recipes, baking, meal prep, ingredient cards, oven/cook timers, close-up sizzle pacing, and calorie/serving counters.",
+      "triggers": [
+        "recipe",
+        "cook",
+        "cooking",
+        "bake",
+        "ingredient",
+        "kitchen",
+        "chef",
+        "oven",
+        "آشپزی",
+        "دستور پخت",
+        "غذا",
+        "کیک",
+        "شیرینی",
+        "مواد لازم",
+        "آشپزخانه",
+        "پخت"
+      ]
+    },
+    {
+      "id": "beauty_skincare_makeup",
+      "title": "Beauty, Skincare & Makeup Routine",
+      "category": "lifestyle",
+      "priority": 78,
+      "recommended_theme": "BEAUTY_PASTEL",
+      "recommended_pacing": "CALM",
+      "pairs_with": [
+        "fashion_ootd_style",
+        "product_review_unboxing"
+      ],
+      "avoid_with": [
+        "gaming_review",
+        "true_crime_mystery"
+      ],
+      "anti_triggers": [
+        "workout",
+        "coding",
+        "murder"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "GRWM, skincare steps, before/after texture transitions, product rating badges, gentle sparkles, and pastel minimal callouts.",
+      "triggers": [
+        "skincare",
+        "makeup",
+        "beauty",
+        "serum",
+        "lipstick",
+        "routine",
+        "grwm",
+        "skin",
+        "زیبایی",
+        "آرایش",
+        "روتین پوستی",
+        "مراقبت پوست",
+        "میکاپ",
+        "سرم",
+        "ضدآفتاب"
+      ]
+    },
+    {
+      "id": "real_estate_architecture",
+      "title": "Real Estate Tour & Architecture Showcase",
+      "category": "business",
+      "priority": 80,
+      "recommended_theme": "REAL_ESTATE_SLATE",
+      "recommended_pacing": "CINEMATIC",
+      "pairs_with": [
+        "architecture_interior_before_after",
+        "cinematic_vlog"
+      ],
+      "avoid_with": [
+        "comedy_punchline",
+        "gaming_review"
+      ],
+      "anti_triggers": [
+        "meme",
+        "boss fight"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Property walkthroughs, location pin cards, price/sqm counters, bedroom/bath spec pills, slow glides, and luxury brass accents.",
+      "triggers": [
+        "real estate",
+        "house",
+        "apartment",
+        "villa",
+        "tour",
+        "property",
+        "square feet",
+        "bedroom",
+        "املاک",
+        "آپارتمان",
+        "خانه",
+        "ویلا",
+        "معماری",
+        "متراژ",
+        "تور خانه",
+        "فروش ملک"
+      ]
+    },
+    {
+      "id": "automotive_car_review",
+      "title": "Automotive, Supercars & Vehicle Review",
+      "category": "review",
+      "priority": 79,
+      "recommended_theme": "GAMING_FIRE",
+      "recommended_pacing": "HIGH_ENERGY",
+      "pairs_with": [
+        "tech_comparison",
+        "epic_hype_cinematic"
+      ],
+      "avoid_with": [
+        "spirituality_mindfulness",
+        "asmr_satisfying_calm"
+      ],
+      "anti_triggers": [
+        "meditation",
+        "bedtime"
+      ],
+      "allowed_moods": [
+        "EPIC",
+        "ENERGETIC",
+        "TECH"
+      ],
+      "max_overlays_per_10s": 4,
+      "best_for": "0-100 timers, horsepower radar charts, exhaust cut ramps, price/spec scorecards, and dynamic whip/zoom transitions.",
+      "triggers": [
+        "car",
+        "auto",
+        "engine",
+        "horsepower",
+        "ev",
+        "tesla",
+        "bmw",
+        "drive",
+        "review",
+        "خودرو",
+        "ماشین",
+        "بررسی ماشین",
+        "موتور",
+        "اسب بخار",
+        "تست درایو"
+      ]
+    },
+    {
+      "id": "medical_health_wellness",
+      "title": "Medical, Health & Nutrition Authority",
+      "category": "health",
+      "priority": 86,
+      "recommended_theme": "MEDICAL_CLEAN",
+      "recommended_pacing": "CALM",
+      "pairs_with": [
+        "fact_check_news_analysis",
+        "science_physics_math"
+      ],
+      "avoid_with": [
+        "comedy_punchline",
+        "gaming_review",
+        "epic_hype_cinematic"
+      ],
+      "anti_triggers": [
+        "meme",
+        "prank",
+        "funny fail"
+      ],
+      "allowed_moods": [
+        "CLEAN"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Doctor/nutritionist explainers with clean clinical teal cards, verified citations, zero harsh SFX, readable diagrams, and myth-vs-fact cards.",
+      "triggers": [
+        "doctor",
+        "medical",
+        "health",
+        "symptom",
+        "vitamin",
+        "nutrition",
+        "diet",
+        "clinic",
+        "پزشکی",
+        "پزشک",
+        "سلامت",
+        "تغذیه",
+        "درمان",
+        "علائم",
+        "ویتامین",
+        "رژیم"
+      ]
+    },
+    {
+      "id": "legal_law_compliance",
+      "title": "Legal, Contracts & Law Explainer",
+      "category": "authority",
+      "priority": 85,
+      "recommended_theme": "LEGAL_CLASSIC",
+      "recommended_pacing": "CALM",
+      "pairs_with": [
+        "fact_check_news_analysis",
+        "documentary_deep_dive"
+      ],
+      "avoid_with": [
+        "comedy_punchline",
+        "gaming_review",
+        "kids_education_fun"
+      ],
+      "anti_triggers": [
+        "meme",
+        "gaming",
+        "cartoon"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Contract clauses, legal rights, courtroom timelines, approved/rejected stamp verdicts, source citations, and authoritative navy/gold tone.",
+      "triggers": [
+        "law",
+        "lawyer",
+        "legal",
+        "contract",
+        "court",
+        "rights",
+        "sue",
+        "attorney",
+        "حقوقی",
+        "وکیل",
+        "قرارداد",
+        "قانون",
+        "دادگاه",
+        "شکایت",
+        "حقوق"
+      ]
+    },
+    {
+      "id": "science_physics_math",
+      "title": "Science, Physics & Math Visual Explainer",
+      "category": "education",
+      "priority": 83,
+      "recommended_theme": "TECH_BLUE",
+      "recommended_pacing": "BALANCED",
+      "pairs_with": [
+        "youtuber_motion_explainer",
+        "documentary_deep_dive"
+      ],
+      "avoid_with": [
+        "comedy_punchline"
+      ],
+      "anti_triggers": [
+        "makeup",
+        "gossip"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "TECH"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Animated graphs, equations/code windows, draw-on arrows/circles, step connectors, calm clarity, and high-contrast annotations.",
+      "triggers": [
+        "science",
+        "physics",
+        "math",
+        "quantum",
+        "space",
+        "chemistry",
+        "biology",
+        "experiment",
+        "علمی",
+        "فیزیک",
+        "ریاضی",
+        "نجوم",
+        "فضا",
+        "آزمایش",
+        "شیمی",
+        "زیست"
+      ]
+    },
+    {
+      "id": "psychology_mental_health",
+      "title": "Psychology, Behavior & Mental Wellness",
+      "category": "health",
+      "priority": 81,
+      "recommended_theme": "STUDY_PAPER",
+      "recommended_pacing": "CALM",
+      "pairs_with": [
+        "motivational_story_arc",
+        "storytelling_podcast"
+      ],
+      "avoid_with": [
+        "gaming_review",
+        "epic_hype_cinematic"
+      ],
+      "anti_triggers": [
+        "fps",
+        "unboxing"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Cognitive bias notes, gentle torn-paper reflections, warm pacing, empathy pauses, source citations, and calm breathing room.",
+      "triggers": [
+        "psychology",
+        "anxiety",
+        "therapy",
+        "habit",
+        "trauma",
+        "emotion",
+        "brain",
+        "bias",
+        "روانشناسی",
+        "اضطراب",
+        "ذهن",
+        "احساس",
+        "عادت",
+        "افسردگی",
+        "تراپی",
+        "رفتار"
+      ]
+    },
+    {
+      "id": "spirituality_mindfulness",
+      "title": "Spirituality, Reflection & Mindfulness",
+      "category": "calm",
+      "priority": 80,
+      "recommended_theme": "EDITORIAL_WARM",
+      "recommended_pacing": "CALM",
+      "pairs_with": [
+        "motivational_story_arc",
+        "asmr_satisfying_calm"
+      ],
+      "avoid_with": [
+        "comedy_punchline",
+        "gaming_review",
+        "news_fast_cut",
+        "automotive_car_review"
+      ],
+      "anti_triggers": [
+        "meme",
+        "glitch",
+        "hype",
+        "boss"
+      ],
+      "allowed_moods": [
+        "CINEMATIC",
+        "CLEAN"
+      ],
+      "max_overlays_per_10s": 1,
+      "best_for": "Peaceful talks, poetic quotes, slow cross-dissolves, floating ambient bokeh, zero harsh SFX, and serene warm grading.",
+      "triggers": [
+        "mindfulness",
+        "meditation",
+        "grateful",
+        "soul",
+        "peace",
+        "prayer",
+        "calm",
+        "مراقبه",
+        "آرامش",
+        "معنوی",
+        "شکرگزاری",
+        "مدیتیشن",
+        "دعا",
+        "روح"
+      ]
+    },
+    {
+      "id": "music_lyric_visual",
+      "title": "Music Video, Lyric Edit & Beat Sync",
+      "category": "entertainment",
+      "priority": 77,
+      "recommended_theme": "VIOLET_PULSE",
+      "recommended_pacing": "HIGH_ENERGY",
+      "pairs_with": [
+        "epic_hype_cinematic",
+        "viral_reels_shorts"
+      ],
+      "avoid_with": [
+        "legal_law_compliance",
+        "medical_health_wellness"
+      ],
+      "anti_triggers": [
+        "contract",
+        "diagnosis"
+      ],
+      "allowed_moods": [
+        "EPIC",
+        "ENERGETIC",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 4,
+      "best_for": "Kinetic word-by-word lyric sync, audio spectrum bars, beat-reactive flashes, lens flares, and rhythmic transitions.",
+      "triggers": [
+        "music",
+        "song",
+        "lyric",
+        "beat",
+        "rap",
+        "singer",
+        "album",
+        "concert",
+        "موزیک",
+        "آهنگ",
+        "لیریک",
+        "بیت",
+        "رپ",
+        "خواننده",
+        "کنسرت"
+      ]
+    },
+    {
+      "id": "wedding_events_family",
+      "title": "Wedding, Celebration & Family Highlights",
+      "category": "cinematic",
+      "priority": 76,
+      "recommended_theme": "LUXURY_GOLD",
+      "recommended_pacing": "CINEMATIC",
+      "pairs_with": [
+        "cinematic_vlog",
+        "motivational_story_arc"
+      ],
+      "avoid_with": [
+        "true_crime_mystery",
+        "comedy_punchline",
+        "legal_law_compliance"
+      ],
+      "anti_triggers": [
+        "crime",
+        "scam",
+        "lawsuit"
+      ],
+      "allowed_moods": [
+        "CINEMATIC",
+        "CLEAN"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Warm golden light leaks, polaroid keepsake cards, gentle dissolves, date/location stamps, and emotional pacing.",
+      "triggers": [
+        "wedding",
+        "bride",
+        "groom",
+        "anniversary",
+        "birthday",
+        "party",
+        "celebration",
+        "عروسی",
+        "تولد",
+        "جشن",
+        "نامزدی",
+        "سالگرد",
+        "خانواده"
+      ]
+    },
+    {
+      "id": "ecommerce_ugc_ad",
+      "title": "E-Commerce & High-Converting UGC Ad",
+      "category": "marketing",
+      "priority": 84,
+      "recommended_theme": "GAMING_FIRE",
+      "recommended_pacing": "HIGH_ENERGY",
+      "pairs_with": [
+        "viral_reels_shorts",
+        "product_review_unboxing"
+      ],
+      "avoid_with": [
+        "spirituality_mindfulness",
+        "documentary_deep_dive"
+      ],
+      "anti_triggers": [
+        "documentary",
+        "funeral"
+      ],
+      "allowed_moods": [
+        "ENERGETIC",
+        "CLEAN"
+      ],
+      "max_overlays_per_10s": 4,
+      "best_for": "Scroll-stopping 1.5s hook, social proof reviews, price-slash tags, coupon tickets, objection handling, and sharp CTA.",
+      "triggers": [
+        "ugc",
+        "shop",
+        "discount",
+        "coupon",
+        "order",
+        "sale",
+        "offer",
+        "store",
+        "conversion",
+        "فروشگاه",
+        "تخفیف",
+        "سفارش",
+        "خرید",
+        "کد تخفیف",
+        "تبلیغ محصول",
+        "پیشنهاد ویژه"
+      ]
+    },
+    {
+      "id": "street_interview_voxpop",
+      "title": "Street Interview & Vox-Pop Quiz",
+      "category": "entertainment",
+      "priority": 78,
+      "recommended_theme": "CYBER_NEON",
+      "recommended_pacing": "ENERGETIC",
+      "pairs_with": [
+        "viral_reels_shorts",
+        "comedy_punchline"
+      ],
+      "avoid_with": [
+        "legal_law_compliance",
+        "spirituality_mindfulness"
+      ],
+      "anti_triggers": [
+        "contract",
+        "meditation"
+      ],
+      "allowed_moods": [
+        "ENERGETIC",
+        "COMEDY",
+        "CLEAN"
+      ],
+      "max_overlays_per_10s": 4,
+      "best_for": "Fast question banners, poll cards, punchy reaction zooms, speaker color-coded subtitles, and checkmark/X verdict stamps.",
+      "triggers": [
+        "street interview",
+        "vox pop",
+        "stranger",
+        "ask people",
+        "public",
+        "مصاحبه خیابانی",
+        "سوال از مردم",
+        "چالش خیابانی",
+        "نظر مردم"
+      ]
+    },
+    {
+      "id": "fashion_ootd_style",
+      "title": "Fashion, OOTD & Editorial Lookbook",
+      "category": "lifestyle",
+      "priority": 76,
+      "recommended_theme": "MINIMAL_CLEAN",
+      "recommended_pacing": "BALANCED",
+      "pairs_with": [
+        "beauty_skincare_makeup",
+        "luxury_watches_lifestyle"
+      ],
+      "avoid_with": [
+        "coding_ai_dev_tutorial",
+        "true_crime_mystery"
+      ],
+      "anti_triggers": [
+        "python",
+        "api",
+        "crime"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "CINEMATIC",
+        "ENERGETIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Clean editorial outfit tags, brand/price pills, film shutter cuts, polaroid poses, and minimalist pacing.",
+      "triggers": [
+        "fashion",
+        "outfit",
+        "ootd",
+        "style",
+        "wear",
+        "clothing",
+        "lookbook",
+        "مد",
+        "استایل",
+        "لباس",
+        "تیپ",
+        "پوشاک",
+        "کفش",
+        "کت"
+      ]
+    },
+    {
+      "id": "pets_animals_cute",
+      "title": "Pets, Animals & Wildlife Moments",
+      "category": "lifestyle",
+      "priority": 72,
+      "recommended_theme": "KIDS_PLAYFUL",
+      "recommended_pacing": "ENERGETIC",
+      "pairs_with": [
+        "comedy_punchline",
+        "viral_reels_shorts"
+      ],
+      "avoid_with": [
+        "legal_law_compliance",
+        "crypto_trading_signals"
+      ],
+      "anti_triggers": [
+        "forex",
+        "lawsuit"
+      ],
+      "allowed_moods": [
+        "COMEDY",
+        "CLEAN",
+        "ENERGETIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Playful speech bubbles, double-tap heart bursts, elastic bounce captions, gentle pop SFX, and warm vibrant grading.",
+      "triggers": [
+        "cat",
+        "dog",
+        "pet",
+        "puppy",
+        "kitten",
+        "animal",
+        "wildlife",
+        "bird",
+        "گربه",
+        "سگ",
+        "حیوان",
+        "حیوانات",
+        "پت",
+        "طبیعت",
+        "پرنده"
+      ]
+    },
+    {
+      "id": "diy_crafts_repair",
+      "title": "DIY, Crafts, Woodworking & Home Repair",
+      "category": "tutorial",
+      "priority": 77,
+      "recommended_theme": "EDITORIAL_WARM",
+      "recommended_pacing": "BALANCED",
+      "pairs_with": [
+        "tutorial_explainer",
+        "architecture_interior_before_after"
+      ],
+      "avoid_with": [
+        "true_crime_mystery",
+        "crypto_trading_signals"
+      ],
+      "anti_triggers": [
+        "bitcoin",
+        "murder"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "ENERGETIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Tool checklists, numbered step indicators, magnifier detail callouts, before/after splits, and brisk speed pacing.",
+      "triggers": [
+        "diy",
+        "craft",
+        "repair",
+        "fix",
+        "tool",
+        "build",
+        "wood",
+        "handmade",
+        "تعمیرات",
+        "ساخت",
+        "دستساز",
+        "ابزار",
+        "نجاری",
+        "درست کردن",
+        "تعمیر"
+      ]
+    },
+    {
+      "id": "parenting_family_tips",
+      "title": "Parenting, Baby & Family Guidance",
+      "category": "lifestyle",
+      "priority": 75,
+      "recommended_theme": "NATURE_ORGANIC",
+      "recommended_pacing": "CALM",
+      "pairs_with": [
+        "psychology_mental_health",
+        "tutorial_explainer"
+      ],
+      "avoid_with": [
+        "true_crime_mystery",
+        "gaming_review"
+      ],
+      "anti_triggers": [
+        "murder",
+        "fps"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Gentle warm tips, checklist summaries, soft chime SFX, milestone age tags, and comforting accessible captions.",
+      "triggers": [
+        "parent",
+        "parenting",
+        "baby",
+        "child",
+        "mom",
+        "dad",
+        "toddler",
+        "فرزندپروری",
+        "کودک",
+        "نوزاد",
+        "والدین",
+        "مادر",
+        "پدر",
+        "تربیت کودک"
+      ]
+    },
+    {
+      "id": "photography_filmmaking",
+      "title": "Photography, Filmmaking & Gear Craft",
+      "category": "creative",
+      "priority": 80,
+      "recommended_theme": "CINEMA_DARK",
+      "recommended_pacing": "BALANCED",
+      "pairs_with": [
+        "cinematic_vlog",
+        "product_review_unboxing"
+      ],
+      "avoid_with": [
+        "kids_education_fun"
+      ],
+      "anti_triggers": [
+        "nursery"
+      ],
+      "allowed_moods": [
+        "CINEMATIC",
+        "CLEAN",
+        "TECH"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Camera viewfinder VFX, shutter SFX, aperture/ISO spec cards, before/after color grade splits, and anamorphic bars.",
+      "triggers": [
+        "camera",
+        "lens",
+        "photo",
+        "photography",
+        "filmmaking",
+        "lighting",
+        "iso",
+        "editing",
+        "عکاسی",
+        "فیلمبرداری",
+        "دوربین",
+        "لنز",
+        "نورپردازی",
+        "ادیت"
+      ]
+    },
+    {
+      "id": "saas_product_launch",
+      "title": "SaaS Launch, Startup Demo & Keynote",
+      "category": "business",
+      "priority": 83,
+      "recommended_theme": "VIOLET_PULSE",
+      "recommended_pacing": "ENERGETIC",
+      "pairs_with": [
+        "screen_record_app_walkthrough",
+        "business_pitch_case_study"
+      ],
+      "avoid_with": [
+        "spirituality_mindfulness",
+        "true_crime_mystery"
+      ],
+      "anti_triggers": [
+        "ghost",
+        "prayer"
+      ],
+      "allowed_moods": [
+        "TECH",
+        "CLEAN",
+        "ENERGETIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Clean UI spotlights, search bar typing reveals, notification toasts, metric delta badges, and sleek glass hero titles.",
+      "triggers": [
+        "saas",
+        "launch",
+        "startup",
+        "software",
+        "dashboard",
+        "beta",
+        "waitlist",
+        "لانچ",
+        "استارتاپ",
+        "نرم افزار",
+        "داشبورد",
+        "سرویس",
+        "محصول جدید"
+      ]
+    },
+    {
+      "id": "crypto_trading_signals",
+      "title": "Crypto, Forex & Technical Chart Analysis",
+      "category": "data",
+      "priority": 81,
+      "recommended_theme": "CYBER_NEON",
+      "recommended_pacing": "ENERGETIC",
+      "pairs_with": [
+        "finance_economy_data",
+        "news_fast_cut"
+      ],
+      "avoid_with": [
+        "spirituality_mindfulness",
+        "kids_education_fun"
+      ],
+      "anti_triggers": [
+        "recipe",
+        "wedding"
+      ],
+      "allowed_moods": [
+        "TECH",
+        "ENERGETIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Candlestick pulse charts, delta growth badges, rising/declining trend arrows, risk gauge dials, and warning flags.",
+      "triggers": [
+        "crypto",
+        "bitcoin",
+        "btc",
+        "eth",
+        "forex",
+        "trading",
+        "chart",
+        "candle",
+        "bull",
+        "bear",
+        "کریپتو",
+        "بیتکوین",
+        "ارز دیجیتال",
+        "ترید",
+        "فارکس",
+        "کندل",
+        "تحلیل تکنیکال"
+      ]
+    },
+    {
+      "id": "luxury_watches_lifestyle",
+      "title": "Luxury, Watches & Prestige Editorial",
+      "category": "lifestyle",
+      "priority": 77,
+      "recommended_theme": "LUXURY_GOLD",
+      "recommended_pacing": "CINEMATIC",
+      "pairs_with": [
+        "real_estate_architecture",
+        "fashion_ootd_style"
+      ],
+      "avoid_with": [
+        "comedy_punchline",
+        "kids_education_fun"
+      ],
+      "anti_triggers": [
+        "meme",
+        "cheap",
+        "cartoon"
+      ],
+      "allowed_moods": [
+        "CINEMATIC",
+        "CLEAN"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Slow deliberate camera glides, warm gold minimal badges, anamorphic flare glints, quiet prestige SFX, and dark onyx palettes.",
+      "triggers": [
+        "luxury",
+        "watch",
+        "rolex",
+        "gold",
+        "exclusive",
+        "yacht",
+        "penthouse",
+        "لوکس",
+        "ساعت",
+        "لاکچری",
+        "طلا",
+        "برند لوکس",
+        "گرونترین"
+      ]
+    },
+    {
+      "id": "book_summary_notes",
+      "title": "Book Summary, Literature & Study Notes",
+      "category": "education",
+      "priority": 78,
+      "recommended_theme": "STUDY_PAPER",
+      "recommended_pacing": "CALM",
+      "pairs_with": [
+        "psychology_mental_health",
+        "editorial_callout_paper"
+      ],
+      "avoid_with": [
+        "gaming_review",
+        "fitness_sports_action"
+      ],
+      "anti_triggers": [
+        "workout",
+        "fps"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Torn-paper margin notes, source citations, highlighted quote sweeps, chapter pills, and paper-flip SFX.",
+      "triggers": [
+        "book",
+        "author",
+        "chapter",
+        "summary",
+        "read",
+        "novel",
+        "notes",
+        "کتاب",
+        "خلاصه کتاب",
+        "نویسنده",
+        "مطالعه",
+        "رمان",
+        "یادداشت"
+      ]
+    },
+    {
+      "id": "true_crime_mystery",
+      "title": "True Crime, Mystery & Noir Investigation",
+      "category": "documentary",
+      "priority": 84,
+      "recommended_theme": "TRUE_CRIME_NOIR",
+      "recommended_pacing": "CINEMATIC",
+      "pairs_with": [
+        "documentary_deep_dive",
+        "fact_check_news_analysis"
+      ],
+      "avoid_with": [
+        "comedy_punchline",
+        "kids_education_fun",
+        "pets_animals_cute",
+        "wedding_events_family"
+      ],
+      "anti_triggers": [
+        "funny",
+        "cake",
+        "cute"
+      ],
+      "allowed_moods": [
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Redacted bars, newspaper cutouts, classified stamp verdicts, horizontal timelines, VHS grain, heartbeat & tension drone.",
+      "triggers": [
+        "crime",
+        "murder",
+        "mystery",
+        "detective",
+        "cold case",
+        "disappear",
+        "suspect",
+        "evidence",
+        "جنایی",
+        "پرونده جنایی",
+        "قتل",
+        "معما",
+        "مفقود",
+        "کارآگاه",
+        "قاتل"
+      ]
+    },
+    {
+      "id": "movie_anime_breakdown",
+      "title": "Movie, Series & Anime Breakdown",
+      "category": "entertainment",
+      "priority": 76,
+      "recommended_theme": "CINEMA_DARK",
+      "recommended_pacing": "ENERGETIC",
+      "pairs_with": [
+        "depth_layer_editorial",
+        "top_list_countdown"
+      ],
+      "avoid_with": [
+        "medical_health_wellness",
+        "legal_law_compliance"
+      ],
+      "anti_triggers": [
+        "symptom",
+        "contract"
+      ],
+      "allowed_moods": [
+        "CINEMATIC",
+        "ENERGETIC",
+        "EPIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Character intro cards, spoiler warning stamps, star ratings, cinema letterbox bars, and scene transition filmstrips.",
+      "triggers": [
+        "movie",
+        "film",
+        "series",
+        "anime",
+        "trailer",
+        "ending explained",
+        "spoiler",
+        "cinema",
+        "فیلم",
+        "سریال",
+        "انیمه",
+        "نقد فیلم",
+        "اسپویل",
+        "سکانس"
+      ]
+    },
+    {
+      "id": "language_learning_bilingual",
+      "title": "Language Learning & Bilingual Coaching",
+      "category": "education",
+      "priority": 82,
+      "recommended_theme": "TECH_BLUE",
+      "recommended_pacing": "BALANCED",
+      "pairs_with": [
+        "tutorial_explainer",
+        "quiz_interaction"
+      ],
+      "avoid_with": [
+        "epic_hype_cinematic"
+      ],
+      "anti_triggers": [
+        "explosion"
+      ],
+      "allowed_moods": [
+        "CLEAN"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "BILINGUAL_STACK subtitles, DUAL_LANG_STACK kinetic headlines, pronunciation highlights, quiz polls, and generous reading times.",
+      "triggers": [
+        "english",
+        "vocabulary",
+        "grammar",
+        "pronunciation",
+        "translate",
+        "phrase",
+        "bilingual",
+        "آموزش زبان",
+        "انگلیسی",
+        "لغت",
+        "گرامر",
+        "تلفظ",
+        "ترجمه",
+        "دوزبانه"
+      ]
+    },
+    {
+      "id": "restaurant_cafe_review",
+      "title": "Restaurant, Cafe & Street Food Review",
+      "category": "lifestyle",
+      "priority": 76,
+      "recommended_theme": "FOOD_WARM",
+      "recommended_pacing": "ENERGETIC",
+      "pairs_with": [
+        "cooking_food_recipe",
+        "product_review_unboxing"
+      ],
+      "avoid_with": [
+        "legal_law_compliance",
+        "medical_health_wellness"
+      ],
+      "anti_triggers": [
+        "diagnosis",
+        "court"
+      ],
+      "allowed_moods": [
+        "ENERGETIC",
+        "CLEAN",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Location pin drops, star rating meters, price tag pills, polaroid food shots, and warm appetizing grading.",
+      "triggers": [
+        "restaurant",
+        "cafe",
+        "coffee",
+        "burger",
+        "pizza",
+        "street food",
+        "taste",
+        "رستوران",
+        "کافه",
+        "قهوه",
+        "فست فود",
+        "غذاخوری",
+        "تست غذا",
+        "پیتزا"
+      ]
+    },
+    {
+      "id": "smart_home_gadgets",
+      "title": "Smart Home & Everyday Tech Gadgets",
+      "category": "review",
+      "priority": 77,
+      "recommended_theme": "TECH_BLUE",
+      "recommended_pacing": "BALANCED",
+      "pairs_with": [
+        "product_review_unboxing",
+        "tech_comparison"
+      ],
+      "avoid_with": [
+        "true_crime_mystery"
+      ],
+      "anti_triggers": [
+        "crime"
+      ],
+      "allowed_moods": [
+        "TECH",
+        "CLEAN",
+        "ENERGETIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Feature callout pointers, spec scorecard tables, notification toast demos, price tags, and clean focus rings.",
+      "triggers": [
+        "gadget",
+        "smart home",
+        "automation",
+        "alexa",
+        "sensor",
+        "desk setup",
+        "گجت",
+        "خانه هوشمند",
+        "هوشمند",
+        "میز کار",
+        "تکنولوژی روز"
+      ]
+    },
+    {
+      "id": "nature_outdoor_adventure",
+      "title": "Nature, Hiking & Outdoor Adventure",
+      "category": "cinematic",
+      "priority": 74,
+      "recommended_theme": "NATURE_ORGANIC",
+      "recommended_pacing": "CINEMATIC",
+      "pairs_with": [
+        "cinematic_vlog",
+        "motivational_story_arc"
+      ],
+      "avoid_with": [
+        "coding_ai_dev_tutorial",
+        "crypto_trading_signals"
+      ],
+      "anti_triggers": [
+        "code",
+        "btc"
+      ],
+      "allowed_moods": [
+        "CINEMATIC",
+        "CLEAN"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Location pin cards, elevation/distance counters, organic earthy themes, soft snow/dust drift, and wide scenic breathing room.",
+      "triggers": [
+        "nature",
+        "hiking",
+        "camp",
+        "mountain",
+        "forest",
+        "ocean",
+        "adventure",
+        "طبیعت",
+        "کوهنوردی",
+        "کمپ",
+        "جنگل",
+        "کوه",
+        "دریا",
+        "ماجراجویی"
+      ]
+    },
+    {
+      "id": "career_hr_interview",
+      "title": "Career, Resume & Job Interview Prep",
+      "category": "business",
+      "priority": 80,
+      "recommended_theme": "REAL_ESTATE_SLATE",
+      "recommended_pacing": "BALANCED",
+      "pairs_with": [
+        "business_pitch_case_study",
+        "tutorial_explainer"
+      ],
+      "avoid_with": [
+        "comedy_punchline",
+        "gaming_review"
+      ],
+      "anti_triggers": [
+        "meme",
+        "boss fight"
+      ],
+      "allowed_moods": [
+        "CLEAN"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Interview Q&A chat bubbles, do/don't myth cards, checklist recaps, clean lower-thirds, and LinkedIn-safe margins.",
+      "triggers": [
+        "resume",
+        "cv",
+        "job",
+        "interview",
+        "career",
+        "salary",
+        "hiring",
+        "hr",
+        "رزومه",
+        "مصاحبه شغلی",
+        "شغل",
+        "استخدام",
+        "حقوق",
+        "کاریابی",
+        "مسیر شغلی"
+      ]
+    },
+    {
+      "id": "kids_education_fun",
+      "title": "Kids Education & Playful Learning",
+      "category": "education",
+      "priority": 75,
+      "recommended_theme": "KIDS_PLAYFUL",
+      "recommended_pacing": "ENERGETIC",
+      "pairs_with": [
+        "tutorial_explainer",
+        "pets_animals_cute"
+      ],
+      "avoid_with": [
+        "true_crime_mystery",
+        "legal_law_compliance",
+        "crypto_trading_signals",
+        "medical_health_wellness"
+      ],
+      "anti_triggers": [
+        "murder",
+        "crypto",
+        "lawsuit"
+      ],
+      "allowed_moods": [
+        "COMEDY",
+        "CLEAN",
+        "ENERGETIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Bright friendly rounded cards, quiz poll cards, animated stars & confetti, gentle cheerful chimes, and large readable fonts.",
+      "triggers": [
+        "kids",
+        "children",
+        "fun learning",
+        "alphabet",
+        "count",
+        "cartoon",
+        "school",
+        "کودکان",
+        "آموزش کودک",
+        "بچه ها",
+        "کارتون",
+        "داستان کودک",
+        "مدرسه"
+      ]
+    },
+    {
+      "id": "asmr_satisfying_calm",
+      "title": "ASMR, Satisfying & Minimal Visuals",
+      "category": "calm",
+      "priority": 78,
+      "recommended_theme": "MINIMAL_CLEAN",
+      "recommended_pacing": "CALM",
+      "pairs_with": [
+        "spirituality_mindfulness"
+      ],
+      "avoid_with": [
+        "epic_hype_cinematic",
+        "comedy_punchline",
+        "news_fast_cut",
+        "gaming_review"
+      ],
+      "anti_triggers": [
+        "shout",
+        "glitch",
+        "hype"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 1,
+      "best_for": "Ultra-minimal overlays, zero loud/jarring SFX, soft fade captions only, preserving native audio textures.",
+      "triggers": [
+        "asmr",
+        "satisfying",
+        "relax",
+        "whisper",
+        "oddly satisfying",
+        "tapping",
+        "آرامشبخش",
+        "لذت بخش",
+        "آهسته",
+        "بیصدا",
+        "ریلکس"
+      ]
+    },
+    {
+      "id": "live_stream_highlights",
+      "title": "Live Stream & Reaction Highlights",
+      "category": "entertainment",
+      "priority": 74,
+      "recommended_theme": "RETRO_VHS",
+      "recommended_pacing": "HIGH_ENERGY",
+      "pairs_with": [
+        "gaming_review",
+        "viral_reels_shorts",
+        "comedy_punchline"
+      ],
+      "avoid_with": [
+        "medical_health_wellness",
+        "legal_law_compliance"
+      ],
+      "anti_triggers": [
+        "clinical",
+        "statute"
+      ],
+      "allowed_moods": [
+        "ENERGETIC",
+        "COMEDY",
+        "EPIC"
+      ],
+      "max_overlays_per_10s": 4,
+      "best_for": "Chat comment pops, live notification pings, reaction zooms, halftone comic bursts, and fast highlight cuts.",
+      "triggers": [
+        "livestream",
+        "stream",
+        "twitch",
+        "reaction",
+        "react",
+        "clip",
+        "chat",
+        "استریم",
+        "لایو",
+        "ری اکشن",
+        "واکنش",
+        "چت"
+      ]
+    },
+    {
+      "id": "event_recap_conference",
+      "title": "Event Recap, Keynote & Conference",
+      "category": "business",
+      "priority": 77,
+      "recommended_theme": "TECH_BLUE",
+      "recommended_pacing": "ENERGETIC",
+      "pairs_with": [
+        "celebrity_biography_interview",
+        "news_fast_cut"
+      ],
+      "avoid_with": [
+        "true_crime_mystery",
+        "comedy_punchline"
+      ],
+      "anti_triggers": [
+        "murder",
+        "prank"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "ENERGETIC",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Speaker lower-thirds, location/date tags, fast highlight montages, quote anchors, and sleek chapter pills.",
+      "triggers": [
+        "event",
+        "conference",
+        "summit",
+        "keynote",
+        "expo",
+        "stage",
+        "recap",
+        "رویداد",
+        "کنفرانس",
+        "همایش",
+        "سمینار",
+        "نمایشگاه",
+        "سخنرانی"
+      ]
+    },
+    {
+      "id": "nonprofit_charity_impact",
+      "title": "Nonprofit, Charity & Social Impact Story",
+      "category": "documentary",
+      "priority": 80,
+      "recommended_theme": "NATURE_ORGANIC",
+      "recommended_pacing": "CALM",
+      "pairs_with": [
+        "motivational_story_arc",
+        "documentary_deep_dive"
+      ],
+      "avoid_with": [
+        "comedy_punchline",
+        "gaming_review",
+        "crypto_trading_signals"
+      ],
+      "anti_triggers": [
+        "meme",
+        "flex",
+        "crypto"
+      ],
+      "allowed_moods": [
+        "CINEMATIC",
+        "CLEAN"
+      ],
+      "max_overlays_per_10s": 2,
+      "best_for": "Impact counters, respectful warm dissolves, human intro lower-thirds, verified transparency stats, and empathetic pacing.",
+      "triggers": [
+        "charity",
+        "donate",
+        "nonprofit",
+        "impact",
+        "volunteer",
+        "community",
+        "help",
+        "خیریه",
+        "کمک",
+        "داوطلب",
+        "انسان دوستانه",
+        "تاثیر اجتماعی",
+        "حمایت"
+      ]
+    },
+    {
+      "id": "architecture_interior_before_after",
+      "title": "Interior Design & Room Makeover",
+      "category": "lifestyle",
+      "priority": 76,
+      "recommended_theme": "REAL_ESTATE_SLATE",
+      "recommended_pacing": "BALANCED",
+      "pairs_with": [
+        "real_estate_architecture",
+        "diy_crafts_repair"
+      ],
+      "avoid_with": [
+        "true_crime_mystery",
+        "gaming_review"
+      ],
+      "anti_triggers": [
+        "crime",
+        "shooter"
+      ],
+      "allowed_moods": [
+        "CLEAN",
+        "CINEMATIC"
+      ],
+      "max_overlays_per_10s": 3,
+      "best_for": "Before/after curtain splits, palette/material callouts, budget counters, polaroid progress snaps, and calm tasteful cuts.",
+      "triggers": [
+        "interior",
+        "decor",
+        "makeover",
+        "renovation",
+        "room",
+        "furniture",
+        "design",
+        "دکوراسیون",
+        "بازسازی",
+        "طراحی داخلی",
+        "اتاق",
+        "چیدمان",
+        "مبلمان"
+      ]
     }
   ]
 }

@@ -20,7 +20,10 @@ enum class SubtitleStylePreset(val label: String) {
     REELS_BOLD("Reels / TikTok Punchy"),
     UNDERLINE_ACCENT("Kinetic Underline"),
     EDITORIAL_CARD("Editorial Quote Card"),
-    TWO_TONE_DUO("Two-Tone Dynamic");
+    TWO_TONE_DUO("Two-Tone Dynamic"),
+    BILINGUAL_STACK("Bilingual Two-Line Stack"),
+    KARAOKE_SWEEP("Karaoke Luminous Pill Sweep"),
+    BROADCAST_LOWER("Broadcast Clean Lower Bar");
 
     companion object {
         fun fromString(raw: String?): SubtitleStylePreset {
@@ -35,6 +38,9 @@ enum class SubtitleStylePreset(val label: String) {
                     "UNDERLINE" -> UNDERLINE_ACCENT
                     "EDITORIAL", "QUOTE" -> EDITORIAL_CARD
                     "TWO_TONE", "DUO" -> TWO_TONE_DUO
+                    "BILINGUAL", "DUAL_LANG", "TRANSLATE" -> BILINGUAL_STACK
+                    "SWEEP", "KARAOKE_PILL" -> KARAOKE_SWEEP
+                    "BROADCAST", "NEWS_SUB", "LOWER_BAR" -> BROADCAST_LOWER
                     else -> VAZIRMATN_BOX
                 }
         }
@@ -111,7 +117,21 @@ enum class CalloutFrameStyle(val label: String) {
     NEWS_TICKER("Broadcast News Ticker Strip"),
     WAVEFORM_QUOTE("Audio Waveform Quote Card"),
     TORN_PAPER_NOTE("Torn Paper Collage Note"),
-    LIQUID_GLASS_HERO("Liquid Glass Hero Shimmer Card");
+    LIQUID_GLASS_HERO("Liquid Glass Hero Shimmer Card"),
+    SOCIAL_COMMENT("Social Comment Bubble Card"),
+    NOTIFICATION_TOAST("Mobile Notification Toast"),
+    CHAT_BUBBLE_IN("Incoming DM Chat Bubble"),
+    CHAT_BUBBLE_OUT("Outgoing DM Chat Bubble"),
+    SEARCH_BAR("Search Bar Typing Pill"),
+    PRICE_SLASH("E-Commerce Price Slash Tag"),
+    COUPON_TICKET("Perforated Coupon Ticket"),
+    STAR_REVIEW("Verified 5-Star Review Card"),
+    POLL_CARD("Interactive Poll / Quiz Card"),
+    POLAROID_FRAME("Polaroid Keepsake Photo Card"),
+    NEWSPAPER_CLIP("Vintage Newspaper Headline Clip"),
+    STAMP_VERDICT("Rubber Stamp Verdict Seal"),
+    REDACTED_BAR("Classified Redacted Reveal Bar"),
+    LOCATION_PIN_CARD("Map Location Pin Badge");
 
     companion object {
         fun fromString(raw: String?): CalloutFrameStyle {
@@ -145,6 +165,20 @@ enum class CalloutFrameStyle(val label: String) {
                     "WAVEFORM", "PODCAST_QUOTE", "AUDIO_QUOTE", "VOICE_CARD", "EQUALIZER" -> WAVEFORM_QUOTE
                     "PAPER", "TORN_PAPER", "CUTOUT", "COLLAGE", "NOTE", "PAPER_NOTE" -> TORN_PAPER_NOTE
                     "LIQUID_GLASS", "GLASS_HERO", "SHIMMER_GLASS", "CRYSTAL_CARD" -> LIQUID_GLASS_HERO
+                    "IG_COMMENT", "YT_COMMENT", "SOCIAL_PROOF_COMMENT" -> SOCIAL_COMMENT
+                    "NOTIFICATION", "TOAST", "PUSH_ALERT" -> NOTIFICATION_TOAST
+                    "DM_IN", "CHAT_IN", "MESSAGE_IN" -> CHAT_BUBBLE_IN
+                    "DM_OUT", "CHAT_OUT", "MESSAGE_OUT" -> CHAT_BUBBLE_OUT
+                    "SEARCH", "GOOGLE_BAR", "SEARCH_PILL" -> SEARCH_BAR
+                    "PRICE", "DISCOUNT", "PRICE_TAG", "DEAL" -> PRICE_SLASH
+                    "COUPON", "PROMO", "TICKET", "VOUCHER" -> COUPON_TICKET
+                    "REVIEW", "STARS", "RATING_CARD" -> STAR_REVIEW
+                    "POLL", "QUIZ", "VOTE" -> POLL_CARD
+                    "POLAROID", "PHOTO_FRAME", "INSTANT_PHOTO" -> POLAROID_FRAME
+                    "NEWSPAPER", "MAGAZINE", "HEADLINE_CLIP" -> NEWSPAPER_CLIP
+                    "STAMP", "SEAL", "VERDICT", "RUBBER_STAMP" -> STAMP_VERDICT
+                    "REDACTED", "CLASSIFIED", "CENSORED", "SECRET_BAR" -> REDACTED_BAR
+                    "LOCATION", "PIN", "MAP_PIN", "PLACE" -> LOCATION_PIN_CARD
                     else -> BADGE
                 }
         }
@@ -188,7 +222,14 @@ enum class VfxEffectType(val label: String) {
     EDGE_COLOR_FLASH("Edge Color Pulse Flash"),
     FILM_SCRATCH_DUST("Vintage Film Dust & Scratches"),
     PRISM_ABERRATION("Prism RGB Edge Aberration"),
-    RADIAL_BLUR_FOCUS("Radial Tunnel Focus Blur");
+    RADIAL_BLUR_FOCUS("Radial Tunnel Focus Blur"),
+    CAMERA_VIEWFINDER("Camera Viewfinder REC Frame"),
+    VHS_CRT_NOISE("Analog VHS / CRT Scanline Noise"),
+    ANAMORPHIC_FLARE("Horizontal Anamorphic Lens Flare"),
+    SNOW_DRIFT("Gentle Atmospheric Snow Drift"),
+    HALFTONE_COMIC("Pop Halftone Comic Corner Dots"),
+    GRADIENT_MESH_GLOW("Ambient Corner Gradient Mesh"),
+    SPLIT_RGB_FLASH("Split Red/Cyan Edge Flash");
 
     companion object {
         fun fromString(raw: String?): VfxEffectType =
@@ -217,6 +258,13 @@ enum class VfxEffectType(val label: String) {
                     "SCRATCH", "FILM_DUST", "SCRATCHES", "OLD_FILM", "VINTAGE_DUST" -> FILM_SCRATCH_DUST
                     "PRISM", "ABERRATION", "RGB_EDGE", "FRINGE", "SPLIT_COLOR" -> PRISM_ABERRATION
                     "RADIAL_BLUR", "TUNNEL_FOCUS", "ZOOM_FOCUS", "BLUR_EDGE" -> RADIAL_BLUR_FOCUS
+                    "VIEWFINDER", "REC", "CAMERA_FRAME" -> CAMERA_VIEWFINDER
+                    "VHS", "CRT", "RETRO_TV", "TAPE_NOISE" -> VHS_CRT_NOISE
+                    "ANAMORPHIC_STREAK", "LENS_STREAK", "STREAK_FLARE" -> ANAMORPHIC_FLARE
+                    "SNOW", "WINTER", "FLURRY" -> SNOW_DRIFT
+                    "HALFTONE", "COMIC", "POP_DOTS" -> HALFTONE_COMIC
+                    "MESH", "AMBIENT_GLOW", "COLOR_WASH" -> GRADIENT_MESH_GLOW
+                    "RGB_FLASH", "SPLIT_FLASH" -> SPLIT_RGB_FLASH
                     else -> GLOW_FLASH
                 }
     }
@@ -593,6 +641,51 @@ data class SubtitleSegment(
     }
 }
 
+enum class ImageFramePreset(val label: String, val targetAspectRatio: Float?) {
+    ORIGINAL("Original Aspect Ratio", null),
+    PORTRAIT_4_5("Portrait Editorial Card (4:5)", 4f / 5f),
+    PORTRAIT_3_4("Tall Portrait Card (3:4)", 3f / 4f),
+    STORY_9_16("Vertical Poster Card (9:16)", 9f / 16f),
+    SQUARE_1_1("Square Card (1:1)", 1f),
+    LANDSCAPE_16_9("Widescreen Cinema Card (16:9)", 16f / 9f),
+    CIRCLE("Circle Avatar Crop", 1f),
+    ICON_BADGE("Rounded Brand Icon Tile", 1f),
+    POLAROID("Polaroid Frame with Caption", 1f);
+
+    companion object {
+        fun fromString(raw: String?): ImageFramePreset {
+            val clean = raw?.trim()?.uppercase()?.replace('-', '_')?.replace(':', '_') ?: return ORIGINAL
+            return entries.firstOrNull { it.name == clean }
+                ?: when (clean) {
+                    "4_5", "PORTRAIT", "VERTICAL", "VERTICAL_CARD" -> PORTRAIT_4_5
+                    "3_4", "TALL_PORTRAIT" -> PORTRAIT_3_4
+                    "9_16", "STORY", "REEL", "POSTER" -> STORY_9_16
+                    "1_1", "SQUARE", "ROUNDED_SQUARE" -> SQUARE_1_1
+                    "16_9", "LANDSCAPE", "WIDE", "CINEMA" -> LANDSCAPE_16_9
+                    "AVATAR", "ROUND", "CIRCLE_CROP" -> CIRCLE
+                    "ICON", "LOGO", "LOGO_BADGE", "SQUIRCLE", "BRAND_BADGE", "BRAND_ICON" -> ICON_BADGE
+                    "PHOTO", "INSTANT", "MEMORY", "POLAROID_CARD" -> POLAROID
+                    else -> ORIGINAL
+                }
+        }
+    }
+}
+
+enum class ImageFitMode(val label: String) {
+    CENTER_CROP("Center Crop (Fill Frame)"),
+    FIT_CENTER("Fit Inside Frame (No Crop)");
+
+    companion object {
+        fun fromString(raw: String?): ImageFitMode {
+            val clean = raw?.trim()?.uppercase() ?: return CENTER_CROP
+            return when (clean) {
+                "FIT_CENTER", "FIT", "CONTAIN", "INSIDE" -> FIT_CENTER
+                else -> CENTER_CROP
+            }
+        }
+    }
+}
+
 data class ImageOverlayItem(
     val id: String = "img_${UUID.randomUUID().toString().take(6)}",
     val assetId: String = "",
@@ -614,8 +707,15 @@ data class ImageOverlayItem(
     val circleCrop: Boolean = false,
     val kenBurnsEnabled: Boolean = false,
     val shadowEnabled: Boolean = true,
-    val depthLayer: OverlayDepthLayer = OverlayDepthLayer.FOREGROUND
+    val depthLayer: OverlayDepthLayer = OverlayDepthLayer.FOREGROUND,
+    val framePreset: ImageFramePreset = ImageFramePreset.ORIGINAL,
+    val fitMode: ImageFitMode = ImageFitMode.CENTER_CROP,
+    val frameColorHex: String = "",
+    val paddingFraction: Float = 0f
 ) {
+    val effectiveFramePreset: ImageFramePreset
+        get() = if (framePreset == ImageFramePreset.ORIGINAL && circleCrop) ImageFramePreset.CIRCLE else framePreset
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("assetId", assetId)
@@ -638,31 +738,45 @@ data class ImageOverlayItem(
         .put("kenBurnsEnabled", kenBurnsEnabled)
         .put("shadowEnabled", shadowEnabled)
         .put("depthLayer", depthLayer.name)
+        .put("framePreset", framePreset.name)
+        .put("fitMode", fitMode.name)
+        .put("frameColorHex", frameColorHex)
+        .put("paddingFraction", paddingFraction.toDouble())
 
     companion object {
-        fun fromJson(obj: JSONObject): ImageOverlayItem = ImageOverlayItem(
-            id = obj.optString("id", "img_${UUID.randomUUID().toString().take(6)}"),
-            assetId = obj.optString("assetId", ""),
-            imagePath = obj.optString("imagePath", ""),
-            label = obj.optString("label", ""),
-            startMs = obj.optLong("startMs", 0L).coerceAtLeast(0L),
-            endMs = obj.optLong("endMs", 0L).coerceAtLeast(0L),
-            xFraction = obj.optDouble("xFraction", 0.5).toFloat().coerceIn(0.05f, 0.95f),
-            yFraction = obj.optDouble("yFraction", 0.25).toFloat().coerceIn(0.05f, 0.95f),
-            widthFraction = obj.optDouble("widthFraction", 0.28).toFloat().coerceIn(0.08f, 0.9f),
-            opacity = obj.optDouble("opacity", 1.0).toFloat().coerceIn(0.1f, 1.0f),
-            animation = AnimationPreset.fromString(obj.optString("animation", "POP")),
-            anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME")),
-            rotationDegrees = obj.optDouble("rotationDegrees", 0.0).toFloat().coerceIn(-180f, 180f),
-            cornerRadiusFraction = obj.optDouble("cornerRadiusFraction", 0.08).toFloat().coerceIn(0f, 0.5f),
-            keyframes = OverlayKeyframe.parseList(obj.optJSONArray("keyframes")),
-            borderHex = obj.optString("borderHex", obj.optString("border_hex", "")).trim(),
-            borderWidthFraction = obj.optDouble("borderWidthFraction", obj.optDouble("border_width_fraction", 0.0)).toFloat().coerceIn(0f, 0.05f),
-            circleCrop = obj.optBoolean("circleCrop", obj.optBoolean("circle_crop", false)),
-            kenBurnsEnabled = obj.optBoolean("kenBurnsEnabled", obj.optBoolean("ken_burns_enabled", false)),
-            shadowEnabled = obj.optBoolean("shadowEnabled", obj.optBoolean("shadow_enabled", true)),
-            depthLayer = OverlayDepthLayer.fromString(obj.optString("depthLayer", obj.optString("depth_layer", "FOREGROUND")))
-        )
+        fun fromJson(obj: JSONObject): ImageOverlayItem {
+            val circle = obj.optBoolean("circleCrop", obj.optBoolean("circle_crop", false))
+            val rawFrame = obj.optString("framePreset", obj.optString("frame_preset", if (circle) "CIRCLE" else "ORIGINAL"))
+            val parsedFrame = ImageFramePreset.fromString(rawFrame)
+            val defaultFit = if (parsedFrame == ImageFramePreset.ICON_BADGE) "FIT_CENTER" else "CENTER_CROP"
+            return ImageOverlayItem(
+                id = obj.optString("id", "img_${UUID.randomUUID().toString().take(6)}"),
+                assetId = obj.optString("assetId", ""),
+                imagePath = obj.optString("imagePath", ""),
+                label = obj.optString("label", ""),
+                startMs = obj.optLong("startMs", 0L).coerceAtLeast(0L),
+                endMs = obj.optLong("endMs", 0L).coerceAtLeast(0L),
+                xFraction = obj.optDouble("xFraction", 0.5).toFloat().coerceIn(0.05f, 0.95f),
+                yFraction = obj.optDouble("yFraction", 0.25).toFloat().coerceIn(0.05f, 0.95f),
+                widthFraction = obj.optDouble("widthFraction", 0.28).toFloat().coerceIn(0.08f, 0.9f),
+                opacity = obj.optDouble("opacity", 1.0).toFloat().coerceIn(0.1f, 1.0f),
+                animation = AnimationPreset.fromString(obj.optString("animation", "POP")),
+                anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME")),
+                rotationDegrees = obj.optDouble("rotationDegrees", 0.0).toFloat().coerceIn(-180f, 180f),
+                cornerRadiusFraction = obj.optDouble("cornerRadiusFraction", 0.08).toFloat().coerceIn(0f, 0.5f),
+                keyframes = OverlayKeyframe.parseList(obj.optJSONArray("keyframes")),
+                borderHex = obj.optString("borderHex", obj.optString("border_hex", "")).trim(),
+                borderWidthFraction = obj.optDouble("borderWidthFraction", obj.optDouble("border_width_fraction", 0.0)).toFloat().coerceIn(0f, 0.05f),
+                circleCrop = circle || parsedFrame == ImageFramePreset.CIRCLE,
+                kenBurnsEnabled = obj.optBoolean("kenBurnsEnabled", obj.optBoolean("ken_burns_enabled", false)),
+                shadowEnabled = obj.optBoolean("shadowEnabled", obj.optBoolean("shadow_enabled", true)),
+                depthLayer = OverlayDepthLayer.fromString(obj.optString("depthLayer", obj.optString("depth_layer", "FOREGROUND"))),
+                framePreset = parsedFrame,
+                fitMode = ImageFitMode.fromString(obj.optString("fitMode", obj.optString("fit_mode", defaultFit))),
+                frameColorHex = obj.optString("frameColorHex", obj.optString("frame_color_hex", "")).trim(),
+                paddingFraction = obj.optDouble("paddingFraction", obj.optDouble("padding_fraction", if (parsedFrame == ImageFramePreset.ICON_BADGE) 0.14 else 0.0)).toFloat().coerceIn(0f, 0.35f)
+            )
+        }
     }
 }
 

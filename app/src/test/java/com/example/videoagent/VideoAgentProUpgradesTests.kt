@@ -269,7 +269,7 @@ class VideoAgentProUpgradesTests {
         val indexFile = File("src/main/assets/video_editing_playbooks/index.json")
         assertTrue("index.json should exist at ${indexFile.absolutePath}", indexFile.exists())
         val entries = VideoEditingPlaybookRepository.parseIndexJson(indexFile.readText(Charsets.UTF_8))
-        assertEquals(27, entries.size)
+        assertEquals(62, entries.size)
         entries.forEach { entry ->
             val mdFile = File("src/main/assets/video_editing_playbooks/${entry.id}.md")
             assertTrue("Missing markdown for playbook ${entry.id}", mdFile.exists())

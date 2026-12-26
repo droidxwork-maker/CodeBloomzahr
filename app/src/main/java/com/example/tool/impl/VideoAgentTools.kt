@@ -66,6 +66,9 @@ import com.example.videoagent.VideoAudioSignalHelpers
 import com.example.videoagent.VideoAutoReframeSolver
 import com.example.videoagent.VideoColorHarmony
 import com.example.videoagent.VideoColorThemePreset
+import com.example.videoagent.ImageFitMode
+import com.example.videoagent.ImageFramePreset
+import com.example.videoagent.VideoWebMediaClient
 import com.example.videoagent.VideoContentKind
 import com.example.videoagent.VideoEditMacros
 import com.example.videoagent.VideoEditingPlaybookRepository
@@ -103,6 +106,9 @@ val VIDEO_AGENT_ONLY_TOOL_IDS = setOf(
     "video_edit_timeline",
     "video_preview_frame",
     "video_generate_overlay_image",
+    "video_search_images",
+    "video_download_image_asset",
+    "video_fetch_brand_icon",
     "video_download_audio_asset",
     "video_list_saved_assets",
     "video_render_export"
@@ -592,13 +598,14 @@ fun buildVideoAgentTools(
             executionType = ToolExecutionType.LOCAL_NATIVE,
             inputSchema = vidSchema(
                 mapOf(
-                    "action" to vidStr("'list' to browse all 27 playbooks, 'recommend' to score & pick conflict-free playbooks for the video, or 'read' to load a playbook's markdown guide."),
+                    "action" to vidStr("'list' to browse all 62 playbooks, 'recommend' to score & pick conflict-free playbooks, 'blueprint' to compose a full multi-axis ScenarioBlueprint (master + genre + micro-moments + platform + culture + theme), or 'read' to load a playbook's markdown guide."),
                     "playbook_id" to vidStr("Playbook ID when action='read' (e.g., 'depth_layer_editorial', 'tutorial_freeze_frame_mastery', 'celebrity_biography_interview', 'screen_record_app_walkthrough', 'multi_speaker_podcast', 'fact_check_news_analysis')."),
-                    "query" to vidStr("Transcript snippet or user prompt when action='recommend'."),
-                    "detected_people_count" to vidInt("Optional detected people count for action='recommend'."),
-                    "has_charts_or_numbers" to vidBool("Optional hint if transcript discusses metrics/prices/charts for action='recommend'."),
-                    "has_code_or_screen" to vidBool("Optional hint if footage shows code/app UI/screen recording for action='recommend'."),
-                    "max_results" to vidInt("Max recommendations to return (1..8, default 4).")
+                    "query" to vidStr("Transcript snippet or user prompt when action='recommend' or action='blueprint'."),
+                    "aspect_ratio" to vidStr("Optional target aspect ratio hint for action='blueprint' (e.g., 'RATIO_9_16', 'RATIO_16_9', 'RATIO_1_1')."),
+                    "detected_people_count" to vidInt("Optional detected people count for action='recommend'/'blueprint'."),
+                    "has_charts_or_numbers" to vidBool("Optional hint if transcript discusses metrics/prices/charts."),
+                    "has_code_or_screen" to vidBool("Optional hint if footage shows code/app UI/screen recording."),
+                    "max_results" to vidInt("Max recommendations/moments to return (1..8, default 4).")
                 )
             ),
             riskLevel = RiskLevel.READ_ONLY,
@@ -621,6 +628,38 @@ fun buildVideoAgentTools(
                     success = true,
                     structuredJson = out,
                     summaryForUser = "Loaded editing playbook: $id",
+                    summaryForModel = out.toString()
+                )
+            }
+            if (action == "blueprint") {
+                val convId = context.conversationId
+                val project = if (convId.isNotBlank()) runCatching { projectManager.loadOrCreateProject(convId) }.getOrNull() else null
+                val transcript = if (convId.isNotBlank()) runCatching { projectManager.loadTranscript(convId)?.fullText.orEmpty() }.getOrDefault("") else ""
+                val query = args.optString("query", "").trim().ifBlank { transcript }
+                val aspectHint = args.optString("aspect_ratio", project?.aspectRatio?.name.orEmpty()).trim()
+                val peopleCount = if (args.has("detected_people_count")) {
+                    args.optInt("detected_people_count", 0)
+                } else {
+                    project?.entityMemory?.confidentPeople()?.size ?: 0
+                }
+                val hasNumbers = args.optBoolean("has_charts_or_numbers", query.contains(Regex("\\d+%|\\$|€|تومان|دلار|درصد")))
+                val hasScreen = args.optBoolean("has_code_or_screen", query.contains(Regex("(?i)code|api|app|screen|button|کد|اپلیکیشن|اسکرین")))
+                val maxMoments = args.optInt("max_results", 5).coerceIn(1, 8)
+                val blueprint = repo.composeBlueprint(
+                    queryOrTranscript = query,
+                    aspectRatioHint = aspectHint,
+                    detectedPeopleCount = peopleCount,
+                    hasChartsOrNumbers = hasNumbers,
+                    hasCodeOrScreen = hasScreen,
+                    maxMoments = maxMoments
+                )
+                val out = blueprint.toJson()
+                return ToolExecutionOutput(
+                    callId = context.executionId,
+                    executionId = context.executionId,
+                    success = true,
+                    structuredJson = out,
+                    summaryForUser = "Composed blueprint: ${blueprint.primaryGenre?.entry?.id ?: "general"} / ${blueprint.platformProfile?.id ?: "default"} / ${blueprint.recommendedTheme} (${blueprint.estimatedScenarioCombinations} combinations)",
                     summaryForModel = out.toString()
                 )
             }
@@ -927,19 +966,19 @@ fun buildVideoAgentTools(
         }
     },
 
-    // 3c. Browse Pre-Made Subtitle Styles, Animations, Graphic Frames, VFX, SFX & 132 Bundled Vector Icons (Offline)
+    // 3c. Browse Pre-Made Subtitle Styles, Animations, Graphic Frames, VFX, SFX & 180 Bundled Vector Icons (Offline)
     object : AgentTool {
         override val manifest = ToolManifest(
             toolId = "video_list_graphic_assets",
             displayName = "List Graphic Frames & Icons",
-            description = "Lists all built-in offline subtitle styles, animations, modern graphic callout frame templates, luminous VFX overlays, procedural SFX cues, icon backdrop shapes, and searches the 132 bundled vector XML icons (zero internet required).",
+            description = "Lists all built-in offline subtitle styles, animations, modern graphic callout frame templates, luminous VFX overlays, procedural SFX cues, icon backdrop shapes, and searches the 180 bundled vector XML icons (zero internet required).",
             category = ToolCategory.VIDEO,
             executionType = ToolExecutionType.LOCAL_NATIVE,
             inputSchema = vidSchema(
                 mapOf(
-                    "icon_query" to vidStr("Optional keyword to search bundled vector icons (e.g., 'fire', 'star', 'trend', 'check', 'arrow', 'sparkle', 'music', 'warning')."),
-                    "icon_category" to vidStr("Optional category filter (e.g., 'action', 'media', 'navigation', 'communication', 'social', 'finance')."),
-                    "limit" to vidInt("Max number of icons to return (default 35, max 132).")
+                    "icon_query" to vidStr("Optional keyword to search bundled vector icons (e.g., 'fire', 'star', 'trend', 'check', 'arrow', 'sparkle', 'heart', 'gavel', 'rocket', 'pizza')."),
+                    "icon_category" to vidStr("Optional category filter (e.g., 'action', 'media', 'navigation', 'communication', 'social', 'finance', 'medical', 'food', 'beauty', 'legal', 'realestate', 'science', 'ecommerce', 'auto')."),
+                    "limit" to vidInt("Max number of icons to return (default 40, max 180).")
                 )
             ),
             riskLevel = RiskLevel.READ_ONLY,
@@ -949,7 +988,7 @@ fun buildVideoAgentTools(
         override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
             val query = args.optString("icon_query", "")
             val cat = args.optString("icon_category", "").takeIf { it.isNotBlank() }
-            val limit = args.optInt("limit", 35).coerceIn(1, 132)
+            val limit = args.optInt("limit", 40).coerceIn(1, 180)
             val page = renderEngine.iconRepository.browse(query = query, category = cat, offset = 0, limit = limit)
 
             val out = JSONObject()
@@ -1058,7 +1097,7 @@ fun buildVideoAgentTools(
                     "clear_reframe_keyframes" to vidBool("If true, clears existing face-tracking reframe keyframes before adding new ones."),
                     "add_reframe_keyframes" to vidArr("Array of {timestamp_ms, center_x_fraction(0..1), center_y_fraction(0..1), is_scene_cut(bool)}.", JSONObject().put("type", "object")),
                     "export_resolution" to vidStr("720p or 1080p."),
-                    "subtitle_style" to vidStr("VAZIRMATN_BOX, MODERN_CLEAN, YELLOW_CINEMA, MINIMAL_SHADOW, KARAOKE_POP, MARKER_HIGHLIGHT, NEON_GLOW, GRADIENT_PILL, REELS_BOLD, UNDERLINE_ACCENT, EDITORIAL_CARD, or TWO_TONE_DUO."),
+                    "subtitle_style" to vidStr("15 styles: VAZIRMATN_BOX, MODERN_CLEAN, YELLOW_CINEMA, MINIMAL_SHADOW, KARAOKE_POP, MARKER_HIGHLIGHT, NEON_GLOW, GRADIENT_PILL, REELS_BOLD, UNDERLINE_ACCENT, EDITORIAL_CARD, TWO_TONE_DUO, BILINGUAL_STACK, KARAOKE_SWEEP, or BROADCAST_LOWER."),
                     "subtitle_animation" to vidStr("Default animation for auto-filled subtitles: NONE, FADE, POP, SLIDE_UP, SLIDE_DOWN, SLIDE_LEFT, SLIDE_RIGHT, BOUNCE, ZOOM_OUT, TYPEWRITER, BLUR_FADE, or WORD_POP."),
                     "subtitle_accent_color_hex" to vidStr("Optional accent color hex for auto-filled subtitles (e.g. '#00E5A3')."),
                     "subtitle_highlight_color_hex" to vidStr("Optional active/highlight word color hex (e.g. '#FFD43B')."),
@@ -1069,35 +1108,35 @@ fun buildVideoAgentTools(
                     "subtitle_y_fraction" to vidNum("Optional vertical center fraction for auto-filled subtitles (0.10..0.92, default 0.84)."),
                     "add_subtitles" to vidArr("Array of {start_ms, end_ms, text, highlight_word, y_fraction, font_scale, animation, accent_color_hex, highlight_color_hex, style_override, speaker_label, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_image_overlays" to vidBool("If true, removes existing image overlays before adding new ones."),
-                    "add_image_overlays" to vidArr("Array of {asset_id, start_ms, end_ms, x_fraction, y_fraction, width_fraction, opacity, rotation_degrees, corner_radius_fraction, border_hex, border_width_fraction(0..0.05), circle_crop(bool), ken_burns_enabled(bool), shadow_enabled(bool), depth_layer(FOREGROUND|BEHIND_SUBJECT), animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
+                    "add_image_overlays" to vidArr("Array of {asset_id, start_ms, end_ms, x_fraction, y_fraction, width_fraction, opacity, rotation_degrees, corner_radius_fraction, frame_preset(ORIGINAL|PORTRAIT_4_5|PORTRAIT_3_4|STORY_9_16|SQUARE_1_1|LANDSCAPE_16_9|CIRCLE|ICON_BADGE|POLAROID), fit_mode(CENTER_CROP|FIT_CENTER), frame_color_hex, padding_fraction(0..0.35), border_hex, border_width_fraction(0..0.05), circle_crop(bool), ken_burns_enabled(bool), shadow_enabled(bool), label, depth_layer(FOREGROUND|BEHIND_SUBJECT), animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_text_callouts" to vidBool("If true, removes existing text callout cards before adding new ones."),
-                    "add_text_callouts" to vidArr("Array of {text, subtitle, style(28 styles incl. PERSON_INTRO/SOURCE_CITATION/NEWS_TICKER/WAVEFORM_QUOTE/TORN_PAPER_NOTE/LIQUID_GLASS_HERO), icon_id, icon_color_hex, badge_number, pointer_direction(UP/DOWN/LEFT/RIGHT), scale, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, animation, depth_layer(FOREGROUND|BEHIND_SUBJECT), rotation_degrees, stop_motion_boil(bool), stamp_type(NONE/REJECT_X/APPROVE_CHECK/STRIKETHROUGH/HIGHLIGHT_PULSE/DIM_OUT), stamp_delay_ms, stamp_at_ms, stamp_color_hex, dim_on_stamp, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
+                    "add_text_callouts" to vidArr("Array of {text, subtitle, style(42 styles incl. SOCIAL_COMMENT/NOTIFICATION_TOAST/CHAT_BUBBLE_IN/CHAT_BUBBLE_OUT/SEARCH_BAR/PRICE_SLASH/COUPON_TICKET/STAR_REVIEW/POLL_CARD/POLAROID_FRAME/NEWSPAPER_CLIP/STAMP_VERDICT/REDACTED_BAR/LOCATION_PIN_CARD), icon_id, icon_color_hex, badge_number, pointer_direction(UP/DOWN/LEFT/RIGHT), scale, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, animation, depth_layer(FOREGROUND|BEHIND_SUBJECT), rotation_degrees, stop_motion_boil(bool), stamp_type(NONE/REJECT_X/APPROVE_CHECK/STRIKETHROUGH/HIGHLIGHT_PULSE/DIM_OUT), stamp_delay_ms, stamp_at_ms, stamp_color_hex, dim_on_stamp, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_icon_overlays" to vidBool("If true, removes existing standalone vector icon overlays."),
-                    "add_icon_overlays" to vidArr("Array of {icon_id (from video_list_graphic_assets), start_ms, end_ms, x_fraction, y_fraction, size_fraction(0.06..0.40), backdrop_shape(CIRCLE/SQUIRCLE/HEXAGON/GLOW/OUTLINE/NONE), accent_color_hex, icon_color_hex, rotation_degrees, opacity, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
+                    "add_icon_overlays" to vidArr("Array of {icon_id (from 180 offline icons via video_list_graphic_assets), start_ms, end_ms, x_fraction, y_fraction, size_fraction(0.06..0.40), backdrop_shape(CIRCLE/SQUIRCLE/HEXAGON/GLOW/OUTLINE/NONE), accent_color_hex, icon_color_hex, rotation_degrees, opacity, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_vfx_overlays" to vidBool("If true, clears existing luminous VFX overlays."),
-                    "add_vfx_overlays" to vidArr("Array of {effect_type(GLOW_FLASH/SPARKLE_BURST/LIGHT_SWEEP/FOCUS_RING/VIGNETTE_PULSE/SPEED_LINES/CHROMATIC_GLITCH/SCANLINE_HUD/CONFETTI_BURST/NEON_BORDER_PULSE/FLOATING_PARTICLES/FILM_GRAIN/CINEMA_LETTERBOX/EMBERS_RISE/RADAR_SWEEP/LIGHT_LEAK_WARM/IMPACT_SHOCKWAVE/RAIN_STREAKS/SPOTLIGHT_DIM/EDGE_COLOR_FLASH/FILM_SCRATCH_DUST/PRISM_ABERRATION/RADIAL_BLUR_FOCUS), start_ms, end_ms, x_fraction, y_fraction, radius_fraction(0.06..0.85), color_hex, intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
+                    "add_vfx_overlays" to vidArr("Array of {effect_type(30 VFX incl. CAMERA_VIEWFINDER/VHS_CRT_NOISE/ANAMORPHIC_FLARE/SNOW_DRIFT/HALFTONE_COMIC/GRADIENT_MESH_GLOW/SPLIT_RGB_FLASH), start_ms, end_ms, x_fraction, y_fraction, radius_fraction(0.06..0.85), color_hex, intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
                     "clear_sfx_cues" to vidBool("If true, clears existing procedural SFX cues."),
-                    "add_sfx_cues" to vidArr("Array of {type(POP/WHOOSH/DING/SPARKLE/CLICK/BOOM_SOFT/RISER/CAMERA_SHUTTER/GLITCH_ZAP/DRAMATIC_THUD/SUCCESS_CHORD/TYPING_BURST/COUNTDOWN_BEEP/CASH_CHIME/WRONG_BUZZER/MARKER_WRITE/REVERSE_WHOOSH/SUB_DROP/TAPE_STOP/RECORD_SCRATCH/HEARTBEAT/GLASS_SHATTER/SWIPE_SOFT/LEVEL_UP_FANFARE/PAPER_FLIP/NOTIFICATION_PING/CAMERA_FOCUS_BEEP/LOW_TENSION_DRONE/SOFT_CLAP), start_ms, volume(0.05..1.5), anchor_space}.", JSONObject().put("type", "object")),
-                    "color_theme" to vidStr("Unified harmony theme: NONE, CYBER_NEON, TECH_BLUE, GAMING_FIRE, EDITORIAL_WARM, LUXURY_GOLD, EMERALD_CREATOR, VIOLET_PULSE, or MINIMAL_CLEAN. Automatically syncs subtitle accent, progress bar, and macro colors."),
+                    "add_sfx_cues" to vidArr("Array of {type(44 procedural SFX incl. STAMP_THUMP/SONAR_PING/COIN_STACK/ENTER_KEY/DOUBLE_CLICK/ZOOM_MOTOR/VINYL_CRACKLE/CLOCK_TICK/MESSAGE_POP/MAGIC_SHIMMER/ELECTRIC_SPARK/PENCIL_SKETCH/BELL_SOFT/SWOOSH_LOW/PHONE_BUZZ), start_ms, volume(0.05..1.5), anchor_space}.", JSONObject().put("type", "object")),
+                    "color_theme" to vidStr("18 harmony themes (+ NONE): CYBER_NEON, TECH_BLUE, GAMING_FIRE, EDITORIAL_WARM, LUXURY_GOLD, EMERALD_CREATOR, VIOLET_PULSE, MINIMAL_CLEAN, MEDICAL_CLEAN, FOOD_WARM, BEAUTY_PASTEL, REAL_ESTATE_SLATE, TRUE_CRIME_NOIR, LEGAL_CLASSIC, NATURE_ORGANIC, KIDS_PLAYFUL, RETRO_VHS, STUDY_PAPER."),
                     "clear_camera_moves" to vidBool("If true, clears existing digital camera moves."),
                     "add_camera_moves" to vidArr("Array of {type(PUNCH_IN_ZOOM/KEN_BURNS_DRIFT/MICRO_SHAKE/SLOW_PULL_OUT/SNAP_CRASH_ZOOM/HANDHELD_DRIFT/DUTCH_TILT), start_ms, end_ms, zoom_amount(1.0..1.55), focus_x(0.15..0.85), focus_y(0.15..0.85), intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
                     "clear_transitions" to vidBool("If true, clears existing scene transitions."),
-                    "add_transitions" to vidArr("Array of {type(Classic overlays: CROSS_DISSOLVE/WHIP_PAN_LEFT/WHIP_PAN_RIGHT/ZOOM_PUNCH_BLUR/FLASH_WHITE/SLIDE_WIPE_LEFT/SLIDE_WIPE_RIGHT/GLITCH_CUT/DIP_TO_BLACK; Dual-frame card morphs: CIRCLE_CAROUSEL_LEFT/CIRCLE_CAROUSEL_RIGHT/CARD_FLIP_3D/CUBE_ROTATE/FILMSTRIP_SLIDE/SPLIT_CURTAIN/PORTAL_ZOOM_CARD/POLAROID_SWIPE/IRIS_CIRCLE_REVEAL/STACK_DECK_SLIDE), at_ms, duration_ms(180..1600), color_hex, secondary_color_hex, mood(CLEAN/EPIC/ENERGETIC/TECH/CINEMATIC/COMEDY), paired_fx(bool), backdrop_style(DARK_BLUR/GRADIENT_GLOW/SOLID_DARK), reason, anchor_space}.", JSONObject().put("type", "object")),
+                    "add_transitions" to vidArr("Array of {type(25 transitions incl. TORN_PAPER_RIP/SHUTTER_BLINDS/GLITCH_SLICE/WHIP_ZOOM_SPIN/LUMA_INK_WIPE), at_ms, duration_ms(180..1600), color_hex, secondary_color_hex, mood(CLEAN/EPIC/ENERGETIC/TECH/CINEMATIC/COMEDY), paired_fx(bool), backdrop_style(DARK_BLUR/GRADIENT_GLOW/SOLID_DARK), reason, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_counters" to vidBool("If true, clears existing animated counters."),
                     "add_counters" to vidArr("Array of {start_value, target_value, decimals(0..2), prefix, suffix, label, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, scale, animation, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_charts" to vidBool("If true, clears existing animated data charts."),
-                    "add_charts" to vidArr("Array of {chart_type(LINE_TREND/LINE_DECLINE/LINE_RISE/BAR_VERTICAL/BAR_HORIZONTAL/AREA_SPARKLINE/DONUT_PROGRESS/SEMI_GAUGE/COMPARE_DUAL_BAR/CANDLE_PULSE/FUNNEL_CHART/PIE_BREAKDOWN/HORIZONTAL_TIMELINE/SCORECARD_TABLE), title, subtitle, highlight_text, values:[...], labels:[...], unit_prefix, unit_suffix, arrow_direction(AUTO/UP/DOWN/NONE), start_ms, end_ms, x_fraction, y_fraction, width_fraction, height_fraction, accent_color_hex, secondary_color_hex, card_style(GLASS/DARK/NEON/MINIMAL), draw_end_fraction, animation, anchor_space}.", JSONObject().put("type", "object")),
+                    "add_charts" to vidArr("Array of {chart_type(19 charts incl. RADAR_SPIDER/DELTA_BADGE/STOPWATCH_RING/AUDIO_SPECTRUM/HEAT_MATRIX), title, subtitle, highlight_text, values:[...], labels:[...], unit_prefix, unit_suffix, arrow_direction(AUTO/UP/DOWN/NONE), start_ms, end_ms, x_fraction, y_fraction, width_fraction, height_fraction, accent_color_hex, secondary_color_hex, card_style(GLASS/DARK/NEON/MINIMAL), draw_end_fraction, animation, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_shapes" to vidBool("If true, clears existing PathMeasure draw-on shapes."),
-                    "add_shapes" to vidArr("Array of {shape_type(16 types incl. CROSS_OUT_X/CHECKMARK/CIRCLE_LOOP/UNDERLINE_SWEEP/STRIKETHROUGH/ARROW_CURVED/ARROW_STRAIGHT/ARROW_DECLINE/ARROW_RISE/BRACKET_HIGHLIGHT/RECTANGLE_BOX/PLUS_BURST/WARNING_TRIANGLE/HEARTBEAT_PULSE/TAP_RIPPLE/POINTER_CLICK_ARROW), start_ms, end_ms, x_fraction, y_fraction, target_x_fraction, target_y_fraction, width_fraction, height_fraction, color_hex, stroke_width_fraction, draw_duration_ms, rotation_degrees, filled, glow_enabled, depth_layer(FOREGROUND|BEHIND_SUBJECT), anchor_space}.", JSONObject().put("type", "object")),
+                    "add_shapes" to vidArr("Array of {shape_type(22 shapes incl. SWIPE_GESTURE/DOUBLE_TAP_HEART/MAGNIFIER_LOUPE/HAND_DRAWN_STAR/STEP_CONNECTOR/BRACKET_CURLY), start_ms, end_ms, x_fraction, y_fraction, target_x_fraction, target_y_fraction, width_fraction, height_fraction, color_hex, stroke_width_fraction, draw_duration_ms, rotation_degrees, filled, glow_enabled, depth_layer(FOREGROUND|BEHIND_SUBJECT), anchor_space}.", JSONObject().put("type", "object")),
                     "clear_kinetic_texts" to vidBool("If true, clears existing word-by-word kinetic typography blocks."),
-                    "add_kinetic_texts" to vidArr("Array of {text, mode(11 modes incl. WORD_BY_WORD_POP/WORD_BY_WORD_SOLO/WORD_SLIDE_UP/WORD_BLUR_IN/STACKED_IMPACT/GLITCH_REVEAL/HIGHLIGHT_WIPE/WAVE_STAGGER/LIQUID_GLASS_HERO/TORN_PAPER_CUTOUT/STOP_MOTION_BOIL), start_ms, end_ms, x_fraction, y_fraction, font_scale, primary_color_hex, accent_color_hex, highlight_words:[...], backdrop(NONE/SOFT_SCRIM/GLASS_PILL/NEON_GLOW), word_stagger_fraction, max_width_fraction, depth_layer(FOREGROUND|BEHIND_SUBJECT), rotation_degrees, paper_color_hex, tape_enabled(bool), stop_motion_boil(bool), anchor_space}.", JSONObject().put("type", "object")),
+                    "add_kinetic_texts" to vidArr("Array of {text, mode(15 modes incl. TYPEWRITER_CURSOR/TRACKING_EXPAND/GRADIENT_SWEEP/DUAL_LANG_STACK), start_ms, end_ms, x_fraction, y_fraction, font_scale, primary_color_hex, accent_color_hex, highlight_words:[...], backdrop(NONE/SOFT_SCRIM/GLASS_PILL/NEON_GLOW), word_stagger_fraction, max_width_fraction, depth_layer(FOREGROUND|BEHIND_SUBJECT), rotation_degrees, paper_color_hex, tape_enabled(bool), stop_motion_boil(bool), anchor_space}.", JSONObject().put("type", "object")),
                     "content_kind" to vidStr("AUTO, TALKING_HEAD, SCREEN_RECORD_2D, or HYBRID."),
                     "scene_mode_segments" to vidArr("Array of {start_ms, end_ms, mode(TALKING_HEAD|SCREEN_RECORD_2D|HYBRID), confidence, note} for hybrid videos.", JSONObject().put("type", "object")),
                     "clear_freeze_frames" to vidBool("If true, clears existing tutorial freeze-frame hold segments."),
                     "add_freeze_frames" to vidArr("Array of {at_ms, duration_ms(450..6500), audio_mode(PAUSE_AUDIO|KEEP_VOICE_RUNNING), zoom_to_rect:{left,top,right,bottom}, spotlight_rect:{left,top,right,bottom}, spotlight_dim_alpha, label, tap_ms}.", JSONObject().put("type", "object")),
                     "clear_spotlights" to vidBool("If true, clears existing standalone EVEN_ODD spotlight cutout overlays."),
                     "add_spotlights" to vidArr("Array of {start_ms, end_ms, target_rect:{left,top,right,bottom}, dim_alpha, corner_radius_fraction, pulse_border(bool), border_hex, anchor_space}.", JSONObject().put("type", "object")),
-                    "apply_macros" to vidArr("29 high-level studio macros: hook_slam, vs_battle_card, star_rating_meter, chapter_title_card, number_counter_pop, shock_emphasis, pip_spotlight, myth_bust_cards, market_trend_chart, kinetic_statement, solo_word_slam, pro_con_split, code_terminal_reveal, epic_drop_impact, callout_arrow_link, checklist_reveal, metric_comparison_bars, circle_focus_callout, scene_pivot_transition, person_intro_card, source_citation_pill, before_after_split, news_ticker_bar, podcast_waveform_quote, chapter_step_indicator, behind_subject_glass_title, paper_stack_dual, tutorial_freeze_spotlight, editorial_callout_paper. See video_list_graphic_assets for exact fields.", JSONObject().put("type", "object")),
+                    "apply_macros" to vidArr("45 high-level studio macros incl. social_comment_pop, notification_drop, chat_thread_reveal, search_bar_type, price_slash_offer, coupon_ticket_drop, star_review_badge, poll_quiz_card, polaroid_memory_drop, newspaper_headline_cutout, stamp_verdict, redacted_secret_reveal, location_pin_drop, stopwatch_challenge, radar_skill_chart, dual_lang_quote. See video_list_graphic_assets for all IDs & fields.", JSONObject().put("type", "object")),
                     "auto_attach_sfx" to vidBool("If true, automatically adds tasteful offline SFX aligned to newly added overlays and VFX."),
                     "progress_bar" to JSONObject().put("type", "object").put("description", "Optional sleek video progress bar: {enabled(bool), position('TOP'|'BOTTOM'), auto_sync_color(bool, default true), color_hex('#00E5A3'), height_fraction(0.002..0.02), segmented_chapters(0 or 2..12), show_step_label(bool)}."),
                     "color_preset" to vidStr("NONE, CINEMATIC_WARM, COOL_TEAL, VINTAGE_FILM, HIGH_CONTRAST_BW, VIBRANT_POP, TEAL_ORANGE_CINEMA, MOODY_DOC, CLEAN_PODCAST, CYBER_NIGHT, or MATTE_FADE."),
@@ -1335,10 +1374,16 @@ fun buildVideoAgentTools(
                     val s = iObj.optLong("start_ms", 0L).coerceAtLeast(0L)
                     val e = max(s + 300L, iObj.optLong("end_ms", s + 3000L))
                     val anchor = TimelineAnchorSpace.fromString(iObj.optString("anchor_space", "SOURCE_TIME"))
+                    val parsedFrame = ImageFramePreset.fromString(
+                        iObj.optString("frame_preset", iObj.optString("framePreset", if (iObj.optBoolean("circle_crop", false)) "CIRCLE" else "ORIGINAL"))
+                    )
+                    val defaultFit = if (parsedFrame == ImageFramePreset.ICON_BADGE) "FIT_CENTER" else "CENTER_CROP"
+                    val parsedFit = ImageFitMode.fromString(iObj.optString("fit_mode", iObj.optString("fitMode", defaultFit)))
+                    val defaultPadding = if (parsedFrame == ImageFramePreset.ICON_BADGE) 0.14 else 0.0
                     imgs += ImageOverlayItem(
                         assetId = asset?.id.orEmpty(),
                         imagePath = resolvedPath,
-                        label = asset?.title ?: iObj.optString("label", "Sticker"),
+                        label = iObj.optString("label", iObj.optString("caption", "")).ifBlank { asset?.title ?: "Sticker" },
                         startMs = s,
                         endMs = e,
                         xFraction = iObj.optDouble("x_fraction", 0.5).toFloat().coerceIn(0.08f, 0.92f),
@@ -1348,14 +1393,18 @@ fun buildVideoAgentTools(
                         animation = AnimationPreset.fromString(iObj.optString("animation", "POP")),
                         anchorSpace = anchor,
                         rotationDegrees = iObj.optDouble("rotation_degrees", 0.0).toFloat().coerceIn(-180f, 180f),
-                        cornerRadiusFraction = iObj.optDouble("corner_radius_fraction", 0.08).toFloat().coerceIn(0f, 0.5f),
+                        cornerRadiusFraction = iObj.optDouble("corner_radius_fraction", if (parsedFrame == ImageFramePreset.ICON_BADGE) 0.22 else 0.08).toFloat().coerceIn(0f, 0.5f),
                         keyframes = OverlayKeyframe.parseList(iObj.optJSONArray("keyframes")),
                         borderHex = iObj.optString("border_hex", iObj.optString("borderHex", "")).trim(),
                         borderWidthFraction = iObj.optDouble("border_width_fraction", iObj.optDouble("borderWidthFraction", 0.0)).toFloat().coerceIn(0f, 0.05f),
-                        circleCrop = iObj.optBoolean("circle_crop", iObj.optBoolean("circleCrop", false)),
+                        circleCrop = iObj.optBoolean("circle_crop", iObj.optBoolean("circleCrop", false)) || parsedFrame == ImageFramePreset.CIRCLE,
                         kenBurnsEnabled = iObj.optBoolean("ken_burns_enabled", iObj.optBoolean("kenBurnsEnabled", false)),
                         shadowEnabled = iObj.optBoolean("shadow_enabled", iObj.optBoolean("shadowEnabled", true)),
-                        depthLayer = OverlayDepthLayer.fromString(iObj.optString("depth_layer", iObj.optString("depthLayer", "FOREGROUND")))
+                        depthLayer = OverlayDepthLayer.fromString(iObj.optString("depth_layer", iObj.optString("depthLayer", "FOREGROUND"))),
+                        framePreset = parsedFrame,
+                        fitMode = parsedFit,
+                        frameColorHex = iObj.optString("frame_color_hex", iObj.optString("frameColorHex", "")).trim(),
+                        paddingFraction = iObj.optDouble("padding_fraction", iObj.optDouble("paddingFraction", defaultPadding)).toFloat().coerceIn(0f, 0.35f)
                     )
                     if (autoAttachSfx) autoSfxQueue += SfxCueItem(type = SfxType.POP, startMs = s, volume = 0.45f, anchorSpace = anchor)
                 }
@@ -1492,6 +1541,12 @@ fun buildVideoAgentTools(
                             VfxEffectType.FILM_SCRATCH_DUST -> null
                             VfxEffectType.PRISM_ABERRATION -> SfxType.GLITCH_ZAP
                             VfxEffectType.RADIAL_BLUR_FOCUS -> SfxType.WHOOSH
+                            VfxEffectType.CAMERA_VIEWFINDER -> SfxType.CAMERA_FOCUS_BEEP
+                            VfxEffectType.VHS_CRT_NOISE -> SfxType.VINYL_CRACKLE
+                            VfxEffectType.ANAMORPHIC_FLARE -> SfxType.MAGIC_SHIMMER
+                            VfxEffectType.SNOW_DRIFT, VfxEffectType.GRADIENT_MESH_GLOW -> null
+                            VfxEffectType.HALFTONE_COMIC -> SfxType.STAMP_THUMP
+                            VfxEffectType.SPLIT_RGB_FLASH -> SfxType.ELECTRIC_SPARK
                         }
                         if (sfxType != null) {
                             autoSfxQueue += SfxCueItem(type = sfxType, startMs = s, volume = 0.45f, anchorSpace = anchor)
@@ -1690,6 +1745,19 @@ fun buildVideoAgentTools(
                         cameraMoves += res.cameraMoves
                         transitions += res.transitions
                         spotlights += res.spotlights
+                        for (rawImg in res.imageOverlays) {
+                            val assetRef = rawImg.assetId.ifBlank { rawImg.imagePath }
+                            val asset = projectManager.findOfflineAsset(assetRef, OfflineAssetType.OVERLAY_IMAGE)
+                            val resolvedPath = asset?.filePath ?: rawImg.imagePath
+                            if (!File(resolvedPath).exists()) {
+                                return vidFail(
+                                    context,
+                                    "Macro overlay image not found: $assetRef",
+                                    "Macro '${res.macroId}' references overlay '$assetRef' which was not found in offline assets. Fetch it first with video_download_image_asset or video_fetch_brand_icon."
+                                )
+                            }
+                            imgs += rawImg.copy(assetId = asset?.id ?: rawImg.assetId, imagePath = resolvedPath)
+                        }
                     }
                     macroOmitRanges += res.omitSubtitleRanges
                 }
@@ -2072,6 +2140,186 @@ fun buildVideoAgentTools(
                 targetPathOrScope = saved.filePath,
                 evidenceJson = out
             )
+        }
+    },
+
+    // 6b. Search Open-License Real Photos (Wikimedia Commons) with Orientation & Attribution
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_search_images",
+            displayName = "Search Web Photos",
+            description = "Searches open-license real raster photos on Wikimedia Commons (public figures, speeches, events, places, hardware, landmarks) and returns direct HTTPS image URLs, dimensions, orientation, license, and attribution so the editor never hallucinates URLs.",
+            category = ToolCategory.IMAGE,
+            executionType = ToolExecutionType.LOCAL_NATIVE,
+            networkRequirement = true,
+            offlineCapable = false,
+            timeoutMs = 35_000L,
+            inputSchema = vidSchema(
+                mapOf(
+                    "query" to vidStr("Concise English search query (e.g., 'Donald Trump speech microphone', 'Golden Gate Bridge sunset', 'NASA rocket launch')."),
+                    "orientation" to vidStr("Optional preferred orientation: 'ANY' (default), 'PORTRAIT', 'LANDSCAPE', or 'SQUARE'."),
+                    "limit" to vidInt("Max photos to return (1..12, default 6).")
+                ),
+                required = listOf("query")
+            ),
+            riskLevel = RiskLevel.READ_ONLY,
+            verificationStrategy = VerificationStrategy.NONE_READ_ONLY
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val query = args.optString("query").trim()
+            if (query.isEmpty()) return vidFail(context, "Query required", "query cannot be empty.")
+            val orientation = args.optString("orientation", "ANY").trim().uppercase(Locale.US)
+            val limit = args.optInt("limit", 6).coerceIn(1, 12)
+            return try {
+                val results = VideoWebMediaClient.searchWikimediaImages(query = query, orientation = orientation, limit = limit)
+                val out = JSONObject()
+                    .put("query", query)
+                    .put("count", results.size)
+                    .put("results", JSONArray().apply { results.forEach { put(it.toJson()) } })
+                ToolExecutionOutput(
+                    callId = context.executionId,
+                    executionId = context.executionId,
+                    success = true,
+                    structuredJson = out,
+                    summaryForUser = "Found ${results.size} photo(s) for '$query'",
+                    summaryForModel = out.toString()
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                vidFail(context, "Image search failed: ${e.message}", e.message ?: "Image search failed")
+            }
+        }
+    },
+
+    // 6c. Safely Download Public HTTPS Image into Persistent Offline Overlays Library
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_download_image_asset",
+            displayName = "Download Web Photo / Image",
+            description = "Safely downloads a direct public HTTPS raster image (PNG, JPEG, or WebP) into the persistent offline Video Agent OVERLAY_IMAGE library with SSRF protection, redirect validation, HTML/SVG rejection, and size caps.",
+            category = ToolCategory.IMAGE,
+            executionType = ToolExecutionType.LOCAL_NATIVE,
+            networkRequirement = true,
+            offlineCapable = false,
+            timeoutMs = 50_000L,
+            inputSchema = vidSchema(
+                mapOf(
+                    "url" to vidStr("Direct public HTTPS image URL (typically returned by video_search_images)."),
+                    "title" to vidStr("Short readable asset title for the offline library (e.g., 'Trump Speech Photo')."),
+                    "attribution" to vidStr("Optional license/author credit from video_search_images.")
+                ),
+                required = listOf("url", "title")
+            ),
+            riskLevel = RiskLevel.LOW_RISK,
+            verificationStrategy = VerificationStrategy.STATE_PERSISTED
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val url = args.optString("url").trim()
+            val title = args.optString("title").trim().ifBlank { "Web Photo" }
+            val attribution = args.optString("attribution", "").trim()
+            if (url.isEmpty()) return vidFail(context, "URL required", "url cannot be empty.")
+            return try {
+                val downloaded = VideoWebMediaClient.downloadPublicImageSafely(url)
+                val saved = projectManager.saveDownloadedOverlayImageAsset(
+                    bytes = downloaded.bytes,
+                    extension = downloaded.extension,
+                    title = title,
+                    sourceUrl = downloaded.finalUrl,
+                    attribution = attribution
+                )
+                val out = JSONObject()
+                    .put("asset_id", saved.id)
+                    .put("type", saved.type.name)
+                    .put("title", saved.title)
+                    .put("file_path", saved.filePath)
+                    .put("width", saved.width)
+                    .put("height", saved.height)
+                    .put("size_bytes", saved.sizeBytes)
+                    .put("final_url", downloaded.finalUrl)
+                    .put("attribution", attribution)
+                ToolExecutionOutput(
+                    callId = context.executionId,
+                    executionId = context.executionId,
+                    success = true,
+                    structuredJson = out,
+                    summaryForUser = "Saved offline photo '${saved.title}' (${saved.width}x${saved.height}, ${saved.id})",
+                    summaryForModel = out.toString(),
+                    targetPathOrScope = saved.filePath,
+                    evidenceJson = out
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                vidFail(context, "Image download failed: ${e.message}", e.message ?: "Image download failed")
+            }
+        }
+    },
+
+    // 6d. Fetch Official Brand / App Logo or Website Icon into Offline Overlays Library
+    object : AgentTool {
+        override val manifest = ToolManifest(
+            toolId = "video_fetch_brand_icon",
+            displayName = "Fetch Brand / App Logo",
+            description = "Fetches the real high-res official logo/icon for any brand, AI model, app, or domain (e.g., 'ChatGPT', 'OpenAI', 'Claude', 'GitHub', 'Gemini', 'Sora', 'Runway', 'linear.app') and saves it into the offline OVERLAY_IMAGE library ready for ICON_BADGE or logo_vs_compare.",
+            category = ToolCategory.IMAGE,
+            executionType = ToolExecutionType.LOCAL_NATIVE,
+            networkRequirement = true,
+            offlineCapable = false,
+            timeoutMs = 35_000L,
+            inputSchema = vidSchema(
+                mapOf(
+                    "brand" to vidStr("Brand name or website domain (e.g., 'ChatGPT', 'Claude', 'GitHub', 'nvidia.com')."),
+                    "title" to vidStr("Optional friendly title (defaults to brand name)."),
+                    "size_px" to vidInt("Preferred icon resolution (64..512, default 256).")
+                ),
+                required = listOf("brand")
+            ),
+            riskLevel = RiskLevel.LOW_RISK,
+            verificationStrategy = VerificationStrategy.STATE_PERSISTED
+        )
+
+        override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
+            val brand = args.optString("brand").trim()
+            if (brand.isEmpty()) return vidFail(context, "Brand required", "brand cannot be empty.")
+            val title = args.optString("title", "").trim().ifBlank { "$brand Logo" }
+            val sizePx = args.optInt("size_px", 256).coerceIn(64, 512)
+            return try {
+                val (domain, downloaded) = VideoWebMediaClient.fetchBrandLogoPayload(brand, preferredSizePx = sizePx)
+                val saved = projectManager.saveDownloadedOverlayImageAsset(
+                    bytes = downloaded.bytes,
+                    extension = downloaded.extension,
+                    title = title,
+                    sourceUrl = downloaded.finalUrl,
+                    attribution = "Brand logo ($domain)"
+                )
+                val out = JSONObject()
+                    .put("asset_id", saved.id)
+                    .put("type", saved.type.name)
+                    .put("brand", brand)
+                    .put("domain", domain)
+                    .put("title", saved.title)
+                    .put("file_path", saved.filePath)
+                    .put("width", saved.width)
+                    .put("height", saved.height)
+                    .put("recommended_frame_preset", ImageFramePreset.ICON_BADGE.name)
+                ToolExecutionOutput(
+                    callId = context.executionId,
+                    executionId = context.executionId,
+                    success = true,
+                    structuredJson = out,
+                    summaryForUser = "Fetched logo for '$brand' ($domain -> ${saved.id})",
+                    summaryForModel = out.toString(),
+                    targetPathOrScope = saved.filePath,
+                    evidenceJson = out
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                vidFail(context, "Logo fetch failed: ${e.message}", e.message ?: "Logo fetch failed")
+            }
         }
     },
 

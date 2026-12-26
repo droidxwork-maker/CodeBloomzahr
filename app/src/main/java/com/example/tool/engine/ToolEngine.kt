@@ -477,6 +477,18 @@ class ToolEngine(
                 copyFirstStringAlias("url", listOf("uri", "link", "href", "download_url", "audio_url"))
                 copyFirstStringAlias("title", listOf("name", "track_name", "asset_name"))
             }
+            "video_search_images" -> {
+                copyFirstStringAlias("query", listOf("q", "search", "keyword", "keywords"))
+                copyFirstStringAlias("orientation", listOf("aspect", "ratio"))
+            }
+            "video_download_image_asset" -> {
+                copyFirstStringAlias("url", listOf("uri", "link", "href", "image_url", "download_url"))
+                copyFirstStringAlias("title", listOf("name", "label", "asset_name"))
+            }
+            "video_fetch_brand_icon" -> {
+                copyFirstStringAlias("brand", listOf("domain", "name", "query", "company", "app"))
+                copyFirstStringAlias("title", listOf("name", "label", "asset_name"))
+            }
         }
     }
 }

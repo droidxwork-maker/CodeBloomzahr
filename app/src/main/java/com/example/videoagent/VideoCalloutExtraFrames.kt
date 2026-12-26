@@ -374,7 +374,20 @@ object VideoCalloutExtraFrames {
                 titlePaint.color = Color.argb(alphaInt, 255, 255, 255)
                 return true
             }
-            else -> return false
+            else -> return VideoCalloutStudioFrames.drawStudioFrame(
+                canvas = canvas,
+                style = style,
+                boxRect = boxRect,
+                corner = corner,
+                w = w,
+                h = h,
+                accent = accent,
+                alphaInt = alphaInt,
+                isRtl = isRtl,
+                titlePaint = titlePaint,
+                timelineMs = timelineMs,
+                seed = seed
+            )
         }
     }
 

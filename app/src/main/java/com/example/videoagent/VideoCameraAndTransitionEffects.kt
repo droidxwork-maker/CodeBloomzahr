@@ -148,7 +148,12 @@ enum class TransitionType(
     PORTAL_ZOOM_CARD("Portal Zoom Through Card", 580, true),
     POLAROID_SWIPE("Polaroid Snap & Toss", 660, true),
     IRIS_CIRCLE_REVEAL("Iris Circle Portal Reveal", 520, true),
-    STACK_DECK_SLIDE("Stacked Card Deck Push", 560, true);
+    STACK_DECK_SLIDE("Stacked Card Deck Push", 560, true),
+    TORN_PAPER_RIP("Torn Paper Rip Reveal", 600, true),
+    SHUTTER_BLINDS("Cinema Shutter Blinds", 540, true),
+    GLITCH_SLICE("Cyber Glitch Slice Cut", 460, true),
+    WHIP_ZOOM_SPIN("Whip Zoom Spin Swirl", 520, true),
+    LUMA_INK_WIPE("Organic Ink Blob Wipe", 580, true);
 
     companion object {
         fun fromString(raw: String?): TransitionType {
@@ -173,6 +178,11 @@ enum class TransitionType(
                 "POLAROID", "PHOTO_TOSS", "CARD_TOSS", "SNAP_CARD" -> POLAROID_SWIPE
                 "IRIS", "CIRCLE_REVEAL", "CIRCLE_WIPE", "APERTURE" -> IRIS_CIRCLE_REVEAL
                 "STACK", "DECK", "CARD_DECK", "CARD_PUSH" -> STACK_DECK_SLIDE
+                "PAPER_RIP", "RIP", "TEAR", "TORN_RIP" -> TORN_PAPER_RIP
+                "BLINDS", "SHUTTER", "VENETIAN" -> SHUTTER_BLINDS
+                "SLICE", "SLICE_GLITCH" -> GLITCH_SLICE
+                "ZOOM_SPIN", "SPIN_ZOOM", "SWIRL" -> WHIP_ZOOM_SPIN
+                "INK", "INK_WIPE", "LUMA_WIPE", "BLOB_WIPE" -> LUMA_INK_WIPE
                 else -> NONE
             }
         }

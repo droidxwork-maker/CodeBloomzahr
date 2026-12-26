@@ -169,7 +169,7 @@ object VideoDualFrameTransitionRenderer {
             TransitionType.POLAROID_SWIPE -> drawPolaroidSwipe(canvas, w, h, safeOut, safeIn, accent, p)
             TransitionType.IRIS_CIRCLE_REVEAL -> drawIrisCircleReveal(canvas, w, h, safeOut, safeIn, accent, secondary, p)
             TransitionType.STACK_DECK_SLIDE -> drawStackDeckSlide(canvas, w, h, safeOut, safeIn, accent, p)
-            else -> Unit
+            else -> VideoDualFrameTransitionStudio.drawStudioDualTransition(canvas, cue.type, w, h, safeOut, safeIn, accent, p)
         }
 
         // 3. Optional mood-paired transition VFX (epic shockwave, embers, tech HUD, warm flare, etc.)
