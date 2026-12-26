@@ -78,6 +78,7 @@ import com.example.R
 import com.example.ai.models.AgentErrorMapper
 import com.example.ai.models.FriendlyAgentError
 import com.example.ai.models.ProviderType
+import com.example.videoagent.VIDEO_AGENT_VERSION
 import com.example.data.db.ConversationEntity
 import com.example.data.db.MessageEntity
 import com.example.data.db.ProviderConnectionEntity
@@ -287,7 +288,7 @@ fun VideoAgentScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${activeConnection?.displayName ?: strings.providerLabel} • $activeModelId",
+                                text = "v$VIDEO_AGENT_VERSION • ${activeConnection?.displayName ?: strings.providerLabel} • $activeModelId",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -509,13 +510,32 @@ fun VideoAgentScreen(
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
                     ) {
-                        Text(
-                            text = strings.videoAgentAgentName,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = strings.videoAgentAgentName,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.testTag("video_agent_version_badge")
+                            ) {
+                                Text(
+                                    text = VIDEO_AGENT_VERSION,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
 
                     Text(

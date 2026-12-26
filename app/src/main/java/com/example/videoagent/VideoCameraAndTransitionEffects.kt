@@ -23,7 +23,10 @@ enum class CameraMoveType(val label: String) {
     PUNCH_IN_ZOOM("Punch-In Emphasis Zoom"),
     KEN_BURNS_DRIFT("Ken Burns Smooth Drift"),
     MICRO_SHAKE("Micro Impact Shake"),
-    SLOW_PULL_OUT("Slow Reveal Pull-Out");
+    SLOW_PULL_OUT("Slow Reveal Pull-Out"),
+    SNAP_CRASH_ZOOM("Snap Crash Zoom"),
+    HANDHELD_DRIFT("Organic Handheld Drift"),
+    DUTCH_TILT("Subtle Tension Dutch Tilt");
 
     companion object {
         fun fromString(raw: String?): CameraMoveType =
@@ -32,6 +35,9 @@ enum class CameraMoveType(val label: String) {
                 "DRIFT", "PAN", "KEN_BURNS" -> KEN_BURNS_DRIFT
                 "SHAKE", "IMPACT", "BUMP" -> MICRO_SHAKE
                 "PULL_OUT", "ZOOM_OUT" -> SLOW_PULL_OUT
+                "CRASH_ZOOM", "CRASH", "SNAP_ZOOM", "RAPID_ZOOM" -> SNAP_CRASH_ZOOM
+                "HANDHELD", "ORGANIC", "FLOAT", "BREATHE" -> HANDHELD_DRIFT
+                "DUTCH", "TILT", "CANTED", "SLANT" -> DUTCH_TILT
                 else -> NONE
             }
     }
@@ -227,6 +233,37 @@ data class CameraPose(
 )
 
 /**
+ * Pure-Kotlin evaluator for tutorial freeze-frame zoom-to-element framing.
+ * Clamps pan offsets strictly to [-0.5*(s-1), +0.5*(s-1)] so zoomed frames never expose black edges,
+ * and returns identical coordinates for Canvas Preview, Media3 GL Export, and locked UI overlays.
+ */
+fun evaluateFreezeZoomPose(
+    rect: NormalizedFaceBox,
+    localMs: Long,
+    durationMs: Long,
+    maxZoomAdd: Float = 0.16f
+): CameraPose {
+    val safeDur = max(450L, durationMs).toFloat()
+    val t = (localMs.toFloat() / safeDur).coerceIn(0f, 1f)
+    val easeIn = 1f - (1f - min(1f, t / 0.28f)).let { it * it * it }
+    val easeOut = if (t > 0.78f) ((1f - t) / 0.22f).coerceIn(0f, 1f) else 1f
+    val zoomAmt = min(easeIn, easeOut) * maxZoomAdd.coerceIn(0f, 0.45f)
+    if (zoomAmt <= 0.0005f) return CameraPose()
+    val s = 1f + zoomAmt
+    val maxOffset = (s - 1f) * 0.5f
+    val targetCx = ((rect.left + rect.right) * 0.5f).coerceIn(0.05f, 0.95f)
+    val targetCy = ((rect.top + rect.bottom) * 0.5f).coerceIn(0.05f, 0.95f)
+    val dx = (-(targetCx - 0.5f) * s).coerceIn(-maxOffset, maxOffset)
+    val dy = (-(targetCy - 0.5f) * s).coerceIn(-maxOffset, maxOffset)
+    return CameraPose(
+        scale = s,
+        offsetXFraction = dx,
+        offsetYFraction = dy,
+        rotationDegrees = 0f
+    )
+}
+
+/**
  * Pure-Kotlin evaluator for digital camera framing moves (shared between Preview and Media3 MatrixTransformation).
  */
 fun evaluateCameraMoveAt(
@@ -268,6 +305,40 @@ fun evaluateCameraMoveAt(
             val eased = 1f - easeSmoothstep(p)
             val scale = 1f + extraZoom * eased
             CameraPose(scale = scale)
+        }
+        CameraMoveType.SNAP_CRASH_ZOOM -> {
+            // Fast 12% exponential punch-in with micro overshoot, holds tight, then quick release
+            val crashEnv = when {
+                p < 0.14f -> {
+                    val t = p / 0.14f
+                    val overshoot = 1f + 0.16f * sin(t * PI.toFloat())
+                    easeSmoothstep(t) * overshoot
+                }
+                p < 0.84f -> 1f
+                else -> easeSmoothstep((1f - p) / 0.16f)
+            }
+            val boost = max(extraZoom, 0.18f * move.intensity.coerceIn(0.2f, 1f))
+            val scale = 1f + boost * crashEnv
+            val panBiasX = (0.5f - move.focusX) * boost * crashEnv * 0.72f
+            val panBiasY = (0.5f - move.focusY) * boost * crashEnv * 0.72f
+            CameraPose(scale = scale, offsetXFraction = panBiasX, offsetYFraction = panBiasY)
+        }
+        CameraMoveType.HANDHELD_DRIFT -> {
+            // Multi-frequency organic breathing sway (safe zoom buffer prevents black edges)
+            val amp = move.intensity.coerceIn(0.1f, 1f)
+            val sec = p * (dur / 1000f).coerceAtLeast(1f)
+            val ox = (sin(sec * 1.7f) * 0.65f + sin(sec * 3.1f + 0.9f) * 0.35f) * 0.014f * amp * envelope
+            val oy = (cos(sec * 1.3f + 0.4f) * 0.6f + sin(sec * 2.6f) * 0.4f) * 0.011f * amp * envelope
+            val rot = sin(sec * 1.1f + 0.7f) * 0.85f * amp * envelope
+            val scale = 1f + max(extraZoom * 0.35f, 0.045f * amp) * envelope
+            CameraPose(scale = scale, offsetXFraction = ox, offsetYFraction = oy, rotationDegrees = rot)
+        }
+        CameraMoveType.DUTCH_TILT -> {
+            // Subtle dramatic canted angle with slight zoom so corners stay filled
+            val amp = move.intensity.coerceIn(0.1f, 1f)
+            val tiltDeg = (2.8f + 2.4f * amp) * envelope
+            val scale = 1f + max(extraZoom * 0.5f, 0.09f + 0.04f * amp) * envelope
+            CameraPose(scale = scale, rotationDegrees = tiltDeg)
         }
     }
 }

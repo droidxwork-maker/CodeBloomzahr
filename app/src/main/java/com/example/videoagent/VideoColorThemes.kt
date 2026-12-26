@@ -91,6 +91,32 @@ object VideoColorHarmony {
     }
 
     /**
+     * Perceived luminance in 0..1 using ITU-R BT.709 coefficients (pure Kotlin, JVM-testable).
+     */
+    fun computeLuminance01(hex: String): Float {
+        val (r, g, b) = parseRgb(hex) ?: return 0.5f
+        return ((0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Warns when an overlay accent color has poor luminance contrast against the scene's lighting mood.
+     */
+    fun estimateLumaContrastWarnings(
+        accentHex: String,
+        lightingProfile: LightingContrastProfile?
+    ): String? {
+        if (lightingProfile == null) return null
+        val luma = computeLuminance01(accentHex)
+        return when {
+            lightingProfile.suggestedTextTone == "DARK" && luma > 0.78f ->
+                "Bright accent $accentHex may blend into a bright scene (consider a darker accent or scrim)."
+            lightingProfile.suggestedTextTone == "LIGHT" && luma < 0.22f ->
+                "Dark accent $accentHex may lose legibility against a dark scene (consider a brighter accent or glow)."
+            else -> null
+        }
+    }
+
+    /**
      * Suggests the best complementary creator theme given a sampled dominant hex color from the video.
      * Pure Kotlin, JVM-testable.
      */
@@ -173,7 +199,10 @@ data class TimelineQualityIssue(
  */
 object VideoTimelineQualityChecks {
 
-    fun auditTimeline(project: VideoTimelineProject): List<TimelineQualityIssue> {
+    fun auditTimeline(
+        project: VideoTimelineProject,
+        knownFaceBoxes: List<TimedFaceBox> = project.knownFaceBoxes
+    ): List<TimelineQualityIssue> {
         val issues = mutableListOf<TimelineQualityIssue>()
 
         // 1. Progress bar vs subtitle color harmony check
@@ -189,19 +218,25 @@ object VideoTimelineQualityChecks {
             }
         }
 
-        // 2. Overlapping callouts at similar Y/X region
-        val sortedCallouts = project.textCallouts.sortedBy { it.startMs }
-        for (i in 0 until sortedCallouts.size) {
-            for (j in i + 1 until sortedCallouts.size) {
-                val a = sortedCallouts[i]
-                val b = sortedCallouts[j]
-                if (b.startMs >= a.endMs - 150L) break
+        val slicesForQa = project.buildPlaybackSlices()
+        fun resolveOut(startMs: Long, endMs: Long, anchor: TimelineAnchorSpace): ResolvedInterval? =
+            project.resolveInterval(startMs, endMs, anchor, slicesForQa) ?: if (slicesForQa.isEmpty()) ResolvedInterval(startMs, endMs) else null
+
+        // 2. Overlapping callouts at similar Y/X region (compared in unified OUTPUT_TIME space)
+        val resolvedCallouts = project.textCallouts.mapNotNull { c ->
+            resolveOut(c.startMs, c.endMs, c.anchorSpace)?.let { c to it }
+        }.sortedBy { it.second.startMs }
+        for (i in 0 until resolvedCallouts.size) {
+            for (j in i + 1 until resolvedCallouts.size) {
+                val (a, aWin) = resolvedCallouts[i]
+                val (b, bWin) = resolvedCallouts[j]
+                if (bWin.startMs >= aWin.endMs - 150L) break
                 if (abs(a.xFraction - b.xFraction) < 0.25f && abs(a.yFraction - b.yFraction) < 0.14f) {
                     issues += TimelineQualityIssue(
                         code = "CALLOUT_OVERLAP",
                         severity = "WARNING",
-                        message = "Callouts '${a.text.take(18)}' and '${b.text.take(18)}' overlap near (${a.xFraction}, ${a.yFraction}) at ${b.startMs}ms.",
-                        timestampMs = b.startMs
+                        message = "Callouts '${a.text.take(18)}' and '${b.text.take(18)}' overlap near (${a.xFraction}, ${a.yFraction}) at ${bWin.startMs}ms.",
+                        timestampMs = bWin.startMs
                     )
                 }
             }
@@ -239,18 +274,21 @@ object VideoTimelineQualityChecks {
             }
         }
 
-        // 5. Chart overlap against callouts in same time window
-        project.charts.forEach { ch ->
-            project.textCallouts.forEach { c ->
-                if (c.startMs < ch.endMs - 150L && ch.startMs < c.endMs - 150L &&
+        // 5. Chart overlap against callouts in same output time window
+        val resolvedCharts = project.charts.mapNotNull { ch ->
+            resolveOut(ch.startMs, ch.endMs, ch.anchorSpace)?.let { ch to it }
+        }
+        resolvedCharts.forEach { (ch, chWin) ->
+            resolvedCallouts.forEach { (c, cWin) ->
+                if (cWin.startMs < chWin.endMs - 150L && chWin.startMs < cWin.endMs - 150L &&
                     abs(c.xFraction - ch.xFraction) < (ch.widthFraction * 0.55f + 0.08f) &&
                     abs(c.yFraction - ch.yFraction) < (ch.heightFraction * 0.55f + 0.08f)
                 ) {
                     issues += TimelineQualityIssue(
                         code = "CHART_CALLOUT_OVERLAP",
                         severity = "WARNING",
-                        message = "Chart '${ch.title.ifBlank { ch.chartType.name }}' overlaps callout '${c.text.take(18)}' near ${ch.startMs}ms.",
-                        timestampMs = max(ch.startMs, c.startMs)
+                        message = "Chart '${ch.title.ifBlank { ch.chartType.name }}' overlaps callout '${c.text.take(18)}' near ${max(chWin.startMs, cWin.startMs)}ms.",
+                        timestampMs = max(chWin.startMs, cWin.startMs)
                     )
                 }
             }
@@ -266,6 +304,227 @@ object VideoTimelineQualityChecks {
             )
         }
 
+        // 7. Reading-time comfort check (~2.6 words/sec + 450ms base for RTL/Persian & Latin clarity)
+        project.textCallouts.forEach { c ->
+            val words = countWords(c.text) + countWords(c.subtitle)
+            val durMs = max(0L, c.endMs - c.startMs)
+            val minComfortMs = (450L + (words * 385L)).coerceAtLeast(1000L)
+            if (words >= 4 && durMs < minComfortMs) {
+                issues += TimelineQualityIssue(
+                    code = "READ_TIME_TOO_SHORT",
+                    severity = "WARNING",
+                    message = "Callout '${c.text.take(22)}' has $words words but only ${durMs}ms duration (recommended >= ${minComfortMs}ms for comfortable reading).",
+                    timestampMs = c.startMs
+                )
+            }
+        }
+        project.kineticTexts.forEach { k ->
+            val words = countWords(k.text)
+            val durMs = max(0L, k.endMs - k.startMs)
+            val minComfortMs = (400L + (words * 340L)).coerceAtLeast(900L)
+            if (words >= 4 && durMs < minComfortMs) {
+                issues += TimelineQualityIssue(
+                    code = "READ_TIME_TOO_SHORT",
+                    severity = "WARNING",
+                    message = "Kinetic text '${k.text.take(22)}' has $words words but only ${durMs}ms duration (recommended >= ${minComfortMs}ms).",
+                    timestampMs = k.startMs
+                )
+            }
+        }
+
+        // 8. Anti-repetition check (3+ identical consecutive transitions, camera moves, or VFX in sequence)
+        val sortedTransitions = project.transitions.sortedBy { it.atMs }
+        for (i in 0 until sortedTransitions.size - 2) {
+            val t0 = sortedTransitions[i]
+            val t1 = sortedTransitions[i + 1]
+            val t2 = sortedTransitions[i + 2]
+            if (t0.type != TransitionType.NONE && t0.type == t1.type && t1.type == t2.type) {
+                issues += TimelineQualityIssue(
+                    code = "REPETITIVE_EFFECT_OR_MACRO",
+                    severity = "INFO",
+                    message = "Transition '${t0.type.name}' repeats 3 times consecutively near ${t2.atMs}ms. Vary transitions for pro pacing.",
+                    timestampMs = t2.atMs
+                )
+                break
+            }
+        }
+        val sortedCams = project.cameraMoves.sortedBy { it.startMs }
+        for (i in 0 until sortedCams.size - 2) {
+            val c0 = sortedCams[i]
+            val c1 = sortedCams[i + 1]
+            val c2 = sortedCams[i + 2]
+            if (c0.type != CameraMoveType.NONE && c0.type == c1.type && c1.type == c2.type && c2.startMs - c0.startMs <= 12_000L) {
+                issues += TimelineQualityIssue(
+                    code = "REPETITIVE_EFFECT_OR_MACRO",
+                    severity = "INFO",
+                    message = "Camera move '${c0.type.name}' repeats 3 times within 12s near ${c2.startMs}ms. Mix zoom/drift/static breathing room.",
+                    timestampMs = c2.startMs
+                )
+                break
+            }
+        }
+        val sortedSfx = project.sfxCues.sortedBy { it.startMs }
+        for (i in 0 until sortedSfx.size - 2) {
+            val s0 = sortedSfx[i]
+            val s1 = sortedSfx[i + 1]
+            val s2 = sortedSfx[i + 2]
+            if (s0.type == s1.type && s1.type == s2.type && s2.startMs - s0.startMs <= 8_000L) {
+                issues += TimelineQualityIssue(
+                    code = "REPETITIVE_EFFECT_OR_MACRO",
+                    severity = "INFO",
+                    message = "SFX '${s0.type.name}' repeats 3 times within 8s near ${s2.startMs}ms. Alternate complementary sound cues.",
+                    timestampMs = s2.startMs
+                )
+                break
+            }
+        }
+
+        // 9. Face overlap protection against tracked/known ML Kit face boxes (unified OUTPUT_TIME space)
+        val resolvedFaceBoxes = knownFaceBoxes.mapNotNull { fb ->
+            resolveOut(fb.startMs, fb.endMs, TimelineAnchorSpace.SOURCE_TIME)?.let { fb to it }
+        }
+        if (resolvedFaceBoxes.isNotEmpty()) {
+            resolvedCallouts.forEach { (c, cWin) ->
+                val hit = resolvedFaceBoxes.firstOrNull { (fb, fbWin) ->
+                    cWin.startMs < fbWin.endMs && fbWin.startMs < cWin.endMs &&
+                        rectsOverlap(
+                            c.xFraction - 0.16f, c.yFraction - 0.06f, c.xFraction + 0.16f, c.yFraction + 0.06f,
+                            fb.box.left, fb.box.top, fb.box.right, fb.box.bottom
+                        )
+                }
+                if (hit != null) {
+                    issues += TimelineQualityIssue(
+                        code = "FACE_OVERLAP",
+                        severity = "WARNING",
+                        message = "Callout '${c.text.take(18)}' overlaps a detected face near ${cWin.startMs}ms. Shift y_fraction above/below the face.",
+                        timestampMs = cWin.startMs
+                    )
+                }
+            }
+            resolvedCharts.forEach { (ch, chWin) ->
+                val hit = resolvedFaceBoxes.firstOrNull { (fb, fbWin) ->
+                    chWin.startMs < fbWin.endMs && fbWin.startMs < chWin.endMs &&
+                        rectsOverlap(
+                            ch.xFraction - ch.widthFraction * 0.5f, ch.yFraction - ch.heightFraction * 0.5f,
+                            ch.xFraction + ch.widthFraction * 0.5f, ch.yFraction + ch.heightFraction * 0.5f,
+                            fb.box.left, fb.box.top, fb.box.right, fb.box.bottom
+                        )
+                }
+                if (hit != null) {
+                    issues += TimelineQualityIssue(
+                        code = "FACE_OVERLAP",
+                        severity = "WARNING",
+                        message = "Chart '${ch.title.ifBlank { ch.chartType.name }}' overlaps a detected face near ${chWin.startMs}ms.",
+                        timestampMs = chWin.startMs
+                    )
+                }
+            }
+        }
+
+        // 10. Duplicate PERSON_INTRO lower-third guard
+        val seenPeople = mutableSetOf<String>()
+        project.textCallouts
+            .filter { it.frameStyle == CalloutFrameStyle.PERSON_INTRO }
+            .sortedBy { it.startMs }
+            .forEach { c ->
+                val key = c.text.trim().lowercase().replace(Regex("\\s+"), " ")
+                if (key.isNotEmpty() && !seenPeople.add(key)) {
+                    issues += TimelineQualityIssue(
+                        code = "DUPLICATE_PERSON_INTRO",
+                        severity = "WARNING",
+                        message = "Duplicate PERSON_INTRO card for '${c.text}' at ${c.startMs}ms. Introduce each person only once.",
+                        timestampMs = c.startMs
+                    )
+                }
+            }
+
+        // 11. Contrast check against lighting profile from Vision entity memory
+        project.entityMemory.lightingProfile?.let { profile ->
+            val accent = project.colorTheme.takeIf { it != VideoColorThemePreset.NONE }?.accentHex
+                ?: project.subtitles.firstOrNull()?.accentColorHex
+            if (!accent.isNullOrBlank()) {
+                VideoColorHarmony.estimateLumaContrastWarnings(accent, profile)?.let { warn ->
+                    issues += TimelineQualityIssue(
+                        code = "LOW_LIGHTING_CONTRAST",
+                        severity = "INFO",
+                        message = warn
+                    )
+                }
+            }
+        }
+
+        // 12. Freeze-frame without any spotlight/shape/callout indicator
+        for (ff in project.freezeFrames) {
+            val outWin = slicesForQa.firstOrNull { it.isFreezeFrame && it.freezeFrame?.id == ff.id }
+            val hasSpotlight = ff.spotlightRect != null || project.spotlights.any { sp ->
+                outWin != null && sp.anchorSpace == TimelineAnchorSpace.OUTPUT_TIME && sp.startMs < outWin.outputEndMs && sp.endMs > outWin.outputStartMs
+            }
+            val hasShapeOrCallout = (project.shapes.any { s ->
+                (s.anchorSpace == TimelineAnchorSpace.OUTPUT_TIME && outWin != null && s.startMs < outWin.outputEndMs && s.endMs > outWin.outputStartMs) ||
+                    (s.anchorSpace == TimelineAnchorSpace.SOURCE_TIME && ff.atMs in (s.startMs - 200L)..(s.endMs + 200L))
+            }) || (project.textCallouts.any { c ->
+                (c.anchorSpace == TimelineAnchorSpace.OUTPUT_TIME && outWin != null && c.startMs < outWin.outputEndMs && c.endMs > outWin.outputStartMs)
+            })
+            if (!hasSpotlight && !hasShapeOrCallout) {
+                issues += TimelineQualityIssue(
+                    code = "FREEZE_WITHOUT_CALLOUT",
+                    severity = "WARNING",
+                    message = "Freeze frame at ${ff.atMs}ms has no spotlight, outline box, arrow, or callout to explain why the video paused.",
+                    timestampMs = ff.atMs
+                )
+            }
+            // 13. Pre-tap timing rule: freeze frame should happen BEFORE the actual tap/click
+            val tap = ff.tapMs
+            if (tap != null && ff.atMs > tap - 80L) {
+                issues += TimelineQualityIssue(
+                    code = "CALLOUT_TOO_CLOSE_TO_TAP",
+                    severity = "WARNING",
+                    message = "Freeze frame at ${ff.atMs}ms occurs too close to or after tapMs=${tap}ms. Place it 200-350ms BEFORE the tap.",
+                    timestampMs = ff.atMs
+                )
+            }
+        }
+
+        // 14. Behind-subject text readability heuristic (compared in unified OUTPUT_TIME space)
+        for (kin in project.kineticTexts) {
+            if (kin.depthLayer != OverlayDepthLayer.BEHIND_SUBJECT) continue
+            val kinWin = resolveOut(kin.startMs, kin.endMs, kin.anchorSpace) ?: continue
+            val overlapsFaceCenter = resolvedFaceBoxes.any { (fb, fbWin) ->
+                kinWin.startMs < fbWin.endMs && kinWin.endMs > fbWin.startMs &&
+                    kin.yFraction in (fb.box.top + 0.04f)..(fb.box.bottom - 0.04f)
+            }
+            if (overlapsFaceCenter && kin.fontScale < 1.05f) {
+                issues += TimelineQualityIssue(
+                    code = "BEHIND_TEXT_LOW_READABILITY",
+                    severity = "WARNING",
+                    message = "Behind-subject title '${kin.text.take(28)}' overlaps the speaker's face height with small fontScale (${kin.fontScale}). Raise yFraction slightly or increase fontScale >= 1.15.",
+                    timestampMs = kinWin.startMs
+                )
+            }
+        }
+
+        // 15. Paper collage anti-overuse (measured against actual edited output duration)
+        val paperCards = project.kineticTexts.count {
+            it.mode == KineticTextMode.TORN_PAPER_CUTOUT || it.mode == KineticTextMode.STOP_MOTION_BOIL
+        } + project.textCallouts.count { it.frameStyle == CalloutFrameStyle.TORN_PAPER_NOTE }
+        val outputDurMs = slicesForQa.lastOrNull()?.outputEndMs ?: (project.sourceClip?.durationMs ?: 0L)
+        val durationSec = max(1L, outputDurMs / 1000L)
+        if (paperCards >= 5 && durationSec <= 45L) {
+            issues += TimelineQualityIssue(
+                code = "PAPER_STYLE_OVERUSE",
+                severity = "INFO",
+                message = "High torn-paper collage density ($paperCards cards in ${durationSec}s). Reserve paper cutouts for top punchlines so contrast stays impactful."
+            )
+        }
+
         return issues
     }
+
+    private fun countWords(text: String): Int =
+        text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+
+    private fun rectsOverlap(
+        aL: Float, aT: Float, aR: Float, aB: Float,
+        bL: Float, bT: Float, bR: Float, bB: Float
+    ): Boolean = aL < bR && bL < aR && aT < bB && bT < aB
 }

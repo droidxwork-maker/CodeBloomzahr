@@ -105,7 +105,13 @@ enum class CalloutFrameStyle(val label: String) {
     CHECKLIST_ITEM("Checklist Row Card"),
     PRO_CON_TAG("Pro / Con Split Card"),
     TIMELINE_NODE("Documentary Timeline Node"),
-    CHAPTER_PILL("Sleek Chapter Pill");
+    CHAPTER_PILL("Sleek Chapter Pill"),
+    PERSON_INTRO("Famous Person / Guest Intro Card"),
+    SOURCE_CITATION("Source / Reference Citation Pill"),
+    NEWS_TICKER("Broadcast News Ticker Strip"),
+    WAVEFORM_QUOTE("Audio Waveform Quote Card"),
+    TORN_PAPER_NOTE("Torn Paper Collage Note"),
+    LIQUID_GLASS_HERO("Liquid Glass Hero Shimmer Card");
 
     companion object {
         fun fromString(raw: String?): CalloutFrameStyle {
@@ -133,6 +139,12 @@ enum class CalloutFrameStyle(val label: String) {
                     "PRO", "CON", "PRO_CON" -> PRO_CON_TAG
                     "TIMELINE", "NODE", "DATE", "YEAR" -> TIMELINE_NODE
                     "CHAPTER" -> CHAPTER_PILL
+                    "PERSON", "CELEBRITY", "BIO", "GUEST", "NAME_CARD", "INTRO_CARD", "SPEAKER_INTRO" -> PERSON_INTRO
+                    "SOURCE", "CITATION", "REF", "REFERENCE", "CREDIT", "FOOTNOTE" -> SOURCE_CITATION
+                    "TICKER", "NEWS", "BREAKING_BAR", "CRAWL", "MARQUEE" -> NEWS_TICKER
+                    "WAVEFORM", "PODCAST_QUOTE", "AUDIO_QUOTE", "VOICE_CARD", "EQUALIZER" -> WAVEFORM_QUOTE
+                    "PAPER", "TORN_PAPER", "CUTOUT", "COLLAGE", "NOTE", "PAPER_NOTE" -> TORN_PAPER_NOTE
+                    "LIQUID_GLASS", "GLASS_HERO", "SHIMMER_GLASS", "CRYSTAL_CARD" -> LIQUID_GLASS_HERO
                     else -> BADGE
                 }
         }
@@ -172,7 +184,11 @@ enum class VfxEffectType(val label: String) {
     LIGHT_LEAK_WARM("Warm Cinematic Light Leak"),
     IMPACT_SHOCKWAVE("Expanding Bass Shockwave Ring"),
     RAIN_STREAKS("Moody Atmospheric Rain Streaks"),
-    SPOTLIGHT_DIM("Focus Spotlight Dimmer");
+    SPOTLIGHT_DIM("Focus Spotlight Dimmer"),
+    EDGE_COLOR_FLASH("Edge Color Pulse Flash"),
+    FILM_SCRATCH_DUST("Vintage Film Dust & Scratches"),
+    PRISM_ABERRATION("Prism RGB Edge Aberration"),
+    RADIAL_BLUR_FOCUS("Radial Tunnel Focus Blur");
 
     companion object {
         fun fromString(raw: String?): VfxEffectType =
@@ -197,6 +213,10 @@ enum class VfxEffectType(val label: String) {
                     "SHOCKWAVE", "WAVE", "BASS_RING", "IMPACT" -> IMPACT_SHOCKWAVE
                     "RAIN", "DRIZZLE", "STORM" -> RAIN_STREAKS
                     "SPOTLIGHT", "DIM", "FOCUS_DIM" -> SPOTLIGHT_DIM
+                    "EDGE_FLASH", "BEAT_FLASH", "COLOR_FLASH" -> EDGE_COLOR_FLASH
+                    "SCRATCH", "FILM_DUST", "SCRATCHES", "OLD_FILM", "VINTAGE_DUST" -> FILM_SCRATCH_DUST
+                    "PRISM", "ABERRATION", "RGB_EDGE", "FRINGE", "SPLIT_COLOR" -> PRISM_ABERRATION
+                    "RADIAL_BLUR", "TUNNEL_FOCUS", "ZOOM_FOCUS", "BLUR_EDGE" -> RADIAL_BLUR_FOCUS
                     else -> GLOW_FLASH
                 }
     }
@@ -371,11 +391,24 @@ enum class ColorFilterPreset(
     COOL_TEAL("Cool Teal", redScale = 0.90f, greenScale = 1.04f, blueScale = 1.15f, contrastDelta = 0.12f, saturationDelta = 8f),
     VINTAGE_FILM("Vintage Film", redScale = 1.08f, greenScale = 0.98f, blueScale = 0.84f, contrastDelta = -0.05f, saturationDelta = -22f),
     HIGH_CONTRAST_BW("B&W Cinema", redScale = 1f, greenScale = 1f, blueScale = 1f, contrastDelta = 0.25f, saturationDelta = -100f),
-    VIBRANT_POP("Vibrant Pop", redScale = 1.03f, greenScale = 1.03f, blueScale = 1.04f, contrastDelta = 0.16f, saturationDelta = 28f);
+    VIBRANT_POP("Vibrant Pop", redScale = 1.03f, greenScale = 1.03f, blueScale = 1.04f, contrastDelta = 0.16f, saturationDelta = 28f),
+    TEAL_ORANGE_CINEMA("Teal & Orange Cinema", redScale = 1.14f, greenScale = 1.01f, blueScale = 0.85f, contrastDelta = 0.20f, saturationDelta = 16f),
+    MOODY_DOC("Moody Documentary", redScale = 0.96f, greenScale = 0.98f, blueScale = 1.05f, contrastDelta = 0.18f, saturationDelta = -18f),
+    CLEAN_PODCAST("Clean Podcast Studio", redScale = 1.04f, greenScale = 1.02f, blueScale = 1.00f, contrastDelta = 0.08f, saturationDelta = 6f),
+    CYBER_NIGHT("Cyber Night Neon", redScale = 0.90f, greenScale = 0.96f, blueScale = 1.18f, contrastDelta = 0.22f, saturationDelta = 24f),
+    MATTE_FADE("Editorial Matte Fade", redScale = 1.05f, greenScale = 1.01f, blueScale = 0.94f, contrastDelta = -0.10f, saturationDelta = -14f);
 
     companion object {
         fun fromString(raw: String?): ColorFilterPreset =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: NONE
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+                ?: when (raw?.trim()?.uppercase()) {
+                    "TEAL_ORANGE", "BLOCKBUSTER", "CINEMA" -> TEAL_ORANGE_CINEMA
+                    "MOODY", "DOCUMENTARY", "DOC" -> MOODY_DOC
+                    "PODCAST", "STUDIO", "CLEAN" -> CLEAN_PODCAST
+                    "CYBER", "NIGHT", "NEON" -> CYBER_NIGHT
+                    "MATTE", "FADE", "EDITORIAL" -> MATTE_FADE
+                    else -> NONE
+                }
     }
 }
 
@@ -575,7 +608,13 @@ data class ImageOverlayItem(
     val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME,
     val rotationDegrees: Float = 0f,
     val cornerRadiusFraction: Float = 0.08f,
-    val keyframes: List<OverlayKeyframe> = emptyList()
+    val keyframes: List<OverlayKeyframe> = emptyList(),
+    val borderHex: String = "",
+    val borderWidthFraction: Float = 0f,
+    val circleCrop: Boolean = false,
+    val kenBurnsEnabled: Boolean = false,
+    val shadowEnabled: Boolean = true,
+    val depthLayer: OverlayDepthLayer = OverlayDepthLayer.FOREGROUND
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -593,6 +632,12 @@ data class ImageOverlayItem(
         .put("rotationDegrees", rotationDegrees.toDouble())
         .put("cornerRadiusFraction", cornerRadiusFraction.toDouble())
         .put("keyframes", JSONArray().apply { keyframes.forEach { put(it.toJson()) } })
+        .put("borderHex", borderHex)
+        .put("borderWidthFraction", borderWidthFraction.toDouble())
+        .put("circleCrop", circleCrop)
+        .put("kenBurnsEnabled", kenBurnsEnabled)
+        .put("shadowEnabled", shadowEnabled)
+        .put("depthLayer", depthLayer.name)
 
     companion object {
         fun fromJson(obj: JSONObject): ImageOverlayItem = ImageOverlayItem(
@@ -610,7 +655,13 @@ data class ImageOverlayItem(
             anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", "SOURCE_TIME")),
             rotationDegrees = obj.optDouble("rotationDegrees", 0.0).toFloat().coerceIn(-180f, 180f),
             cornerRadiusFraction = obj.optDouble("cornerRadiusFraction", 0.08).toFloat().coerceIn(0f, 0.5f),
-            keyframes = OverlayKeyframe.parseList(obj.optJSONArray("keyframes"))
+            keyframes = OverlayKeyframe.parseList(obj.optJSONArray("keyframes")),
+            borderHex = obj.optString("borderHex", obj.optString("border_hex", "")).trim(),
+            borderWidthFraction = obj.optDouble("borderWidthFraction", obj.optDouble("border_width_fraction", 0.0)).toFloat().coerceIn(0f, 0.05f),
+            circleCrop = obj.optBoolean("circleCrop", obj.optBoolean("circle_crop", false)),
+            kenBurnsEnabled = obj.optBoolean("kenBurnsEnabled", obj.optBoolean("ken_burns_enabled", false)),
+            shadowEnabled = obj.optBoolean("shadowEnabled", obj.optBoolean("shadow_enabled", true)),
+            depthLayer = OverlayDepthLayer.fromString(obj.optString("depthLayer", obj.optString("depth_layer", "FOREGROUND")))
         )
     }
 }
@@ -637,7 +688,10 @@ data class TextCalloutItem(
     val stampDelayMs: Long = 1200L,
     val stampAtMs: Long? = null,
     val stampColorHex: String = "#FF4757",
-    val dimOnStamp: Boolean = true
+    val dimOnStamp: Boolean = true,
+    val depthLayer: OverlayDepthLayer = OverlayDepthLayer.FOREGROUND,
+    val rotationDegrees: Float = 0f,
+    val stopMotionBoil: Boolean = false
 ) {
     val frameStyle: CalloutFrameStyle get() = CalloutFrameStyle.fromString(style)
 
@@ -666,6 +720,9 @@ data class TextCalloutItem(
         .put("stampAtMs", stampAtMs ?: JSONObject.NULL)
         .put("stampColorHex", stampColorHex)
         .put("dimOnStamp", dimOnStamp)
+        .put("depthLayer", depthLayer.name)
+        .put("rotationDegrees", rotationDegrees.toDouble())
+        .put("stopMotionBoil", stopMotionBoil)
 
     companion object {
         fun fromJson(obj: JSONObject): TextCalloutItem = TextCalloutItem(
@@ -690,7 +747,10 @@ data class TextCalloutItem(
             stampDelayMs = obj.optLong("stampDelayMs", 1200L).coerceIn(150L, 12000L),
             stampAtMs = if (obj.isNull("stampAtMs")) null else obj.optLong("stampAtMs", 0L).takeIf { it > 0L },
             stampColorHex = obj.optString("stampColorHex", "#FF4757"),
-            dimOnStamp = obj.optBoolean("dimOnStamp", true)
+            dimOnStamp = obj.optBoolean("dimOnStamp", true),
+            depthLayer = OverlayDepthLayer.fromString(obj.optString("depthLayer", obj.optString("depth_layer", "FOREGROUND"))),
+            rotationDegrees = obj.optDouble("rotationDegrees", obj.optDouble("rotation_degrees", 0.0)).toFloat().coerceIn(-35f, 35f),
+            stopMotionBoil = obj.optBoolean("stopMotionBoil", obj.optBoolean("stop_motion_boil", false))
         )
     }
 }
@@ -759,7 +819,9 @@ data class ProgressBarConfig(
     val position: String = "BOTTOM", // TOP or BOTTOM
     val colorHex: String = "#00E5A3",
     val heightFraction: Float = 0.006f,
-    val autoSyncColor: Boolean = true
+    val autoSyncColor: Boolean = true,
+    val segmentedChapters: Int = 0,
+    val showStepLabel: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("enabled", enabled)
@@ -767,6 +829,8 @@ data class ProgressBarConfig(
         .put("colorHex", colorHex)
         .put("heightFraction", heightFraction.toDouble())
         .put("autoSyncColor", autoSyncColor)
+        .put("segmentedChapters", segmentedChapters)
+        .put("showStepLabel", showStepLabel)
 
     companion object {
         fun fromJson(obj: JSONObject?): ProgressBarConfig {
@@ -776,7 +840,9 @@ data class ProgressBarConfig(
                 position = obj.optString("position", "BOTTOM").uppercase().let { if (it == "TOP") "TOP" else "BOTTOM" },
                 colorHex = obj.optString("colorHex", "#00E5A3"),
                 heightFraction = obj.optDouble("heightFraction", 0.006).toFloat().coerceIn(0.002f, 0.02f),
-                autoSyncColor = obj.optBoolean("autoSyncColor", true)
+                autoSyncColor = obj.optBoolean("autoSyncColor", true),
+                segmentedChapters = obj.optInt("segmentedChapters", obj.optInt("segmented_chapters", 0)).let { if (it in 2..12) it else 0 },
+                showStepLabel = obj.optBoolean("showStepLabel", obj.optBoolean("show_step_label", false))
             )
         }
     }
@@ -858,7 +924,9 @@ data class TimelineSegmentSlice(
     val sourceEndMs: Long,
     val speed: Float,
     val outputStartMs: Long,
-    val outputEndMs: Long
+    val outputEndMs: Long,
+    val isFreezeFrame: Boolean = false,
+    val freezeFrame: FreezeFrameSegment? = null
 ) {
     val sourceDurationMs: Long get() = max(0L, sourceEndMs - sourceStartMs)
     val outputDurationMs: Long get() = max(0L, outputEndMs - outputStartMs)
@@ -896,6 +964,13 @@ data class VideoTimelineProject(
     val audioMix: AudioMixConfig = AudioMixConfig(),
     val autoReframe: AutoReframeConfig = AutoReframeConfig(),
     val reframeKeyframes: List<ReframeKeyframe> = emptyList(),
+    val entityMemory: VideoEntityMemory = VideoEntityMemory(),
+    val knownFaceBoxes: List<TimedFaceBox> = emptyList(),
+    val agentVersion: String = VIDEO_AGENT_VERSION,
+    val contentKind: VideoContentKind = VideoContentKind.AUTO,
+    val sceneModeSegments: List<SceneModeSegment> = emptyList(),
+    val freezeFrames: List<FreezeFrameSegment> = emptyList(),
+    val spotlights: List<SpotlightOverlayItem> = emptyList(),
     val lastRenderedPath: String? = null,
     val lastRenderedAt: Long? = null,
     val updatedAt: Long = System.currentTimeMillis()
@@ -946,6 +1021,16 @@ data class VideoTimelineProject(
             }
         }
 
+        val activeFreezes = freezeFrames
+            .filter { it.atMs in trimStart..trimEnd && it.durationMs >= 450L }
+            .sortedBy { it.atMs }
+            .fold(mutableListOf<FreezeFrameSegment>()) { acc, ff ->
+                val last = acc.lastOrNull()
+                if (last == null || ff.atMs - last.atMs >= 80L) acc += ff
+                acc
+            }
+        val emittedFreezeIds = mutableSetOf<String>()
+
         val rawSlices = mutableListOf<TimelineSegmentSlice>()
         var outputCursor = 0L
         for ((keptStart, keptEnd) in keptRanges) {
@@ -957,20 +1042,75 @@ data class VideoTimelineProject(
                 val mid = (segStart + segEnd) / 2L
                 val speed = speedSegments.lastOrNull { mid >= it.startMs && mid < it.endMs }
                     ?.speed?.coerceIn(0.25f, 4.0f) ?: 1.0f
-                val outDur = ((segEnd - segStart) / speed).roundToLong().coerceAtLeast(30L)
-                val outEnd = outputCursor + outDur
-                rawSlices += TimelineSegmentSlice(
-                    sourceStartMs = segStart,
-                    sourceEndMs = segEnd,
-                    speed = speed,
-                    outputStartMs = outputCursor,
-                    outputEndMs = outEnd
-                )
-                outputCursor = outEnd
+
+                val isLastSubInKeptRange = i == localBounds.lastIndex - 1
+                val freezesInSeg = activeFreezes.filter {
+                    it.id !in emittedFreezeIds &&
+                        it.atMs >= segStart &&
+                        if (isLastSubInKeptRange) it.atMs <= segEnd else it.atMs < segEnd
+                }
+                var subCursor = segStart
+                for (ff in freezesInSeg) {
+                    if (ff.atMs - subCursor >= 30L) {
+                        val outDur = ((ff.atMs - subCursor) / speed).roundToLong().coerceAtLeast(30L)
+                        val outEnd = outputCursor + outDur
+                        rawSlices += TimelineSegmentSlice(
+                            sourceStartMs = subCursor,
+                            sourceEndMs = ff.atMs,
+                            speed = speed,
+                            outputStartMs = outputCursor,
+                            outputEndMs = outEnd
+                        )
+                        outputCursor = outEnd
+                    }
+                    val freezeDur = ff.durationMs.coerceIn(450L, 6500L)
+                    val freezeOutEnd = outputCursor + freezeDur
+                    rawSlices += TimelineSegmentSlice(
+                        sourceStartMs = ff.atMs,
+                        sourceEndMs = ff.atMs,
+                        speed = 1.0f,
+                        outputStartMs = outputCursor,
+                        outputEndMs = freezeOutEnd,
+                        isFreezeFrame = true,
+                        freezeFrame = ff
+                    )
+                    outputCursor = freezeOutEnd
+                    emittedFreezeIds += ff.id
+                    subCursor = ff.atMs
+                }
+                if (segEnd - subCursor >= 30L) {
+                    val outDur = ((segEnd - subCursor) / speed).roundToLong().coerceAtLeast(30L)
+                    val outEnd = outputCursor + outDur
+                    rawSlices += TimelineSegmentSlice(
+                        sourceStartMs = subCursor,
+                        sourceEndMs = segEnd,
+                        speed = speed,
+                        outputStartMs = outputCursor,
+                        outputEndMs = outEnd
+                    )
+                    outputCursor = outEnd
+                }
             }
         }
         return rawSlices
     }
+
+    fun findFreezeOutputWindow(freezeId: String): ResolvedInterval? {
+        val slice = buildPlaybackSlices().firstOrNull { it.isFreezeFrame && it.freezeFrame?.id == freezeId }
+            ?: return null
+        return ResolvedInterval(slice.outputStartMs, slice.outputEndMs)
+    }
+
+    fun pauseFreezeOutputWindows(slices: List<TimelineSegmentSlice> = buildPlaybackSlices()): List<ResolvedInterval> =
+        slices.filter {
+            it.isFreezeFrame && (it.freezeFrame?.audioMode ?: FreezeAudioMode.PAUSE_AUDIO) == FreezeAudioMode.PAUSE_AUDIO
+        }.map { ResolvedInterval(it.outputStartMs, it.outputEndMs) }
+
+    fun hasAnyBehindSubjectOverlay(): Boolean =
+        kineticTexts.any { it.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT } ||
+            textCallouts.any { it.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT } ||
+            imageOverlays.any { it.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT } ||
+            shapes.any { it.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT }
 
     fun computeOutputDurationMs(): Long = buildPlaybackSlices().lastOrNull()?.outputEndMs ?: 0L
 
@@ -1028,6 +1168,9 @@ data class VideoTimelineProject(
         val totalOut = slices.last().outputEndMs
         val clamped = outputMs.coerceIn(0L, max(0L, totalOut - 1L))
         val slice = slices.firstOrNull { clamped in it.outputStartMs until it.outputEndMs } ?: slices.last()
+        if (slice.isFreezeFrame) {
+            return slice.sourceStartMs.coerceIn(0L, maxSrc)
+        }
         val localOut = clamped - slice.outputStartMs
         val mapped = slice.sourceStartMs + (localOut * slice.speed).roundToLong()
         return mapped.coerceIn(0L, maxSrc)
@@ -1100,6 +1243,13 @@ data class VideoTimelineProject(
             .put("audioMix", audioMix.toJson())
             .put("autoReframe", autoReframe.toJson())
             .put("reframeKeyframes", JSONArray().apply { reframeKeyframes.forEach { put(it.toJson()) } })
+            .put("entityMemory", entityMemory.toJson())
+            .put("knownFaceBoxes", JSONArray().apply { knownFaceBoxes.forEach { put(it.toJson()) } })
+            .put("agentVersion", agentVersion)
+            .put("contentKind", contentKind.name)
+            .put("sceneModeSegments", JSONArray().apply { sceneModeSegments.forEach { put(it.toJson()) } })
+            .put("freezeFrames", JSONArray().apply { freezeFrames.forEach { put(it.toJson()) } })
+            .put("spotlights", JSONArray().apply { spotlights.forEach { put(it.toJson()) } })
             .put("lastRenderedPath", lastRenderedPath ?: JSONObject.NULL)
             .put("lastRenderedAt", lastRenderedAt ?: JSONObject.NULL)
             .put("updatedAt", updatedAt)
@@ -1208,6 +1358,13 @@ data class VideoTimelineProject(
                 audioMix = AudioMixConfig.fromJson(root.optJSONObject("audioMix")),
                 autoReframe = AutoReframeConfig.fromJson(root.optJSONObject("autoReframe")),
                 reframeKeyframes = ReframeKeyframe.parseList(root.optJSONArray("reframeKeyframes")),
+                entityMemory = VideoEntityMemory.fromJson(root.optJSONObject("entityMemory")),
+                knownFaceBoxes = TimedFaceBox.parseList(root.optJSONArray("knownFaceBoxes")),
+                agentVersion = root.optString("agentVersion", VIDEO_AGENT_VERSION).ifBlank { VIDEO_AGENT_VERSION },
+                contentKind = VideoContentKind.fromString(root.optString("contentKind", "AUTO")),
+                sceneModeSegments = SceneModeSegment.parseList(root.optJSONArray("sceneModeSegments")),
+                freezeFrames = FreezeFrameSegment.parseList(root.optJSONArray("freezeFrames")),
+                spotlights = SpotlightOverlayItem.parseList(root.optJSONArray("spotlights")),
                 lastRenderedPath = root.optString("lastRenderedPath", "").takeIf { it.isNotBlank() && it != "null" },
                 lastRenderedAt = if (root.isNull("lastRenderedAt")) null else root.optLong("lastRenderedAt", 0L).takeIf { it > 0L },
                 updatedAt = root.optLong("updatedAt", System.currentTimeMillis())
@@ -1481,5 +1638,10 @@ data class VideoWorkspaceSummary(
     val renderedOutputPath: String? = null,
     val latestPreviewFramePath: String? = null,
     val transcriptAvailable: Boolean = false,
-    val savedToGalleryPath: String? = null
+    val savedToGalleryPath: String? = null,
+    val agentVersion: String = VIDEO_AGENT_VERSION,
+    val contentKind: VideoContentKind = VideoContentKind.AUTO,
+    val sceneModeSegmentsCount: Int = 0,
+    val freezeFramesCount: Int = 0,
+    val spotlightsCount: Int = 0
 )

@@ -200,17 +200,36 @@ class VideoRenderEngine(
         val charts: List<ResolvedChart>,
         val shapes: List<ResolvedShape>,
         val kineticTexts: List<ResolvedKineticText>,
+        val spotlights: List<ResolvedSpotlight>,
         val sfxCues: List<Pair<Long, SfxCueItem>>,
         val subtitleStyle: SubtitleStylePreset,
         val progressBar: ProgressBarConfig,
+        val slices: List<TimelineSegmentSlice> = emptyList(),
+        val sourceDurationMs: Long = 0L,
+        val colorGrade: ColorGradeSpec = ColorGradeSpec(),
+        val autoReframe: AutoReframeConfig = AutoReframeConfig(),
+        val reframeKeyframes: List<ReframeKeyframe> = emptyList(),
+        val pauseFreezeWindows: List<ResolvedInterval> = emptyList(),
         val imageCache: OverlayBitmapCache = OverlayBitmapCache(maxEntries = 4),
-        val transitionSnapshotCache: VideoTransitionSnapshotCache = VideoTransitionSnapshotCache()
+        val transitionSnapshotCache: VideoTransitionSnapshotCache = VideoTransitionSnapshotCache(),
+        val subjectSegmenter: VideoSubjectSegmentationEngine? = null
     ) {
         fun release() {
             imageCache.recycleAll()
             transitionSnapshotCache.release()
+            subjectSegmenter?.release()
         }
     }
+
+    data class ResolvedSpotlight(
+        val startMs: Long,
+        val endMs: Long,
+        val targetRect: NormalizedFaceBox,
+        val dimAlpha: Float,
+        val cornerRadiusFraction: Float,
+        val pulseBorder: Boolean,
+        val borderHex: String
+    )
 
     private fun buildResolvedBundle(project: VideoTimelineProject): ResolvedOverlayBundle {
         val (outW, outH) = project.resolveOutputDimensions()
@@ -285,6 +304,33 @@ class VideoRenderEngine(
                 ?: return@mapNotNull null
             ResolvedKineticText(item, interval.startMs, interval.endMs)
         }
+        val explicitSpotlights = project.spotlights.mapNotNull { sp ->
+            val interval = project.resolveInterval(sp.startMs, sp.endMs, sp.anchorSpace, slices)
+                ?: return@mapNotNull null
+            ResolvedSpotlight(
+                startMs = interval.startMs,
+                endMs = interval.endMs,
+                targetRect = sp.targetRect,
+                dimAlpha = sp.dimAlpha,
+                cornerRadiusFraction = sp.cornerRadiusFraction,
+                pulseBorder = sp.pulseBorder,
+                borderHex = sp.borderHex
+            )
+        }
+        val freezeSpotlights = slices.mapNotNull { sl ->
+            val ff = sl.freezeFrame ?: return@mapNotNull null
+            val rect = ff.spotlightRect ?: return@mapNotNull null
+            ResolvedSpotlight(
+                startMs = sl.outputStartMs,
+                endMs = sl.outputEndMs,
+                targetRect = rect,
+                dimAlpha = ff.spotlightDimAlpha,
+                cornerRadiusFraction = ff.spotlightCornerRadiusFraction,
+                pulseBorder = true,
+                borderHex = "#FFD43B"
+            )
+        }
+        val spotlights = explicitSpotlights + freezeSpotlights
         val sfx = project.sfxCues.mapNotNull { cue ->
             val mapped = project.resolveInterval(
                 cue.startMs,
@@ -309,6 +355,14 @@ class VideoRenderEngine(
                 outputHeight = outH
             )
         }
+        val subjectSegmenter = if (srcClipFile != null && srcClipFile.exists() && project.hasAnyBehindSubjectOverlay()) {
+            VideoSubjectSegmentationEngine(
+                sourceVideoFile = srcClipFile,
+                targetWidth = outW,
+                targetHeight = outH,
+                rotationDegrees = project.sourceClip?.rotationDegrees ?: 0
+            )
+        } else null
         return ResolvedOverlayBundle(
             outputWidth = outW,
             outputHeight = outH,
@@ -324,10 +378,18 @@ class VideoRenderEngine(
             charts = charts,
             shapes = shapes,
             kineticTexts = kineticTexts,
+            spotlights = spotlights,
             sfxCues = sfx,
             subtitleStyle = project.subtitleStyle,
             progressBar = syncedProgressBar,
-            transitionSnapshotCache = snapshotCache
+            slices = slices,
+            sourceDurationMs = project.sourceClip?.durationMs ?: 0L,
+            colorGrade = project.colorGrade,
+            autoReframe = project.autoReframe,
+            reframeKeyframes = project.reframeKeyframes,
+            pauseFreezeWindows = project.pauseFreezeOutputWindows(slices),
+            transitionSnapshotCache = snapshotCache,
+            subjectSegmenter = subjectSegmenter
         )
     }
 
@@ -350,7 +412,7 @@ class VideoRenderEngine(
 
             val clampedOutMs = outputTimestampMs.coerceIn(0L, slices.last().outputEndMs.coerceAtLeast(1L) - 1L)
             val slice = slices.firstOrNull { clampedOutMs in it.outputStartMs until it.outputEndMs } ?: slices.last()
-            val localOutMs = clampedOutMs - slice.outputStartMs
+            val localOutMs = if (slice.isFreezeFrame) 0L else (clampedOutMs - slice.outputStartMs)
             val sourceMs = (slice.sourceStartMs + (localOutMs * slice.speed).roundToLong())
                 .coerceIn(0L, clip.durationMs.coerceAtLeast(1L))
 
@@ -383,10 +445,7 @@ class VideoRenderEngine(
                     centerXFraction = focalX,
                     centerYFraction = focalY
                 )
-                val activeCam = bundle.cameraMoves.lastOrNull { clampedOutMs in it.startMs..it.endMs }
-                val camPose = activeCam?.let {
-                    evaluateCameraMoveAt(it.item, clampedOutMs, it.startMs, it.endMs)
-                }
+                val camPose = resolveActiveCameraPose(clampedOutMs, bundle)
                 val matrix = Matrix().apply {
                     setScale(crop.canvasScale, crop.canvasScale)
                     postTranslate(crop.canvasDx, crop.canvasDy)
@@ -482,16 +541,9 @@ class VideoRenderEngine(
 
             // Share a single ping-pong bitmap overlay buffer across slices when possible
             val sharedPool = PingPongBitmapPool(bundle.outputWidth, bundle.outputHeight)
+            val tempFreezeFiles = mutableListOf<File>()
             try {
-                val finalVideoItems = slices.map { slice ->
-                    val clipConfig = MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(slice.sourceStartMs)
-                        .setEndPositionMs(slice.sourceEndMs)
-                        .build()
-                    val mediaItem = MediaItem.Builder()
-                        .setUri(Uri.fromFile(srcFile))
-                        .setClippingConfiguration(clipConfig)
-                        .build()
+                val finalVideoItems = slices.mapIndexed { sliceIdx, slice ->
                     val itemOverlay = TimelineCompositeBitmapOverlay(
                         bundle = bundle,
                         typeface = typeface,
@@ -499,7 +551,25 @@ class VideoRenderEngine(
                         baseOffsetMs = slice.outputStartMs
                     )
                     val sliceEffects = mutableListOf<Effect>()
-                    if (abs(slice.speed - 1.0f) > 0.01f) {
+                    val mediaItem = if (slice.isFreezeFrame) {
+                        val freezePng = File(tempDir, "freeze_${ts}_${sliceIdx}.png")
+                        extractFreezeFramePng(srcFile, slice.sourceStartMs, freezePng)
+                        tempFreezeFiles += freezePng
+                        MediaItem.Builder()
+                            .setUri(Uri.fromFile(freezePng))
+                            .setImageDurationMs(slice.outputDurationMs.coerceAtLeast(450L))
+                            .build()
+                    } else {
+                        val clipConfig = MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(slice.sourceStartMs)
+                            .setEndPositionMs(slice.sourceEndMs)
+                            .build()
+                        MediaItem.Builder()
+                            .setUri(Uri.fromFile(srcFile))
+                            .setClippingConfiguration(clipConfig)
+                            .build()
+                    }
+                    if (!slice.isFreezeFrame && abs(slice.speed - 1.0f) > 0.01f) {
                         sliceEffects += SpeedChangeEffect(slice.speed)
                     }
                     sliceEffects.addAll(colorEffects)
@@ -512,12 +582,13 @@ class VideoRenderEngine(
                     ) {
                         val sliceSrcStartMs = slice.sourceStartMs
                         val sliceSpeed = slice.speed
+                        val isHold = slice.isFreezeFrame
                         val reframeFrames = project.reframeKeyframes
                         val reframeCfg = project.autoReframe
                         val outW = bundle.outputWidth
                         val outH = bundle.outputHeight
                         sliceEffects += MatrixTransformation { presentationTimeUs ->
-                            val localMs = (presentationTimeUs / 1000L).coerceAtLeast(0L)
+                            val localMs = if (isHold) 0L else (presentationTimeUs / 1000L).coerceAtLeast(0L)
                             val sourceMs = sliceSrcStartMs + (localMs * sliceSpeed).roundToLong()
                             val (fx, fy) = VideoAutoReframeSolver.evaluateCenterAt(reframeFrames, reframeCfg, sourceMs)
                             val crop = VideoAutoReframeSolver.computeCropTransform(dispW, dispH, outW, outH, fx, fy)
@@ -529,7 +600,19 @@ class VideoRenderEngine(
                         }
                     }
                     sliceEffects += presentation
-                    if (bundle.cameraMoves.isNotEmpty()) {
+                    // Optional smooth zoom-to-element during tutorial freeze frames (shared math with preview & overlays)
+                    val freezeZoomRect = slice.freezeFrame?.zoomToRect
+                    if (slice.isFreezeFrame && freezeZoomRect != null) {
+                        val fDur = slice.outputDurationMs.coerceAtLeast(450L)
+                        sliceEffects += MatrixTransformation { presentationTimeUs ->
+                            val localMs = (presentationTimeUs / 1000L).coerceAtLeast(0L)
+                            val pose = evaluateFreezeZoomPose(freezeZoomRect, localMs, fDur)
+                            Matrix().apply {
+                                postScale(pose.scale, pose.scale)
+                                postTranslate(pose.offsetXFraction * 2f, -pose.offsetYFraction * 2f)
+                            }
+                        }
+                    } else if (bundle.cameraMoves.isNotEmpty()) {
                         val sliceBaseMs = slice.outputStartMs
                         sliceEffects += MatrixTransformation { presentationTimeUs ->
                             val timelineMs = sliceBaseMs + (presentationTimeUs / 1000L)
@@ -568,6 +651,7 @@ class VideoRenderEngine(
                     onProgress(mapped, "Rendering MP4 (${(pct * 100).roundToInt()}%)...")
                 }
             } finally {
+                tempFreezeFiles.forEach { runCatching { it.delete() } }
                 sharedPool.recycle()
             }
 
@@ -823,15 +907,29 @@ class VideoRenderEngine(
             ms in (trn.atMs - half)..(trn.atMs + half)
         }
         val activeSubs = bundle.subtitles.filter { ms in it.startMs..it.endMs }
+        val activeSpotlights = bundle.spotlights.filter { ms in it.startMs..it.endMs }
 
+        val activeFreezeZoom = resolveActiveFreezeZoomPose(ms, bundle) != null
         val anyAnimating = activeVfx.isNotEmpty() ||
             activeCounters.isNotEmpty() ||
             activeCharts.isNotEmpty() ||
             activeShapes.isNotEmpty() ||
             activeKinetics.isNotEmpty() ||
             activeTransitions.isNotEmpty() ||
-            activeImgs.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
-            activeCalls.any { it.item.keyframes.size > 1 || it.item.stampType != CalloutStateStamp.NONE || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
+            activeSpotlights.isNotEmpty() ||
+            activeFreezeZoom ||
+            activeImgs.any { it.item.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT || it.item.kenBurnsEnabled || it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
+            activeCalls.any {
+                it.item.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT ||
+                    it.item.stopMotionBoil ||
+                    it.item.frameStyle == CalloutFrameStyle.TORN_PAPER_NOTE ||
+                    it.item.frameStyle == CalloutFrameStyle.LIQUID_GLASS_HERO ||
+                    it.item.frameStyle == CalloutFrameStyle.WAVEFORM_QUOTE ||
+                    it.item.frameStyle == CalloutFrameStyle.NEWS_TICKER ||
+                    it.item.keyframes.size > 1 ||
+                    it.item.stampType != CalloutStateStamp.NONE ||
+                    graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation)
+            } ||
             activeIcons.any { it.item.keyframes.size > 1 || graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) } ||
             activeSubs.any { graphicsRenderer.isAnimatingAt(ms, it.startMs, it.endMs, it.item.animation) }
 
@@ -848,6 +946,7 @@ class VideoRenderEngine(
             activeCalls.forEach { append('c').append(it.item.id).append(',') }
             activeShapes.forEach { append('d').append(it.item.id).append(',') }
             activeKinetics.forEach { append('k').append(it.item.id).append(',') }
+            activeSpotlights.forEach { append('p').append(it.startMs).append(',') }
             activeVfx.forEach { append('x').append(it.item.id).append(',') }
             activeCounters.forEach { append('n').append(it.item.id).append(',') }
             activeTransitions.forEach { append('t').append(it.item.id).append(',') }
@@ -856,6 +955,51 @@ class VideoRenderEngine(
                 append('s').append(sub.item.id).append(':').append(wordIdx).append(',')
             }
         }
+    }
+
+    private fun extractFreezeFramePng(srcFile: File, atMs: Long, dstPng: File) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(srcFile.absolutePath)
+            val bmp = retriever.getFrameAtTime(atMs.coerceAtLeast(0L) * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+                ?: retriever.getFrameAtTime(atMs.coerceAtLeast(0L) * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: error("Could not extract freeze frame at ${atMs}ms")
+            try {
+                dstPng.outputStream().use { out ->
+                    bmp.compress(Bitmap.CompressFormat.PNG, 95, out)
+                }
+            } finally {
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun resolveActiveFreezeZoomPose(timelineMs: Long, bundle: ResolvedOverlayBundle): CameraPose? {
+        val slice = bundle.slices.firstOrNull { timelineMs in it.outputStartMs until it.outputEndMs } ?: return null
+        val rect = slice.freezeFrame?.zoomToRect ?: return null
+        if (!slice.isFreezeFrame) return null
+        return evaluateFreezeZoomPose(rect, timelineMs - slice.outputStartMs, slice.outputDurationMs)
+    }
+
+    private fun resolveActiveCameraPose(timelineMs: Long, bundle: ResolvedOverlayBundle): CameraPose? {
+        resolveActiveFreezeZoomPose(timelineMs, bundle)?.let { return it }
+        val activeCam = bundle.cameraMoves.lastOrNull { timelineMs in it.startMs..it.endMs } ?: return null
+        return evaluateCameraMoveAt(activeCam.item, timelineMs, activeCam.startMs, activeCam.endMs)
+    }
+
+    private fun mapBundleOutputMsToSourceMs(outputMs: Long, bundle: ResolvedOverlayBundle): Long? {
+        val slices = bundle.slices
+        if (slices.isEmpty()) return null
+        val totalOut = slices.last().outputEndMs
+        val clamped = outputMs.coerceIn(0L, max(0L, totalOut - 1L))
+        val slice = slices.firstOrNull { clamped in it.outputStartMs until it.outputEndMs } ?: slices.last()
+        if (slice.isFreezeFrame) {
+            return if (bundle.sourceDurationMs > 0L) slice.sourceStartMs.coerceIn(0L, bundle.sourceDurationMs) else slice.sourceStartMs.coerceAtLeast(0L)
+        }
+        val mapped = slice.sourceStartMs + ((clamped - slice.outputStartMs) * slice.speed).roundToLong()
+        return if (bundle.sourceDurationMs > 0L) mapped.coerceIn(0L, bundle.sourceDurationMs) else mapped.coerceAtLeast(0L)
     }
 
     private fun drawOverlaysOntoCanvas(
@@ -867,69 +1011,126 @@ class VideoRenderEngine(
         val w = bundle.outputWidth.toFloat()
         val h = bundle.outputHeight.toFloat()
 
-        // 0. Background / atmospheric VFX drawn beneath foreground graphics
-        val bgVfxTypes = setOf(
-            VfxEffectType.VIGNETTE_PULSE,
-            VfxEffectType.FILM_GRAIN,
-            VfxEffectType.CINEMA_LETTERBOX,
+        // 0. Background / atmospheric VFX drawn beneath behind-subject text & foreground cutout
+        val behindCutoutVfxTypes = setOf(
             VfxEffectType.SCANLINE_HUD,
             VfxEffectType.EMBERS_RISE,
             VfxEffectType.LIGHT_LEAK_WARM,
             VfxEffectType.RAIN_STREAKS,
-            VfxEffectType.SPOTLIGHT_DIM
+            VfxEffectType.SPOTLIGHT_DIM,
+            VfxEffectType.RADIAL_BLUR_FOCUS
+        )
+        // Frame-level film/mask VFX drawn ABOVE the cutout so the speaker never pokes over letterbox bars
+        val topFrameVfxTypes = setOf(
+            VfxEffectType.CINEMA_LETTERBOX,
+            VfxEffectType.VIGNETTE_PULSE,
+            VfxEffectType.FILM_GRAIN,
+            VfxEffectType.FILM_SCRATCH_DUST
         )
         for (vfx in bundle.vfxOverlays) {
             if (timelineMs !in vfx.startMs..vfx.endMs) continue
-            if (vfx.item.effectType in bgVfxTypes) {
+            if (vfx.item.effectType in behindCutoutVfxTypes) {
                 graphicsRenderer.drawVfxOverlay(canvas, w, h, vfx.item, timelineMs, vfx.startMs, vfx.endMs)
             }
         }
 
-        // 1. Image Overlays (decoded lazily via bounded LRU cache + motion keyframes)
-        for (img in bundle.images) {
-            if (timelineMs !in img.startMs..img.endMs) continue
-            val progress01 = ((timelineMs - img.startMs).toFloat() / max(1L, img.endMs - img.startMs).toFloat()).coerceIn(0f, 1f)
-            val pose = interpolateKeyframes(
-                keyframes = img.item.keyframes,
-                progress01 = progress01,
-                baseX = img.item.xFraction,
-                baseY = img.item.yFraction,
-                baseScale = 1f,
-                baseRotation = img.item.rotationDegrees,
-                baseOpacity = img.item.opacity
-            )
-            val anim = graphicsRenderer.computeAnimationTransform(timelineMs, img.startMs, img.endMs, img.item.animation)
-            val targetW = w * img.item.widthFraction
-            val bmp = bundle.imageCache.getOrLoad(img.file, (targetW * pose.scale).roundToInt()) ?: continue
-            val aspect = bmp.height.toFloat() / bmp.width.coerceAtLeast(1).toFloat()
-            val targetH = targetW * aspect
-            val cx = w * pose.xFraction + anim.translateX * w
-            val cy = h * pose.yFraction + anim.translateY * h
-            val drawW = targetW * anim.scale * pose.scale
-            val drawH = targetH * anim.scale * pose.scale
+        // 0b. BEHIND_SUBJECT depth pass (drawn BEFORE the ML Kit foreground person cutout)
+        val hasBehindNow = bundle.images.any { timelineMs in it.startMs..it.endMs && it.item.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT } ||
+            bundle.callouts.any { timelineMs in it.startMs..it.endMs && it.item.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT } ||
+            bundle.shapes.any { timelineMs in it.startMs..it.endMs && it.item.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT } ||
+            bundle.kineticTexts.any { timelineMs in it.startMs..it.endMs && it.item.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT }
 
-            val dst = RectF(cx - drawW * 0.5f, cy - drawH * 0.5f, cx + drawW * 0.5f, cy + drawH * 0.5f)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                alpha = (pose.opacity * anim.alpha * 255f).roundToInt().coerceIn(0, 255)
+        val freezeZoomPose = resolveActiveFreezeZoomPose(timelineMs, bundle)
+
+        if (hasBehindNow) {
+            for (img in bundle.images) {
+                if (timelineMs !in img.startMs..img.endMs || img.item.depthLayer != OverlayDepthLayer.BEHIND_SUBJECT) continue
+                drawSingleImageOverlay(canvas, w, h, timelineMs, img, bundle)
             }
-            val radius = max(0f, min(drawW, drawH) * img.item.cornerRadiusFraction)
+            for (callout in bundle.callouts) {
+                if (timelineMs !in callout.startMs..callout.endMs || callout.item.depthLayer != OverlayDepthLayer.BEHIND_SUBJECT) continue
+                drawSingleCallout(canvas, w, h, timelineMs, callout, typeface)
+            }
+            for (shp in bundle.shapes) {
+                if (timelineMs !in shp.startMs..shp.endMs || shp.item.depthLayer != OverlayDepthLayer.BEHIND_SUBJECT) continue
+                VideoMotionGraphicsRenderer.drawAnimatedShape(canvas, w, h, shp.item, timelineMs, shp.startMs, shp.endMs)
+            }
+            for (kin in bundle.kineticTexts) {
+                if (timelineMs !in kin.startMs..kin.endMs || kin.item.depthLayer != OverlayDepthLayer.BEHIND_SUBJECT) continue
+                VideoMotionGraphicsRenderer.drawKineticText(canvas, w, h, kin.item, timelineMs, kin.startMs, kin.endMs, typeface)
+            }
+
+            // Composite smoothed ML Kit foreground person cutout synced to crop, auto-reframe, camera move & color grade
+            val segClient = bundle.subjectSegmenter
+            val srcMs = mapBundleOutputMsToSourceMs(timelineMs, bundle)
+            if (segClient != null && srcMs != null) {
+                val (focalX, focalY) = VideoAutoReframeSolver.evaluateCenterAt(
+                    keyframes = bundle.reframeKeyframes,
+                    config = bundle.autoReframe,
+                    timestampMs = srcMs
+                )
+                val cutout = segClient.getForegroundCutout(srcMs, focalX, focalY)
+                if (cutout != null && !cutout.isRecycled) {
+                    val cutoutPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    buildColorMatrix(bundle.colorGrade)?.let { cm ->
+                        cutoutPaint.colorFilter = ColorMatrixColorFilter(cm)
+                    }
+                    val activeCamPose = freezeZoomPose ?: resolveActiveCameraPose(timelineMs, bundle)
+                    canvas.save()
+                    if (activeCamPose != null) {
+                        val cx = w * 0.5f
+                        val cy = h * 0.5f
+                        canvas.translate(activeCamPose.offsetXFraction * w, activeCamPose.offsetYFraction * h)
+                        if (abs(activeCamPose.rotationDegrees) > 0.05f) {
+                            canvas.rotate(activeCamPose.rotationDegrees, cx, cy)
+                        }
+                        canvas.scale(activeCamPose.scale, activeCamPose.scale, cx, cy)
+                    }
+                    canvas.drawBitmap(cutout, null, RectF(0f, 0f, w, h), cutoutPaint)
+                    canvas.restore()
+                }
+            }
+        }
+
+        // 0b2. Frame-level atmospheric masks (letterbox, vignette, grain, film dust) drawn above cutout
+        for (vfx in bundle.vfxOverlays) {
+            if (timelineMs !in vfx.startMs..vfx.endMs) continue
+            if (vfx.item.effectType in topFrameVfxTypes) {
+                graphicsRenderer.drawVfxOverlay(canvas, w, h, vfx.item, timelineMs, vfx.startMs, vfx.endMs)
+            }
+        }
+
+        // 0c. Spotlight cutout dim mask (locks transform to freeze zoomToRect so hole tracks button 1:1)
+        val hasSpotlightsNow = bundle.spotlights.any { timelineMs in it.startMs..it.endMs }
+        if (hasSpotlightsNow) {
             canvas.save()
-            if (abs(pose.rotationDegrees) > 0.1f) {
-                canvas.rotate(pose.rotationDegrees, cx, cy)
+            if (freezeZoomPose != null) {
+                canvas.translate(freezeZoomPose.offsetXFraction * w, freezeZoomPose.offsetYFraction * h)
+                canvas.scale(freezeZoomPose.scale, freezeZoomPose.scale, w * 0.5f, h * 0.5f)
             }
-            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb((80 * anim.alpha * pose.opacity).roundToInt().coerceIn(0, 255), 0, 0, 0)
+            for (spot in bundle.spotlights) {
+                if (timelineMs !in spot.startMs..spot.endMs) continue
+                VideoCore15EffectsRenderer.drawSpotlightCutout(
+                    canvas = canvas,
+                    w = w,
+                    h = h,
+                    targetRect = spot.targetRect,
+                    dimAlpha = spot.dimAlpha,
+                    cornerRadiusFraction = spot.cornerRadiusFraction,
+                    pulseBorder = spot.pulseBorder,
+                    borderHex = spot.borderHex,
+                    timelineMs = timelineMs,
+                    startMs = spot.startMs,
+                    endMs = spot.endMs
+                )
             }
-            canvas.drawRoundRect(
-                RectF(dst.left + 4f, dst.top + 6f, dst.right + 4f, dst.bottom + 6f),
-                radius, radius, shadowPaint
-            )
-            if (radius > 1f) {
-                val clipPath = Path().apply { addRoundRect(dst, radius, radius, Path.Direction.CW) }
-                canvas.clipPath(clipPath)
-            }
-            canvas.drawBitmap(bmp, null, dst, paint)
             canvas.restore()
+        }
+
+        // 1. Foreground Image Overlays (decoded lazily via bounded LRU cache + motion keyframes)
+        for (img in bundle.images) {
+            if (timelineMs !in img.startMs..img.endMs || img.item.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT) continue
+            drawSingleImageOverlay(canvas, w, h, timelineMs, img, bundle)
         }
 
         // 2. Standalone Bundled Vector Icons (with optional motion keyframes)
@@ -994,45 +1195,33 @@ class VideoRenderEngine(
             )
         }
 
-        // 3. Modern Animated Graphic Callout Frames (with optional motion keyframes & choreographed stamps)
+        // 3. Modern Animated Graphic Callout Frames (foreground)
         for (callout in bundle.callouts) {
-            if (timelineMs !in callout.startMs..callout.endMs) continue
-            val progress01 = ((timelineMs - callout.startMs).toFloat() / max(1L, callout.endMs - callout.startMs).toFloat()).coerceIn(0f, 1f)
-            val pose = interpolateKeyframes(
-                keyframes = callout.item.keyframes,
-                progress01 = progress01,
-                baseX = callout.item.xFraction,
-                baseY = callout.item.yFraction,
-                baseScale = callout.item.scale,
-                baseRotation = 0f,
-                baseOpacity = 1f
-            )
-            val effectiveCallout = if (callout.item.keyframes.isNotEmpty()) {
-                callout.item.copy(
-                    xFraction = pose.xFraction,
-                    yFraction = pose.yFraction,
-                    scale = pose.scale.coerceIn(0.4f, 2.2f)
-                )
-            } else callout.item
-            val baseAnim = graphicsRenderer.computeAnimationTransform(timelineMs, callout.startMs, callout.endMs, callout.item.animation)
-            val finalAnim = if (callout.item.keyframes.isNotEmpty()) {
-                baseAnim.copy(alpha = (baseAnim.alpha * pose.opacity).coerceIn(0f, 1f))
-            } else baseAnim
-            graphicsRenderer.drawTextCallout(canvas, w, h, effectiveCallout, typeface, finalAnim, timelineMs)
+            if (timelineMs !in callout.startMs..callout.endMs || callout.item.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT) continue
+            drawSingleCallout(canvas, w, h, timelineMs, callout, typeface)
         }
 
-        // 3a. PathMeasure Draw-On Animated Shapes, Arrows, Circles, Checkmarks & X Cross-Outs
-        for (shp in bundle.shapes) {
-            if (timelineMs !in shp.startMs..shp.endMs) continue
-            VideoMotionGraphicsRenderer.drawAnimatedShape(
-                canvas = canvas,
-                w = w,
-                h = h,
-                shape = shp.item,
-                timelineMs = timelineMs,
-                resolvedStartMs = shp.startMs,
-                resolvedEndMs = shp.endMs
-            )
+        // 3a. PathMeasure Draw-On Animated Shapes, Arrows, Ripples & Cursor Pointers (locked to freeze zoomToRect)
+        val hasFgShapesNow = bundle.shapes.any { timelineMs in it.startMs..it.endMs && it.item.depthLayer != OverlayDepthLayer.BEHIND_SUBJECT }
+        if (hasFgShapesNow) {
+            canvas.save()
+            if (freezeZoomPose != null) {
+                canvas.translate(freezeZoomPose.offsetXFraction * w, freezeZoomPose.offsetYFraction * h)
+                canvas.scale(freezeZoomPose.scale, freezeZoomPose.scale, w * 0.5f, h * 0.5f)
+            }
+            for (shp in bundle.shapes) {
+                if (timelineMs !in shp.startMs..shp.endMs || shp.item.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT) continue
+                VideoMotionGraphicsRenderer.drawAnimatedShape(
+                    canvas = canvas,
+                    w = w,
+                    h = h,
+                    shape = shp.item,
+                    timelineMs = timelineMs,
+                    resolvedStartMs = shp.startMs,
+                    resolvedEndMs = shp.endMs
+                )
+            }
+            canvas.restore()
         }
 
         // 3b. Animated Counters (e.g. "0 -> 95%", "$0 -> $499")
@@ -1054,9 +1243,9 @@ class VideoRenderEngine(
             )
         }
 
-        // 3c. True Kinetic Word-by-Word Typography
+        // 3c. True Kinetic Word-by-Word & Paper Cutout Typography (foreground)
         for (kin in bundle.kineticTexts) {
-            if (timelineMs !in kin.startMs..kin.endMs) continue
+            if (timelineMs !in kin.startMs..kin.endMs || kin.item.depthLayer == OverlayDepthLayer.BEHIND_SUBJECT) continue
             VideoMotionGraphicsRenderer.drawKineticText(
                 canvas = canvas,
                 w = w,
@@ -1069,26 +1258,29 @@ class VideoRenderEngine(
             )
         }
 
-        // 4. Animated RTL/LTR Subtitles with Word-by-Word Karaoke Highlight
-        for (sub in bundle.subtitles) {
-            if (timelineMs !in sub.startMs..sub.endMs) continue
-            graphicsRenderer.drawSubtitle(
-                canvas = canvas,
-                w = w,
-                h = h,
-                sub = sub.item,
-                defaultStyle = bundle.subtitleStyle,
-                typeface = typeface,
-                timelineMs = timelineMs,
-                resolvedStartMs = sub.startMs,
-                resolvedEndMs = sub.endMs
-            )
+        // 4. Animated RTL/LTR Subtitles (suppressed during PAUSE_AUDIO tutorial freezes when voice is silent)
+        val inPauseFreeze = bundle.pauseFreezeWindows.any { timelineMs in it.startMs until it.endMs }
+        if (!inPauseFreeze) {
+            for (sub in bundle.subtitles) {
+                if (timelineMs !in sub.startMs..sub.endMs) continue
+                graphicsRenderer.drawSubtitle(
+                    canvas = canvas,
+                    w = w,
+                    h = h,
+                    sub = sub.item,
+                    defaultStyle = bundle.subtitleStyle,
+                    typeface = typeface,
+                    timelineMs = timelineMs,
+                    resolvedStartMs = sub.startMs,
+                    resolvedEndMs = sub.endMs
+                )
+            }
         }
 
         // 5. Foreground Luminous Glints / Sparkles / Speed Lines / Confetti VFX
         for (vfx in bundle.vfxOverlays) {
             if (timelineMs !in vfx.startMs..vfx.endMs) continue
-            if (vfx.item.effectType !in bgVfxTypes) {
+            if (vfx.item.effectType !in behindCutoutVfxTypes && vfx.item.effectType !in topFrameVfxTypes) {
                 graphicsRenderer.drawVfxOverlay(canvas, w, h, vfx.item, timelineMs, vfx.startMs, vfx.endMs)
             }
         }
@@ -1115,5 +1307,127 @@ class VideoRenderEngine(
             val pct = (timelineMs.toFloat() / bundle.outputDurationMs.toFloat()).coerceIn(0f, 1f)
             graphicsRenderer.drawProgressBar(canvas, w, h, bundle.progressBar, pct)
         }
+    }
+
+    private fun drawSingleImageOverlay(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        timelineMs: Long,
+        img: ResolvedImageOverlay,
+        bundle: ResolvedOverlayBundle
+    ) {
+        val progress01 = ((timelineMs - img.startMs).toFloat() / max(1L, img.endMs - img.startMs).toFloat()).coerceIn(0f, 1f)
+        val pose = interpolateKeyframes(
+            keyframes = img.item.keyframes,
+            progress01 = progress01,
+            baseX = img.item.xFraction,
+            baseY = img.item.yFraction,
+            baseScale = 1f,
+            baseRotation = img.item.rotationDegrees,
+            baseOpacity = img.item.opacity
+        )
+        val anim = graphicsRenderer.computeAnimationTransform(timelineMs, img.startMs, img.endMs, img.item.animation)
+        val targetW = w * img.item.widthFraction
+        val kenBurnsScale = if (img.item.kenBurnsEnabled) 1f + 0.08f * progress01 else 1f
+        val bmp = bundle.imageCache.getOrLoad(img.file, (targetW * pose.scale * kenBurnsScale).roundToInt()) ?: return
+        val aspect = if (img.item.circleCrop) 1f else bmp.height.toFloat() / bmp.width.coerceAtLeast(1).toFloat()
+        val targetH = targetW * aspect
+        val cx = w * pose.xFraction + anim.translateX * w
+        val cy = h * pose.yFraction + anim.translateY * h
+        val drawW = targetW * anim.scale * pose.scale
+        val drawH = targetH * anim.scale * pose.scale
+
+        val dst = RectF(cx - drawW * 0.5f, cy - drawH * 0.5f, cx + drawW * 0.5f, cy + drawH * 0.5f)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            alpha = (pose.opacity * anim.alpha * 255f).roundToInt().coerceIn(0, 255)
+        }
+        val radius = if (img.item.circleCrop) min(drawW, drawH) * 0.5f else max(0f, min(drawW, drawH) * img.item.cornerRadiusFraction)
+        val borderW = if (img.item.borderHex.isNotBlank() && img.item.borderWidthFraction > 0f) {
+            max(2f, min(w, h) * img.item.borderWidthFraction)
+        } else 0f
+        val borderColor = if (borderW > 0f) {
+            runCatching { Color.parseColor(img.item.borderHex.trim()) }.getOrDefault(Color.WHITE)
+        } else Color.TRANSPARENT
+
+        canvas.save()
+        if (abs(pose.rotationDegrees) > 0.1f) canvas.rotate(pose.rotationDegrees, cx, cy)
+        if (img.item.shadowEnabled) {
+            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb((80 * anim.alpha * pose.opacity).roundToInt().coerceIn(0, 255), 0, 0, 0)
+            }
+            if (img.item.circleCrop) {
+                canvas.drawCircle(cx + 4f, cy + 6f, min(drawW, drawH) * 0.5f, shadowPaint)
+            } else {
+                canvas.drawRoundRect(RectF(dst.left + 4f, dst.top + 6f, dst.right + 4f, dst.bottom + 6f), radius, radius, shadowPaint)
+            }
+        }
+        canvas.save()
+        if (img.item.circleCrop) {
+            canvas.clipPath(Path().apply { addCircle(cx, cy, min(drawW, drawH) * 0.5f, Path.Direction.CW) })
+        } else if (radius > 1f) {
+            canvas.clipPath(Path().apply { addRoundRect(dst, radius, radius, Path.Direction.CW) })
+        }
+        if (img.item.kenBurnsEnabled) {
+            val driftX = (progress01 - 0.5f) * drawW * 0.04f
+            val kRect = RectF(
+                cx - drawW * 0.5f * kenBurnsScale + driftX,
+                cy - drawH * 0.5f * kenBurnsScale,
+                cx + drawW * 0.5f * kenBurnsScale + driftX,
+                cy + drawH * 0.5f * kenBurnsScale
+            )
+            canvas.drawBitmap(bmp, null, kRect, paint)
+        } else {
+            canvas.drawBitmap(bmp, null, dst, paint)
+        }
+        canvas.restore()
+        if (borderW > 0f) {
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = borderW
+                color = Color.argb(
+                    (pose.opacity * anim.alpha * 255f).roundToInt().coerceIn(0, 255),
+                    Color.red(borderColor), Color.green(borderColor), Color.blue(borderColor)
+                )
+            }
+            if (img.item.circleCrop) {
+                canvas.drawCircle(cx, cy, min(drawW, drawH) * 0.5f - borderW * 0.5f, borderPaint)
+            } else {
+                canvas.drawRoundRect(dst, radius, radius, borderPaint)
+            }
+        }
+        canvas.restore()
+    }
+
+    private fun drawSingleCallout(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        timelineMs: Long,
+        callout: ResolvedTextCallout,
+        typeface: Typeface
+    ) {
+        val progress01 = ((timelineMs - callout.startMs).toFloat() / max(1L, callout.endMs - callout.startMs).toFloat()).coerceIn(0f, 1f)
+        val pose = interpolateKeyframes(
+            keyframes = callout.item.keyframes,
+            progress01 = progress01,
+            baseX = callout.item.xFraction,
+            baseY = callout.item.yFraction,
+            baseScale = callout.item.scale,
+            baseRotation = 0f,
+            baseOpacity = 1f
+        )
+        val effectiveCallout = if (callout.item.keyframes.isNotEmpty()) {
+            callout.item.copy(
+                xFraction = pose.xFraction,
+                yFraction = pose.yFraction,
+                scale = pose.scale.coerceIn(0.4f, 2.2f)
+            )
+        } else callout.item
+        val baseAnim = graphicsRenderer.computeAnimationTransform(timelineMs, callout.startMs, callout.endMs, callout.item.animation)
+        val finalAnim = if (callout.item.keyframes.isNotEmpty()) {
+            baseAnim.copy(alpha = (baseAnim.alpha * pose.opacity).coerceIn(0f, 1f))
+        } else baseAnim
+        graphicsRenderer.drawTextCallout(canvas, w, h, effectiveCallout, typeface, finalAnim, timelineMs)
     }
 }

@@ -78,6 +78,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import com.example.videoagent.VIDEO_AGENT_VERSION
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -2909,7 +2910,7 @@ internal fun VideoAgentSettingsSubpage(
                 SettingsIconBadge(icon = Icons.Default.MovieCreation, tint = MaterialTheme.colorScheme.primary)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = strings.settingsVideoAgentTitle,
+                        text = "${strings.settingsVideoAgentTitle} • $VIDEO_AGENT_VERSION",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )

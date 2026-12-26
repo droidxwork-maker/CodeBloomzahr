@@ -27,6 +27,8 @@ import com.example.videoagent.ColorFilterPreset
 import com.example.videoagent.CutRange
 import com.example.videoagent.DrawOnShapeItem
 import com.example.videoagent.DrawOnShapeType
+import com.example.videoagent.FreezeAudioMode
+import com.example.videoagent.FreezeFrameSegment
 import com.example.videoagent.GridFrameTileHint
 import com.example.videoagent.KineticTextItem
 import com.example.videoagent.KineticTextMode
@@ -34,18 +36,22 @@ import com.example.videoagent.IconBackdropShape
 import com.example.videoagent.IconOverlayItem
 import com.example.videoagent.ImageOverlayItem
 import com.example.videoagent.OfflineAssetType
+import com.example.videoagent.OverlayDepthLayer
 import com.example.videoagent.OverlayKeyframe
 import com.example.videoagent.PoseFrameAnalysis
 import com.example.videoagent.ProgressBarConfig
 import com.example.videoagent.ReframeKeyframe
+import com.example.videoagent.SceneModeSegment
 import com.example.videoagent.SfxCueItem
 import com.example.videoagent.SfxType
 import com.example.videoagent.SpeedSegment
+import com.example.videoagent.SpotlightOverlayItem
 import com.example.videoagent.SubtitleSegment
 import com.example.videoagent.SubtitleStylePreset
 import com.example.videoagent.SubtitleTimingHelpers
 import com.example.videoagent.SubtitleWordTiming
 import com.example.videoagent.TextCalloutItem
+import com.example.videoagent.TimedFaceBox
 import com.example.videoagent.TimelineAnchorSpace
 import com.example.videoagent.TransitionBackdropStyle
 import com.example.videoagent.TransitionCueItem
@@ -53,12 +59,14 @@ import com.example.videoagent.TransitionMood
 import com.example.videoagent.TransitionType
 import com.example.videoagent.VfxEffectType
 import com.example.videoagent.VfxOverlayItem
+import com.example.videoagent.VIDEO_AGENT_VERSION
 import com.example.videoagent.VideoAgentProjectManager
 import com.example.videoagent.VideoAnalysisEngine
 import com.example.videoagent.VideoAudioSignalHelpers
 import com.example.videoagent.VideoAutoReframeSolver
 import com.example.videoagent.VideoColorHarmony
 import com.example.videoagent.VideoColorThemePreset
+import com.example.videoagent.VideoContentKind
 import com.example.videoagent.VideoEditMacros
 import com.example.videoagent.VideoEditingPlaybookRepository
 import com.example.videoagent.VideoRenderEngine
@@ -220,6 +228,19 @@ fun buildVideoAgentTools(
                 .put("camera_moves_count", project.cameraMoves.size)
                 .put("transitions_count", project.transitions.size)
                 .put("counters_count", project.counters.size)
+                .put("charts_count", project.charts.size)
+                .put("shapes_count", project.shapes.size)
+                .put("kinetic_texts_count", project.kineticTexts.size)
+                .put("entity_memory", project.entityMemory.toJson())
+                .put("agent_version", VIDEO_AGENT_VERSION)
+                .put("content_kind", project.contentKind.name)
+                .put("scene_mode_segments", JSONArray().apply {
+                    project.sceneModeSegments.forEach { put(it.toJson()) }
+                })
+                .put("freeze_frames_count", project.freezeFrames.size)
+                .put("spotlights_count", project.spotlights.size)
+                .put("has_behind_subject_overlay", project.hasAnyBehindSubjectOverlay())
+                .put("known_face_boxes_count", project.knownFaceBoxes.size)
                 .put("quality_issues", JSONArray().apply {
                     VideoTimelineQualityChecks.auditTimeline(project).forEach { put(it.toJson()) }
                 })
@@ -238,8 +259,23 @@ fun buildVideoAgentTools(
                     }
                 }
                 val peaksArr = JSONArray().apply { audioSummary.peakMomentsMs.forEach { put(it) } }
+                val beatsArr = JSONArray().apply { audioSummary.beatMomentsMs.forEach { put(it) } }
+                val energyArr = JSONArray().apply {
+                    audioSummary.energySegments.forEach { seg ->
+                        put(
+                            JSONObject()
+                                .put("start_ms", seg.startMs)
+                                .put("end_ms", seg.endMs)
+                                .put("average_rms", seg.averageRms.toDouble())
+                                .put("level", seg.level)
+                        )
+                    }
+                }
                 out.put("silence_intervals", silArr)
                 out.put("audio_peak_moments_ms", peaksArr)
+                out.put("estimated_bpm", audioSummary.estimatedBpm)
+                out.put("beat_moments_ms", beatsArr)
+                out.put("energy_segments", energyArr)
             }
 
             return ToolExecutionOutput(
@@ -414,13 +450,27 @@ fun buildVideoAgentTools(
             val applyAutoReframe = args.optBoolean("apply_auto_reframe", false)
             val analyses = analysisEngine.analyzeScenesWithMlKit(srcFile, samples)
             val reframeKeyframes = VideoAutoReframeSolver.buildKeyframesFromScenes(analyses)
-            if (applyAutoReframe && reframeKeyframes.isNotEmpty()) {
-                val updated = project.copy(
-                    autoReframe = project.autoReframe.copy(enabled = true),
-                    reframeKeyframes = reframeKeyframes
-                )
-                projectManager.saveProject(updated)
+            // Persist coarse face boxes on the timeline so quality audits catch FACE_OVERLAP reliably
+            val halfSpanMs = ((clip.durationMs / max(1, analyses.size)) / 2L).coerceAtLeast(450L)
+            val detectedFaceWindows = analyses.flatMap { kf ->
+                kf.faces.map { box ->
+                    TimedFaceBox(
+                        startMs = (kf.timestampMs - halfSpanMs).coerceAtLeast(0L),
+                        endMs = (kf.timestampMs + halfSpanMs).coerceAtMost(clip.durationMs.coerceAtLeast(kf.timestampMs + 250L)),
+                        box = box
+                    )
+                }
             }
+            val updatedSceneProject = if (applyAutoReframe && reframeKeyframes.isNotEmpty()) {
+                project.copy(
+                    autoReframe = project.autoReframe.copy(enabled = true),
+                    reframeKeyframes = reframeKeyframes,
+                    knownFaceBoxes = detectedFaceWindows
+                )
+            } else {
+                project.copy(knownFaceBoxes = detectedFaceWindows)
+            }
+            projectManager.saveProject(updatedSceneProject)
 
             val keyframesJson = JSONArray().apply {
                 analyses.forEach { kf ->
@@ -542,8 +592,13 @@ fun buildVideoAgentTools(
             executionType = ToolExecutionType.LOCAL_NATIVE,
             inputSchema = vidSchema(
                 mapOf(
-                    "action" to vidStr("'list' to browse available playbooks, or 'read' to load a playbook's markdown guide."),
-                    "playbook_id" to vidStr("Playbook ID when action='read' (e.g., 'tech_comparison', 'gaming_review', 'tutorial_explainer', 'viral_reels_shorts', 'storytelling_podcast').")
+                    "action" to vidStr("'list' to browse all 27 playbooks, 'recommend' to score & pick conflict-free playbooks for the video, or 'read' to load a playbook's markdown guide."),
+                    "playbook_id" to vidStr("Playbook ID when action='read' (e.g., 'depth_layer_editorial', 'tutorial_freeze_frame_mastery', 'celebrity_biography_interview', 'screen_record_app_walkthrough', 'multi_speaker_podcast', 'fact_check_news_analysis')."),
+                    "query" to vidStr("Transcript snippet or user prompt when action='recommend'."),
+                    "detected_people_count" to vidInt("Optional detected people count for action='recommend'."),
+                    "has_charts_or_numbers" to vidBool("Optional hint if transcript discusses metrics/prices/charts for action='recommend'."),
+                    "has_code_or_screen" to vidBool("Optional hint if footage shows code/app UI/screen recording for action='recommend'."),
+                    "max_results" to vidInt("Max recommendations to return (1..8, default 4).")
                 )
             ),
             riskLevel = RiskLevel.READ_ONLY,
@@ -569,6 +624,53 @@ fun buildVideoAgentTools(
                     summaryForModel = out.toString()
                 )
             }
+            if (action == "recommend") {
+                val convId = context.conversationId
+                val project = if (convId.isNotBlank()) runCatching { projectManager.loadOrCreateProject(convId) }.getOrNull() else null
+                val transcript = if (convId.isNotBlank()) runCatching { projectManager.loadTranscript(convId)?.fullText.orEmpty() }.getOrDefault("") else ""
+                val query = args.optString("query", "").trim().ifBlank { transcript }
+                val peopleCount = if (args.has("detected_people_count")) {
+                    args.optInt("detected_people_count", 0)
+                } else {
+                    project?.entityMemory?.confidentPeople()?.size ?: 0
+                }
+                val hasNumbers = args.optBoolean("has_charts_or_numbers", query.contains(Regex("\\d+%|\\$|€|تومان|دلار|درصد")))
+                val hasScreen = args.optBoolean("has_code_or_screen", query.contains(Regex("(?i)code|api|app|screen|button|کد|اپلیکیشن|اسکرین")))
+                val maxResults = args.optInt("max_results", 4).coerceIn(1, 8)
+                val ranked = repo.recommendPlaybooks(
+                    queryOrTranscript = query,
+                    detectedPeopleCount = peopleCount,
+                    hasChartsOrNumbers = hasNumbers,
+                    hasCodeOrScreen = hasScreen,
+                    maxResults = maxResults
+                )
+                val out = JSONObject()
+                    .put("count", ranked.size)
+                    .put("recommendations", JSONArray().apply {
+                        ranked.forEach { sp ->
+                            put(
+                                JSONObject()
+                                    .put("id", sp.entry.id)
+                                    .put("title", sp.entry.title)
+                                    .put("score", sp.score)
+                                    .put("category", sp.entry.category)
+                                    .put("recommended_theme", sp.entry.recommendedTheme)
+                                    .put("recommended_pacing", sp.entry.recommendedPacing)
+                                    .put("matched_triggers", JSONArray(sp.matchedTriggers))
+                                    .put("pairs_with", JSONArray(sp.entry.pairsWith))
+                                    .put("best_for", sp.entry.bestFor)
+                            )
+                        }
+                    })
+                return ToolExecutionOutput(
+                    callId = context.executionId,
+                    executionId = context.executionId,
+                    success = true,
+                    structuredJson = out,
+                    summaryForUser = "Recommended ${ranked.size} playbook(s): ${ranked.joinToString(", ") { it.entry.id }}",
+                    summaryForModel = out.toString()
+                )
+            }
             val list = repo.listPlaybooks()
             val out = JSONObject()
                 .put("count", list.size)
@@ -578,6 +680,12 @@ fun buildVideoAgentTools(
                             JSONObject()
                                 .put("id", pb.id)
                                 .put("title", pb.title)
+                                .put("category", pb.category)
+                                .put("priority", pb.priority)
+                                .put("recommended_theme", pb.recommendedTheme)
+                                .put("recommended_pacing", pb.recommendedPacing)
+                                .put("pairs_with", JSONArray(pb.pairsWith))
+                                .put("avoid_with", JSONArray(pb.avoidWith))
                                 .put("best_for", pb.bestFor)
                                 .put("triggers", JSONArray(pb.triggers))
                         )
@@ -607,9 +715,9 @@ fun buildVideoAgentTools(
             timeoutMs = 120_000L,
             inputSchema = vidSchema(
                 mapOf(
-                    "mode" to vidStr("'VIDEO_WINDOW' (default) to analyze source video frames across start_ms..end_ms, 'PREVIEW' to QA a single rendered composite preview frame at timestamp_ms, or 'BATCH_PREVIEW_QA' to pack up to 4 rendered preview frames from timestamps_ms onto one QA contact sheet."),
-                    "start_ms" to vidInt("Window start in source ms for VIDEO_WINDOW mode."),
-                    "end_ms" to vidInt("Window end in source ms for VIDEO_WINDOW mode."),
+                    "mode" to vidStr("'VIDEO_WINDOW' (default) to analyze source video frames across start_ms..end_ms, 'UI_TUTORIAL' to ground 2D screen-recording UI buttons/pre-tap freeze timestamps & hybrid scene modes, 'PREVIEW' to QA a single rendered composite preview frame at timestamp_ms, or 'BATCH_PREVIEW_QA' to pack up to 4 rendered preview frames from timestamps_ms onto one QA contact sheet."),
+                    "start_ms" to vidInt("Window start in source ms for VIDEO_WINDOW / UI_TUTORIAL mode."),
+                    "end_ms" to vidInt("Window end in source ms for VIDEO_WINDOW / UI_TUTORIAL mode."),
                     "frame_count" to vidInt("Number of tiles to pack in the contact strip (1..6, default 4)."),
                     "timestamp_ms" to vidInt("Output timestamp in ms when mode='PREVIEW'."),
                     "timestamps_ms" to vidArr("Array of 1..4 output timestamps in ms when mode='BATCH_PREVIEW_QA'.", JSONObject().put("type", "integer")),
@@ -741,7 +849,8 @@ fun buildVideoAgentTools(
                     userFocusQuestion = question,
                     transcriptContext = contextSnippet,
                     timestampsMs = timestampsUsed,
-                    mode = mode
+                    mode = mode,
+                    knownEntitiesContext = project.entityMemory.formatForPromptContext()
                 )
                 val res = repo.analyzeFrameGridImage(
                     imageFile = tmpGrid,
@@ -752,12 +861,53 @@ fun buildVideoAgentTools(
                     return vidFail(context, "Vision analysis failed: ${err.message}", err.message ?: "Vision API failed")
                 }
 
+                // Persist merged cross-window entity memory (famous faces, brands, emotions, text, lighting)
+                val winStart = timestampsUsed.minOrNull() ?: 0L
+                val winEnd = timestampsUsed.maxOrNull() ?: winStart
+                val mergedMemory = if ((mode == "VIDEO_WINDOW" || mode == "UI_TUTORIAL") && res.structuredJson != null) {
+                    val sJson = res.structuredJson
+                    val nextMemory = project.entityMemory.mergeFromVisionJson(sJson, winStart, winEnd)
+                    val parsedKind = VideoContentKind.fromString(sJson.optString("content_kind", "AUTO"))
+                    val nextKind = if (parsedKind != VideoContentKind.AUTO) parsedKind else project.contentKind
+                    val parsedSegments = SceneModeSegment.parseList(sJson.optJSONArray("scene_mode_segments"))
+                    val nextSegments = if (parsedSegments.isNotEmpty()) {
+                        (project.sceneModeSegments + parsedSegments)
+                            .distinctBy { "${it.startMs}_${it.endMs}_${it.mode.name}" }
+                            .sortedBy { it.startMs }
+                    } else project.sceneModeSegments
+                    projectManager.saveProject(
+                        project.copy(
+                            entityMemory = nextMemory,
+                            contentKind = nextKind,
+                            sceneModeSegments = nextSegments
+                        )
+                    )
+                    nextMemory
+                } else {
+                    project.entityMemory
+                }
+                val suggestedIntros = mergedMemory.peopleNeedingIntro(project.textCallouts)
+
                 val out = JSONObject()
                     .put("mode", mode)
                     .put("service", res.serviceName)
                     .put("model", res.modelId)
                     .put("timestamps_ms", JSONArray(timestampsUsed))
                     .put("analysis", res.structuredJson ?: JSONObject().put("raw_text", res.rawText))
+                    .put("entity_memory_summary", mergedMemory.toJson())
+                    .put("suggested_person_intro_cards", JSONArray().apply {
+                        suggestedIntros.forEach { p ->
+                            put(
+                                JSONObject()
+                                    .put("name", p.name)
+                                    .put("role", p.roleOrTitle)
+                                    .put("is_famous", p.isFamous)
+                                    .put("confidence", p.confidence.toDouble())
+                                    .put("start_ms", p.firstSeenMs)
+                                    .put("end_ms", p.firstSeenMs + 3400L)
+                            )
+                        }
+                    })
 
                 val worthy = res.structuredJson?.optBoolean("worthy_to_edit", true) ?: true
                 ToolExecutionOutput(
@@ -765,7 +915,7 @@ fun buildVideoAgentTools(
                     executionId = context.executionId,
                     success = true,
                     structuredJson = out,
-                    summaryForUser = "Vision analyzed ${timestampsUsed.size} frame(s) via ${res.serviceName} (worthy=$worthy)",
+                    summaryForUser = "Vision analyzed ${timestampsUsed.size} frame(s) via ${res.serviceName} (worthy=$worthy, people=${mergedMemory.recognizedPeople.size})",
                     summaryForModel = out.toString(),
                     evidenceJson = JSONObject().put("mode", mode).put("service", res.serviceName).put("model", res.modelId)
                 )
@@ -825,6 +975,9 @@ fun buildVideoAgentTools(
                     VideoColorThemePreset.entries.forEach {
                         put(JSONObject().put("id", it.name).put("label", it.label).put("accent_hex", it.accentHex).put("secondary_hex", it.secondaryHex).put("highlight_hex", it.highlightHex))
                     }
+                })
+                .put("color_filter_presets", JSONArray().apply {
+                    ColorFilterPreset.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
                 })
                 .put("camera_move_types", JSONArray().apply {
                     CameraMoveType.entries.forEach { put(JSONObject().put("id", it.name).put("label", it.label)) }
@@ -916,32 +1069,38 @@ fun buildVideoAgentTools(
                     "subtitle_y_fraction" to vidNum("Optional vertical center fraction for auto-filled subtitles (0.10..0.92, default 0.84)."),
                     "add_subtitles" to vidArr("Array of {start_ms, end_ms, text, highlight_word, y_fraction, font_scale, animation, accent_color_hex, highlight_color_hex, style_override, speaker_label, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_image_overlays" to vidBool("If true, removes existing image overlays before adding new ones."),
-                    "add_image_overlays" to vidArr("Array of {asset_id, start_ms, end_ms, x_fraction, y_fraction, width_fraction, opacity, rotation_degrees, corner_radius_fraction, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
+                    "add_image_overlays" to vidArr("Array of {asset_id, start_ms, end_ms, x_fraction, y_fraction, width_fraction, opacity, rotation_degrees, corner_radius_fraction, border_hex, border_width_fraction(0..0.05), circle_crop(bool), ken_burns_enabled(bool), shadow_enabled(bool), depth_layer(FOREGROUND|BEHIND_SUBJECT), animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_text_callouts" to vidBool("If true, removes existing text callout cards before adding new ones."),
-                    "add_text_callouts" to vidArr("Array of {text, subtitle, style(BADGE/LOWER_THIRD/GLASS_CARD/NEON_FRAME/SPEECH_BUBBLE/RIBBON_TAG/NUMBER_STEP/QUOTE_FRAME/STAT_KPI/POINTER_CALLOUT/SUBSCRIBE_CTA/GRADIENT_PILL/MYTH_BADGE/VS_SHIELD/CODE_WINDOW/TERMINAL_CARD/CHAT_REPLY/ALERT_BANNER/CHECKLIST_ITEM/PRO_CON_TAG/TIMELINE_NODE/CHAPTER_PILL), icon_id, icon_color_hex, badge_number, pointer_direction(UP/DOWN/LEFT/RIGHT), scale, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, animation, stamp_type(NONE/REJECT_X/APPROVE_CHECK/STRIKETHROUGH/HIGHLIGHT_PULSE/DIM_OUT), stamp_delay_ms, stamp_at_ms, stamp_color_hex, dim_on_stamp, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
+                    "add_text_callouts" to vidArr("Array of {text, subtitle, style(28 styles incl. PERSON_INTRO/SOURCE_CITATION/NEWS_TICKER/WAVEFORM_QUOTE/TORN_PAPER_NOTE/LIQUID_GLASS_HERO), icon_id, icon_color_hex, badge_number, pointer_direction(UP/DOWN/LEFT/RIGHT), scale, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, animation, depth_layer(FOREGROUND|BEHIND_SUBJECT), rotation_degrees, stop_motion_boil(bool), stamp_type(NONE/REJECT_X/APPROVE_CHECK/STRIKETHROUGH/HIGHLIGHT_PULSE/DIM_OUT), stamp_delay_ms, stamp_at_ms, stamp_color_hex, dim_on_stamp, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_icon_overlays" to vidBool("If true, removes existing standalone vector icon overlays."),
                     "add_icon_overlays" to vidArr("Array of {icon_id (from video_list_graphic_assets), start_ms, end_ms, x_fraction, y_fraction, size_fraction(0.06..0.40), backdrop_shape(CIRCLE/SQUIRCLE/HEXAGON/GLOW/OUTLINE/NONE), accent_color_hex, icon_color_hex, rotation_degrees, opacity, animation, keyframes:[{t,x,y,scale,rot,opacity}], anchor_space}.", JSONObject().put("type", "object")),
                     "clear_vfx_overlays" to vidBool("If true, clears existing luminous VFX overlays."),
-                    "add_vfx_overlays" to vidArr("Array of {effect_type(GLOW_FLASH/SPARKLE_BURST/LIGHT_SWEEP/FOCUS_RING/VIGNETTE_PULSE/SPEED_LINES/CHROMATIC_GLITCH/SCANLINE_HUD/CONFETTI_BURST/NEON_BORDER_PULSE/FLOATING_PARTICLES/FILM_GRAIN/CINEMA_LETTERBOX/EMBERS_RISE/RADAR_SWEEP/LIGHT_LEAK_WARM/IMPACT_SHOCKWAVE/RAIN_STREAKS/SPOTLIGHT_DIM), start_ms, end_ms, x_fraction, y_fraction, radius_fraction(0.06..0.85), color_hex, intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
+                    "add_vfx_overlays" to vidArr("Array of {effect_type(GLOW_FLASH/SPARKLE_BURST/LIGHT_SWEEP/FOCUS_RING/VIGNETTE_PULSE/SPEED_LINES/CHROMATIC_GLITCH/SCANLINE_HUD/CONFETTI_BURST/NEON_BORDER_PULSE/FLOATING_PARTICLES/FILM_GRAIN/CINEMA_LETTERBOX/EMBERS_RISE/RADAR_SWEEP/LIGHT_LEAK_WARM/IMPACT_SHOCKWAVE/RAIN_STREAKS/SPOTLIGHT_DIM/EDGE_COLOR_FLASH/FILM_SCRATCH_DUST/PRISM_ABERRATION/RADIAL_BLUR_FOCUS), start_ms, end_ms, x_fraction, y_fraction, radius_fraction(0.06..0.85), color_hex, intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
                     "clear_sfx_cues" to vidBool("If true, clears existing procedural SFX cues."),
-                    "add_sfx_cues" to vidArr("Array of {type(POP/WHOOSH/DING/SPARKLE/CLICK/BOOM_SOFT/RISER/CAMERA_SHUTTER/GLITCH_ZAP/DRAMATIC_THUD/SUCCESS_CHORD/TYPING_BURST/COUNTDOWN_BEEP/CASH_CHIME/WRONG_BUZZER/MARKER_WRITE/REVERSE_WHOOSH/SUB_DROP/TAPE_STOP/RECORD_SCRATCH/HEARTBEAT/GLASS_SHATTER/SWIPE_SOFT/LEVEL_UP_FANFARE), start_ms, volume(0.05..1.5), anchor_space}.", JSONObject().put("type", "object")),
+                    "add_sfx_cues" to vidArr("Array of {type(POP/WHOOSH/DING/SPARKLE/CLICK/BOOM_SOFT/RISER/CAMERA_SHUTTER/GLITCH_ZAP/DRAMATIC_THUD/SUCCESS_CHORD/TYPING_BURST/COUNTDOWN_BEEP/CASH_CHIME/WRONG_BUZZER/MARKER_WRITE/REVERSE_WHOOSH/SUB_DROP/TAPE_STOP/RECORD_SCRATCH/HEARTBEAT/GLASS_SHATTER/SWIPE_SOFT/LEVEL_UP_FANFARE/PAPER_FLIP/NOTIFICATION_PING/CAMERA_FOCUS_BEEP/LOW_TENSION_DRONE/SOFT_CLAP), start_ms, volume(0.05..1.5), anchor_space}.", JSONObject().put("type", "object")),
                     "color_theme" to vidStr("Unified harmony theme: NONE, CYBER_NEON, TECH_BLUE, GAMING_FIRE, EDITORIAL_WARM, LUXURY_GOLD, EMERALD_CREATOR, VIOLET_PULSE, or MINIMAL_CLEAN. Automatically syncs subtitle accent, progress bar, and macro colors."),
                     "clear_camera_moves" to vidBool("If true, clears existing digital camera moves."),
-                    "add_camera_moves" to vidArr("Array of {type(PUNCH_IN_ZOOM/KEN_BURNS_DRIFT/MICRO_SHAKE/SLOW_PULL_OUT), start_ms, end_ms, zoom_amount(1.0..1.55), focus_x(0.15..0.85), focus_y(0.15..0.85), intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
+                    "add_camera_moves" to vidArr("Array of {type(PUNCH_IN_ZOOM/KEN_BURNS_DRIFT/MICRO_SHAKE/SLOW_PULL_OUT/SNAP_CRASH_ZOOM/HANDHELD_DRIFT/DUTCH_TILT), start_ms, end_ms, zoom_amount(1.0..1.55), focus_x(0.15..0.85), focus_y(0.15..0.85), intensity(0.1..1.0), anchor_space}.", JSONObject().put("type", "object")),
                     "clear_transitions" to vidBool("If true, clears existing scene transitions."),
                     "add_transitions" to vidArr("Array of {type(Classic overlays: CROSS_DISSOLVE/WHIP_PAN_LEFT/WHIP_PAN_RIGHT/ZOOM_PUNCH_BLUR/FLASH_WHITE/SLIDE_WIPE_LEFT/SLIDE_WIPE_RIGHT/GLITCH_CUT/DIP_TO_BLACK; Dual-frame card morphs: CIRCLE_CAROUSEL_LEFT/CIRCLE_CAROUSEL_RIGHT/CARD_FLIP_3D/CUBE_ROTATE/FILMSTRIP_SLIDE/SPLIT_CURTAIN/PORTAL_ZOOM_CARD/POLAROID_SWIPE/IRIS_CIRCLE_REVEAL/STACK_DECK_SLIDE), at_ms, duration_ms(180..1600), color_hex, secondary_color_hex, mood(CLEAN/EPIC/ENERGETIC/TECH/CINEMATIC/COMEDY), paired_fx(bool), backdrop_style(DARK_BLUR/GRADIENT_GLOW/SOLID_DARK), reason, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_counters" to vidBool("If true, clears existing animated counters."),
                     "add_counters" to vidArr("Array of {start_value, target_value, decimals(0..2), prefix, suffix, label, start_ms, end_ms, x_fraction, y_fraction, accent_color_hex, scale, animation, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_charts" to vidBool("If true, clears existing animated data charts."),
-                    "add_charts" to vidArr("Array of {chart_type(LINE_TREND/LINE_DECLINE/LINE_RISE/BAR_VERTICAL/BAR_HORIZONTAL/AREA_SPARKLINE/DONUT_PROGRESS/SEMI_GAUGE/COMPARE_DUAL_BAR/CANDLE_PULSE), title, subtitle, highlight_text, values:[...], labels:[...], unit_prefix, unit_suffix, arrow_direction(AUTO/UP/DOWN/NONE), start_ms, end_ms, x_fraction, y_fraction, width_fraction, height_fraction, accent_color_hex, secondary_color_hex, card_style(GLASS/DARK/NEON/MINIMAL), draw_end_fraction, animation, anchor_space}.", JSONObject().put("type", "object")),
+                    "add_charts" to vidArr("Array of {chart_type(LINE_TREND/LINE_DECLINE/LINE_RISE/BAR_VERTICAL/BAR_HORIZONTAL/AREA_SPARKLINE/DONUT_PROGRESS/SEMI_GAUGE/COMPARE_DUAL_BAR/CANDLE_PULSE/FUNNEL_CHART/PIE_BREAKDOWN/HORIZONTAL_TIMELINE/SCORECARD_TABLE), title, subtitle, highlight_text, values:[...], labels:[...], unit_prefix, unit_suffix, arrow_direction(AUTO/UP/DOWN/NONE), start_ms, end_ms, x_fraction, y_fraction, width_fraction, height_fraction, accent_color_hex, secondary_color_hex, card_style(GLASS/DARK/NEON/MINIMAL), draw_end_fraction, animation, anchor_space}.", JSONObject().put("type", "object")),
                     "clear_shapes" to vidBool("If true, clears existing PathMeasure draw-on shapes."),
-                    "add_shapes" to vidArr("Array of {shape_type(CROSS_OUT_X/CHECKMARK/CIRCLE_LOOP/UNDERLINE_SWEEP/STRIKETHROUGH/ARROW_CURVED/ARROW_STRAIGHT/ARROW_DECLINE/ARROW_RISE/BRACKET_HIGHLIGHT/RECTANGLE_BOX/PLUS_BURST/WARNING_TRIANGLE/HEARTBEAT_PULSE), start_ms, end_ms, x_fraction, y_fraction, target_x_fraction, target_y_fraction, width_fraction, height_fraction, color_hex, stroke_width_fraction, draw_duration_ms, rotation_degrees, filled, glow_enabled, anchor_space}.", JSONObject().put("type", "object")),
+                    "add_shapes" to vidArr("Array of {shape_type(16 types incl. CROSS_OUT_X/CHECKMARK/CIRCLE_LOOP/UNDERLINE_SWEEP/STRIKETHROUGH/ARROW_CURVED/ARROW_STRAIGHT/ARROW_DECLINE/ARROW_RISE/BRACKET_HIGHLIGHT/RECTANGLE_BOX/PLUS_BURST/WARNING_TRIANGLE/HEARTBEAT_PULSE/TAP_RIPPLE/POINTER_CLICK_ARROW), start_ms, end_ms, x_fraction, y_fraction, target_x_fraction, target_y_fraction, width_fraction, height_fraction, color_hex, stroke_width_fraction, draw_duration_ms, rotation_degrees, filled, glow_enabled, depth_layer(FOREGROUND|BEHIND_SUBJECT), anchor_space}.", JSONObject().put("type", "object")),
                     "clear_kinetic_texts" to vidBool("If true, clears existing word-by-word kinetic typography blocks."),
-                    "add_kinetic_texts" to vidArr("Array of {text, mode(WORD_BY_WORD_POP/WORD_BY_WORD_SOLO/WORD_SLIDE_UP/WORD_BLUR_IN/STACKED_IMPACT/GLITCH_REVEAL/HIGHLIGHT_WIPE/WAVE_STAGGER), start_ms, end_ms, x_fraction, y_fraction, font_scale, primary_color_hex, accent_color_hex, highlight_words:[...], backdrop(NONE/SOFT_SCRIM/GLASS_PILL/NEON_GLOW), word_stagger_fraction, max_width_fraction, anchor_space}.", JSONObject().put("type", "object")),
-                    "apply_macros" to vidArr("19 high-level studio macros: hook_slam, vs_battle_card, star_rating_meter, chapter_title_card, number_counter_pop, shock_emphasis, pip_spotlight, myth_bust_cards, market_trend_chart, kinetic_statement, solo_word_slam, pro_con_split, code_terminal_reveal, epic_drop_impact, callout_arrow_link, checklist_reveal, metric_comparison_bars, circle_focus_callout, scene_pivot_transition. See video_list_graphic_assets for exact fields.", JSONObject().put("type", "object")),
+                    "add_kinetic_texts" to vidArr("Array of {text, mode(11 modes incl. WORD_BY_WORD_POP/WORD_BY_WORD_SOLO/WORD_SLIDE_UP/WORD_BLUR_IN/STACKED_IMPACT/GLITCH_REVEAL/HIGHLIGHT_WIPE/WAVE_STAGGER/LIQUID_GLASS_HERO/TORN_PAPER_CUTOUT/STOP_MOTION_BOIL), start_ms, end_ms, x_fraction, y_fraction, font_scale, primary_color_hex, accent_color_hex, highlight_words:[...], backdrop(NONE/SOFT_SCRIM/GLASS_PILL/NEON_GLOW), word_stagger_fraction, max_width_fraction, depth_layer(FOREGROUND|BEHIND_SUBJECT), rotation_degrees, paper_color_hex, tape_enabled(bool), stop_motion_boil(bool), anchor_space}.", JSONObject().put("type", "object")),
+                    "content_kind" to vidStr("AUTO, TALKING_HEAD, SCREEN_RECORD_2D, or HYBRID."),
+                    "scene_mode_segments" to vidArr("Array of {start_ms, end_ms, mode(TALKING_HEAD|SCREEN_RECORD_2D|HYBRID), confidence, note} for hybrid videos.", JSONObject().put("type", "object")),
+                    "clear_freeze_frames" to vidBool("If true, clears existing tutorial freeze-frame hold segments."),
+                    "add_freeze_frames" to vidArr("Array of {at_ms, duration_ms(450..6500), audio_mode(PAUSE_AUDIO|KEEP_VOICE_RUNNING), zoom_to_rect:{left,top,right,bottom}, spotlight_rect:{left,top,right,bottom}, spotlight_dim_alpha, label, tap_ms}.", JSONObject().put("type", "object")),
+                    "clear_spotlights" to vidBool("If true, clears existing standalone EVEN_ODD spotlight cutout overlays."),
+                    "add_spotlights" to vidArr("Array of {start_ms, end_ms, target_rect:{left,top,right,bottom}, dim_alpha, corner_radius_fraction, pulse_border(bool), border_hex, anchor_space}.", JSONObject().put("type", "object")),
+                    "apply_macros" to vidArr("29 high-level studio macros: hook_slam, vs_battle_card, star_rating_meter, chapter_title_card, number_counter_pop, shock_emphasis, pip_spotlight, myth_bust_cards, market_trend_chart, kinetic_statement, solo_word_slam, pro_con_split, code_terminal_reveal, epic_drop_impact, callout_arrow_link, checklist_reveal, metric_comparison_bars, circle_focus_callout, scene_pivot_transition, person_intro_card, source_citation_pill, before_after_split, news_ticker_bar, podcast_waveform_quote, chapter_step_indicator, behind_subject_glass_title, paper_stack_dual, tutorial_freeze_spotlight, editorial_callout_paper. See video_list_graphic_assets for exact fields.", JSONObject().put("type", "object")),
                     "auto_attach_sfx" to vidBool("If true, automatically adds tasteful offline SFX aligned to newly added overlays and VFX."),
-                    "progress_bar" to JSONObject().put("type", "object").put("description", "Optional sleek video progress bar: {enabled(bool), position('TOP'|'BOTTOM'), auto_sync_color(bool, default true), color_hex('#00E5A3'), height_fraction(0.002..0.02)}."),
-                    "color_preset" to vidStr("NONE, CINEMATIC_WARM, COOL_TEAL, VINTAGE_FILM, HIGH_CONTRAST_BW, or VIBRANT_POP."),
+                    "progress_bar" to JSONObject().put("type", "object").put("description", "Optional sleek video progress bar: {enabled(bool), position('TOP'|'BOTTOM'), auto_sync_color(bool, default true), color_hex('#00E5A3'), height_fraction(0.002..0.02), segmented_chapters(0 or 2..12), show_step_label(bool)}."),
+                    "color_preset" to vidStr("NONE, CINEMATIC_WARM, COOL_TEAL, VINTAGE_FILM, HIGH_CONTRAST_BW, VIBRANT_POP, TEAL_ORANGE_CINEMA, MOODY_DOC, CLEAN_PODCAST, CYBER_NIGHT, or MATTE_FADE."),
                     "brightness" to vidNum("Brightness adjustment (-0.4 to 0.4)."),
                     "contrast" to vidNum("Contrast multiplier (0.6 to 1.6)."),
                     "saturation" to vidNum("Saturation multiplier (0.0 to 1.8)."),
@@ -1190,7 +1349,13 @@ fun buildVideoAgentTools(
                         anchorSpace = anchor,
                         rotationDegrees = iObj.optDouble("rotation_degrees", 0.0).toFloat().coerceIn(-180f, 180f),
                         cornerRadiusFraction = iObj.optDouble("corner_radius_fraction", 0.08).toFloat().coerceIn(0f, 0.5f),
-                        keyframes = OverlayKeyframe.parseList(iObj.optJSONArray("keyframes"))
+                        keyframes = OverlayKeyframe.parseList(iObj.optJSONArray("keyframes")),
+                        borderHex = iObj.optString("border_hex", iObj.optString("borderHex", "")).trim(),
+                        borderWidthFraction = iObj.optDouble("border_width_fraction", iObj.optDouble("borderWidthFraction", 0.0)).toFloat().coerceIn(0f, 0.05f),
+                        circleCrop = iObj.optBoolean("circle_crop", iObj.optBoolean("circleCrop", false)),
+                        kenBurnsEnabled = iObj.optBoolean("ken_burns_enabled", iObj.optBoolean("kenBurnsEnabled", false)),
+                        shadowEnabled = iObj.optBoolean("shadow_enabled", iObj.optBoolean("shadowEnabled", true)),
+                        depthLayer = OverlayDepthLayer.fromString(iObj.optString("depth_layer", iObj.optString("depthLayer", "FOREGROUND")))
                     )
                     if (autoAttachSfx) autoSfxQueue += SfxCueItem(type = SfxType.POP, startMs = s, volume = 0.45f, anchorSpace = anchor)
                 }
@@ -1229,7 +1394,10 @@ fun buildVideoAgentTools(
                         stampDelayMs = cObj.optLong("stamp_delay_ms", 1200L).coerceIn(150L, 12000L),
                         stampAtMs = if (cObj.has("stamp_at_ms") && !cObj.isNull("stamp_at_ms")) cObj.optLong("stamp_at_ms", 0L).takeIf { it > 0L } else null,
                         stampColorHex = cObj.optString("stamp_color_hex", "#FF4757").ifBlank { "#FF4757" },
-                        dimOnStamp = cObj.optBoolean("dim_on_stamp", true)
+                        dimOnStamp = cObj.optBoolean("dim_on_stamp", true),
+                        depthLayer = OverlayDepthLayer.fromString(cObj.optString("depth_layer", cObj.optString("depthLayer", "FOREGROUND"))),
+                        rotationDegrees = cObj.optDouble("rotation_degrees", cObj.optDouble("rotationDegrees", 0.0)).toFloat().coerceIn(-24f, 24f),
+                        stopMotionBoil = cObj.optBoolean("stop_motion_boil", cObj.optBoolean("stopMotionBoil", false))
                     )
                     if (autoAttachSfx) {
                         val stampType = CalloutStateStamp.fromString(cObj.optString("stamp_type", "NONE"))
@@ -1320,6 +1488,10 @@ fun buildVideoAgentTools(
                             VfxEffectType.IMPACT_SHOCKWAVE -> SfxType.SUB_DROP
                             VfxEffectType.RADAR_SWEEP -> SfxType.COUNTDOWN_BEEP
                             VfxEffectType.SPOTLIGHT_DIM -> SfxType.REVERSE_WHOOSH
+                            VfxEffectType.EDGE_COLOR_FLASH -> SfxType.SOFT_CLAP
+                            VfxEffectType.FILM_SCRATCH_DUST -> null
+                            VfxEffectType.PRISM_ABERRATION -> SfxType.GLITCH_ZAP
+                            VfxEffectType.RADIAL_BLUR_FOCUS -> SfxType.WHOOSH
                         }
                         if (sfxType != null) {
                             autoSfxQueue += SfxCueItem(type = sfxType, startMs = s, volume = 0.45f, anchorSpace = anchor)
@@ -1442,6 +1614,8 @@ fun buildVideoAgentTools(
                             DrawOnShapeType.WARNING_TRIANGLE -> SfxType.COUNTDOWN_BEEP
                             DrawOnShapeType.CHECKMARK -> SfxType.DING
                             DrawOnShapeType.PLUS_BURST -> SfxType.SPARKLE
+                            DrawOnShapeType.TAP_RIPPLE -> SfxType.NOTIFICATION_PING
+                            DrawOnShapeType.POINTER_CLICK_ARROW -> SfxType.CLICK
                             else -> SfxType.MARKER_WRITE
                         }
                         autoSfxQueue += SfxCueItem(type = sfxType, startMs = shape.startMs, volume = 0.44f, anchorSpace = shape.anchorSpace)
@@ -1462,9 +1636,36 @@ fun buildVideoAgentTools(
                 }
             }
 
-            // High-Level Studio Edit Macros (18 macros)
+            // Content kind, hybrid scene modes, freeze frames & standalone spotlights (v1.5 core)
+            val nextContentKind = if (args.has("content_kind")) {
+                VideoContentKind.fromString(args.optString("content_kind"))
+            } else project.contentKind
+            val nextSceneModeSegments = if (args.has("scene_mode_segments")) {
+                SceneModeSegment.parseList(args.optJSONArray("scene_mode_segments"))
+            } else project.sceneModeSegments
+            val freezeFrames = if (args.optBoolean("clear_freeze_frames", false)) {
+                mutableListOf()
+            } else project.freezeFrames.toMutableList()
+            args.optJSONArray("add_freeze_frames")?.let { fArr ->
+                for (i in 0 until fArr.length()) {
+                    val o = fArr.optJSONObject(i) ?: continue
+                    FreezeFrameSegment.fromJson(o)?.let { freezeFrames += it }
+                }
+            }
+            val spotlights = if (args.optBoolean("clear_spotlights", false)) {
+                mutableListOf()
+            } else project.spotlights.toMutableList()
+            args.optJSONArray("add_spotlights")?.let { spArr ->
+                for (i in 0 until spArr.length()) {
+                    val o = spArr.optJSONObject(i) ?: continue
+                    SpotlightOverlayItem.fromJson(o)?.let { spotlights += it }
+                }
+            }
+
+            // High-Level Studio Edit Macros (29 macros in v1.5 core)
             val macroOmitRanges = mutableListOf<Pair<Long, Long>>()
             val sfxCues = if (args.optBoolean("clear_sfx_cues", false)) mutableListOf() else project.sfxCues.toMutableList()
+            val pendingFreezeAlignments = mutableListOf<com.example.videoagent.MacroApplicationResult>()
             args.optJSONArray("apply_macros")?.let { mArr ->
                 for (i in 0 until mArr.length()) {
                     val mObj = mArr.optJSONObject(i) ?: continue
@@ -1474,17 +1675,81 @@ fun buildVideoAgentTools(
                         defaultHighlight = themeHighlight,
                         defaultSecondary = themeSecondary
                     ) ?: continue
-                    callouts += res.callouts
+                    if (res.freezeFrames.isNotEmpty()) {
+                        freezeFrames += res.freezeFrames
+                        pendingFreezeAlignments += res
+                    } else {
+                        callouts += res.callouts
+                        iconOverlays += res.icons
+                        counters += res.counters
+                        charts += res.charts
+                        shapes += res.shapes
+                        kineticTexts += res.kineticTexts
+                        vfxOverlays += res.vfx
+                        sfxCues += res.sfx
+                        cameraMoves += res.cameraMoves
+                        transitions += res.transitions
+                        spotlights += res.spotlights
+                    }
+                    macroOmitRanges += res.omitSubtitleRanges
+                }
+            }
+            // Align tutorial_freeze_spotlight OUTPUT_TIME overlays onto the actual inserted freeze slice window.
+            // If a freeze was deduplicated (<80ms apart) or fell outside trim/cuts, drop its orphan overlays safely.
+            val skippedFreezeWarnings = mutableListOf<String>()
+            if (pendingFreezeAlignments.isNotEmpty()) {
+                val previewForSlices = project.copy(
+                    sourceClip = clip,
+                    cuts = cuts,
+                    speedSegments = speeds,
+                    freezeFrames = freezeFrames
+                )
+                for (res in pendingFreezeAlignments) {
+                    val ff = res.freezeFrames.first()
+                    val win = previewForSlices.findFreezeOutputWindow(ff.id)
+                    if (win == null) {
+                        freezeFrames.removeAll { it.id == ff.id }
+                        skippedFreezeWarnings += "Skipped freeze macro at ${ff.atMs}ms (outside kept trim/cuts or <80ms from another freeze)."
+                        continue
+                    }
+                    val deltaMs = win.startMs - ff.atMs
+                    val clampMin = win.startMs
+                    val clampMax = win.endMs
+                    fun shiftInterval(s: Long, e: Long): Pair<Long, Long> {
+                        val ns = (s + deltaMs).coerceIn(clampMin, max(clampMin, clampMax - 60L))
+                        val ne = (e + deltaMs).coerceIn(ns + 60L, max(ns + 60L, clampMax))
+                        return ns to ne
+                    }
+                    callouts += res.callouts.map { item ->
+                        if (item.anchorSpace == TimelineAnchorSpace.OUTPUT_TIME) {
+                            val (ns, ne) = shiftInterval(item.startMs, item.endMs)
+                            item.copy(startMs = ns, endMs = ne)
+                        } else item
+                    }
+                    shapes += res.shapes.map { item ->
+                        if (item.anchorSpace == TimelineAnchorSpace.OUTPUT_TIME) {
+                            val (ns, ne) = shiftInterval(item.startMs, item.endMs)
+                            item.copy(startMs = ns, endMs = ne)
+                        } else item
+                    }
+                    spotlights += res.spotlights.map { item ->
+                        if (item.anchorSpace == TimelineAnchorSpace.OUTPUT_TIME) {
+                            val (ns, ne) = shiftInterval(item.startMs, item.endMs)
+                            item.copy(startMs = ns, endMs = ne)
+                        } else item
+                    }
+                    sfxCues += res.sfx.map { item ->
+                        if (item.anchorSpace == TimelineAnchorSpace.OUTPUT_TIME) {
+                            item.copy(startMs = (item.startMs + deltaMs).coerceIn(clampMin, clampMax))
+                        } else item
+                    }
                     iconOverlays += res.icons
                     counters += res.counters
                     charts += res.charts
-                    shapes += res.shapes
                     kineticTexts += res.kineticTexts
                     vfxOverlays += res.vfx
-                    sfxCues += res.sfx
                     cameraMoves += res.cameraMoves
                     transitions += res.transitions
-                    macroOmitRanges += res.omitSubtitleRanges
                 }
             }
             if (macroOmitRanges.isNotEmpty()) {
@@ -1518,7 +1783,9 @@ fun buildVideoAgentTools(
                     position = pb.optString("position", project.progressBar.position).uppercase().let { if (it == "TOP") "TOP" else "BOTTOM" },
                     colorHex = if (hasExplicitHex) pb.optString("color_hex") else themeAccent,
                     heightFraction = pb.optDouble("height_fraction", project.progressBar.heightFraction.toDouble()).toFloat().coerceIn(0.002f, 0.02f),
-                    autoSyncColor = autoSync
+                    autoSyncColor = autoSync,
+                    segmentedChapters = pb.optInt("segmented_chapters", pb.optInt("segmentedChapters", project.progressBar.segmentedChapters)).let { if (it in 2..12) it else 0 },
+                    showStepLabel = pb.optBoolean("show_step_label", pb.optBoolean("showStepLabel", project.progressBar.showStepLabel))
                 )
             } ?: project.progressBar
 
@@ -1580,16 +1847,26 @@ fun buildVideoAgentTools(
                 colorGrade = nextColor,
                 audioMix = nextMix,
                 autoReframe = nextAutoReframe,
-                reframeKeyframes = smoothedReframeKeyframes
+                reframeKeyframes = smoothedReframeKeyframes,
+                agentVersion = VIDEO_AGENT_VERSION,
+                contentKind = nextContentKind,
+                sceneModeSegments = nextSceneModeSegments,
+                freezeFrames = freezeFrames.sortedBy { it.atMs },
+                spotlights = spotlights
             )
             projectManager.saveProject(updatedProject)
 
             val outDur = updatedProject.computeOutputDurationMs()
             val qualityIssues = VideoTimelineQualityChecks.auditTimeline(updatedProject)
             val summaryJson = JSONObject()
+                .put("agent_version", VIDEO_AGENT_VERSION)
+                .put("content_kind", nextContentKind.name)
                 .put("output_duration_ms", outDur)
                 .put("cuts_count", cuts.size)
                 .put("speed_segments_count", speeds.size)
+                .put("freeze_frames_count", freezeFrames.size)
+                .put("spotlights_count", spotlights.size)
+                .put("has_behind_subject_overlay", updatedProject.hasAnyBehindSubjectOverlay())
                 .put("subtitles_count", subs.size)
                 .put("subtitle_style", nextSubStyle.name)
                 .put("color_theme", nextColorTheme.name)
@@ -1612,6 +1889,21 @@ fun buildVideoAgentTools(
                 .put("color_preset", nextColor.preset.name)
                 .put("music_title", nextMix.musicTitle)
                 .put("auto_duck_on_speech", nextMix.autoDuckOnSpeech)
+                .put("freeze_output_windows", JSONArray().apply {
+                    updatedProject.buildPlaybackSlices().filter { it.isFreezeFrame }.forEach { sl ->
+                        sl.freezeFrame?.let { ff ->
+                            put(
+                                JSONObject()
+                                    .put("id", ff.id)
+                                    .put("at_ms", ff.atMs)
+                                    .put("output_start_ms", sl.outputStartMs)
+                                    .put("output_end_ms", sl.outputEndMs)
+                                    .put("audio_mode", ff.audioMode.name)
+                            )
+                        }
+                    }
+                })
+                .put("skipped_freezes", JSONArray(skippedFreezeWarnings))
                 .put("quality_issues", JSONArray().apply { qualityIssues.forEach { put(it.toJson()) } })
 
             return ToolExecutionOutput(

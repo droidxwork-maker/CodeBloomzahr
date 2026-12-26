@@ -45,6 +45,7 @@ import com.example.ui.components.APP_BUILDER_COMING_SOON
 import com.example.ui.components.AgentTabItem
 import com.example.ui.components.AgentTabRow
 import com.example.ui.components.ComingSoonBadge
+import com.example.videoagent.VIDEO_AGENT_VERSION
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -169,7 +170,7 @@ fun AgentsHubScreen(
 
             // 3. Video Editing Agent Card
             AgentStudioHubCard(
-                title = strings.videoAgentAgentName,
+                title = "${strings.videoAgentAgentName} $VIDEO_AGENT_VERSION",
                 subtitle = strings.videoAgentEmptyDesc,
                 drawableResId = R.drawable.img_agent_video_1797597612837,
                 accentColor = MaterialTheme.colorScheme.primary,

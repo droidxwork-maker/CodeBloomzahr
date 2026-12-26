@@ -30,7 +30,9 @@ object VideoCalloutExtraFrames {
         accent: Int,
         alphaInt: Int,
         isRtl: Boolean,
-        titlePaint: Paint
+        titlePaint: Paint,
+        timelineMs: Long = Long.MIN_VALUE,
+        seed: Int = 0
     ): Boolean {
         when (style) {
             CalloutFrameStyle.MYTH_BADGE -> {
@@ -104,7 +106,6 @@ object VideoCalloutExtraFrames {
                 canvas.drawCircle(dotX + dotR * 6.2f, dy, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(alphaInt, 39, 201, 63) })
                 canvas.restore()
                 canvas.drawRoundRect(boxRect, corner, corner, border)
-                titlePaint.typeface = Typeface.MONOSPACE
                 return true
             }
             CalloutFrameStyle.TERMINAL_CARD -> {
@@ -120,7 +121,6 @@ object VideoCalloutExtraFrames {
                 val r = max(10f, corner * 0.6f)
                 canvas.drawRoundRect(boxRect, r, r, bg)
                 canvas.drawRoundRect(boxRect, r, r, border)
-                titlePaint.typeface = Typeface.MONOSPACE
                 titlePaint.color = withAlpha(lighten(accent, 0.25f), alphaInt)
                 return true
             }
@@ -225,6 +225,153 @@ object VideoCalloutExtraFrames {
                 val pillR = boxRect.height() * 0.5f
                 canvas.drawRoundRect(boxRect, pillR, pillR, bg)
                 canvas.drawRoundRect(boxRect, pillR, pillR, border)
+                return true
+            }
+            CalloutFrameStyle.PERSON_INTRO -> {
+                // Documentary/broadcast guest lower-third with frosted glass, accent rail, and crisp verified pip
+                drawShadow(canvas, boxRect, corner * 0.72f, alphaInt)
+                val r = max(10f, corner * 0.72f)
+                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        boxRect.left, boxRect.top, boxRect.right, boxRect.bottom,
+                        intArrayOf(
+                            Color.argb((alphaInt * 0.92f).roundToInt(), 12, 16, 26),
+                            Color.argb((alphaInt * 0.80f).roundToInt(), 20, 28, 44)
+                        ),
+                        null, Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRoundRect(boxRect, r, r, bg)
+                val railW = max(8f, w * 0.009f)
+                val railRect = if (isRtl) {
+                    RectF(boxRect.right - railW, boxRect.top + r * 0.25f, boxRect.right, boxRect.bottom - r * 0.25f)
+                } else {
+                    RectF(boxRect.left, boxRect.top + r * 0.25f, boxRect.left + railW, boxRect.bottom - r * 0.25f)
+                }
+                canvas.drawRoundRect(railRect, railW * 0.5f, railW * 0.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(accent, alphaInt)
+                })
+                val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = max(1.8f, w * 0.0022f)
+                    color = Color.argb((alphaInt * 0.34f).roundToInt(), 255, 255, 255)
+                }
+                canvas.drawRoundRect(boxRect, r, r, rim)
+                // Small corner accent dot
+                val pipR = max(5f, min(boxRect.height() * 0.09f, w * 0.007f))
+                val pipX = if (isRtl) boxRect.left + pipR * 2.4f else boxRect.right - pipR * 2.4f
+                canvas.drawCircle(pipX, boxRect.top + pipR * 2.2f, pipR, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(accent, (alphaInt * 0.9f).roundToInt())
+                })
+                return true
+            }
+            CalloutFrameStyle.SOURCE_CITATION -> {
+                // Minimal translucent reference pill for citations, dates, and credit footnotes
+                val pillR = min(boxRect.height() * 0.5f, corner)
+                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb((alphaInt * 0.72f).roundToInt(), 10, 14, 22)
+                }
+                val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = max(1.8f, w * 0.002f)
+                    color = withAlpha(accent, (alphaInt * 0.65f).roundToInt())
+                }
+                canvas.drawRoundRect(boxRect, pillR, pillR, bg)
+                canvas.drawRoundRect(boxRect, pillR, pillR, border)
+                val tabW = max(5f, w * 0.0055f)
+                val tabX = if (isRtl) boxRect.right - tabW * 2.2f else boxRect.left + tabW * 1.2f
+                canvas.drawRoundRect(
+                    RectF(tabX, boxRect.top + boxRect.height() * 0.24f, tabX + tabW, boxRect.bottom - boxRect.height() * 0.24f),
+                    tabW * 0.5f, tabW * 0.5f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(accent, alphaInt) }
+                )
+                return true
+            }
+            CalloutFrameStyle.NEWS_TICKER -> {
+                // Broadcast live ticker bar with pulsing status dot and bold accent edge
+                drawShadow(canvas, boxRect, max(6f, corner * 0.35f), alphaInt)
+                val r = max(6f, corner * 0.32f)
+                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb((alphaInt * 0.94f).roundToInt(), 10, 12, 18)
+                }
+                canvas.drawRoundRect(boxRect, r, r, bg)
+                val topLine = RectF(boxRect.left, boxRect.top, boxRect.right, boxRect.top + max(4f, h * 0.004f))
+                canvas.drawRect(topLine, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(accent, alphaInt) })
+                // Animated live pulse dot
+                val tSec = if (timelineMs == Long.MIN_VALUE) 0.0 else timelineMs / 1000.0
+                val pulse = (0.55 + 0.45 * kotlin.math.sin(tSec * 6.5)).toFloat()
+                val dotR = max(5f, min(boxRect.height() * 0.14f, w * 0.009f))
+                val dotX = if (isRtl) boxRect.right - dotR * 2.4f else boxRect.left + dotR * 2.4f
+                canvas.drawCircle(dotX, boxRect.centerY(), dotR * 1.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(accent, (alphaInt * 0.35f * pulse).roundToInt())
+                })
+                canvas.drawCircle(dotX, boxRect.centerY(), dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(accent, (alphaInt * (0.75f + 0.25f * pulse)).roundToInt())
+                })
+                return true
+            }
+            CalloutFrameStyle.WAVEFORM_QUOTE -> {
+                // Podcast quote frame with live animated equalizer bars synced to timelineMs
+                drawShadow(canvas, boxRect, corner, alphaInt)
+                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb((alphaInt * 0.88f).roundToInt(), 14, 18, 30)
+                }
+                val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = max(2.2f, w * 0.0028f)
+                    color = withAlpha(accent, (alphaInt * 0.78f).roundToInt())
+                }
+                canvas.drawRoundRect(boxRect, corner, corner, bg)
+                canvas.drawRoundRect(boxRect, corner, corner, border)
+
+                // Draw equalizer strip along the outer leading edge
+                val barCount = 5
+                val barW = max(3.5f, w * 0.005f)
+                val gap = barW * 0.9f
+                val maxBarH = min(boxRect.height() * 0.56f, 44f)
+                val baseStartX = if (isRtl) {
+                    boxRect.right - barW * 2.6f - (barCount - 1) * (barW + gap)
+                } else {
+                    boxRect.left + barW * 2.0f
+                }
+                val tSec = if (timelineMs == Long.MIN_VALUE) 0.4 else timelineMs / 1000.0
+                val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(accent, alphaInt)
+                }
+                val cy = boxRect.centerY()
+                for (i in 0 until barCount) {
+                    val phase = tSec * (5.2 + i * 0.85) + i * 1.1
+                    val amp = (0.28 + 0.72 * kotlin.math.abs(kotlin.math.sin(phase))).toFloat()
+                    val bh = max(6f, maxBarH * amp)
+                    val bx = baseStartX + i * (barW + gap)
+                    canvas.drawRoundRect(RectF(bx, cy - bh * 0.5f, bx + barW, cy + bh * 0.5f), barW * 0.5f, barW * 0.5f, barPaint)
+                }
+                return true
+            }
+            CalloutFrameStyle.TORN_PAPER_NOTE -> {
+                val stableSeed = if (seed != 0) kotlin.math.abs(seed) else kotlin.math.abs(boxRect.width().roundToInt() * 31 + boxRect.height().roundToInt() * 17)
+                VideoCore15EffectsRenderer.drawTornPaperCardBackdrop(
+                    canvas = canvas,
+                    rect = boxRect,
+                    paperHex = "#F6F1E5",
+                    accentColor = accent,
+                    tapeEnabled = true,
+                    seed = stableSeed,
+                    alphaInt = alphaInt
+                )
+                titlePaint.color = withAlpha(Color.rgb(24, 22, 20), alphaInt)
+                return true
+            }
+            CalloutFrameStyle.LIQUID_GLASS_HERO -> {
+                VideoCore15EffectsRenderer.drawLiquidGlassCardBackdrop(
+                    canvas = canvas,
+                    rect = boxRect,
+                    cornerRadius = max(14f, corner),
+                    accentColor = accent,
+                    alphaInt = alphaInt,
+                    timelineMs = if (timelineMs == Long.MIN_VALUE) 400L else timelineMs
+                )
+                titlePaint.color = Color.argb(alphaInt, 255, 255, 255)
                 return true
             }
             else -> return false

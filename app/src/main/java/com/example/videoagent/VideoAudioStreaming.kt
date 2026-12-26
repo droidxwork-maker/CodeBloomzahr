@@ -366,11 +366,21 @@ object VideoAudioStreaming {
             }
         }
 
+        val (estimatedBpm, beatMomentsMs, energySegments) = VideoAudioSignalHelpers.computeEnergyProfileAndBpm(
+            windowRmsList = windowRmsList,
+            windowMs = windowMs,
+            avgRms = avgRms,
+            totalDurationMs = totalDurationMs
+        )
+
         return AudioAnalysisSummary(
             sampleRateHz = sampleRateHz,
             totalDurationMs = totalDurationMs,
             silenceIntervals = silences,
-            peakMomentsMs = peaks.sorted()
+            peakMomentsMs = peaks.sorted(),
+            estimatedBpm = estimatedBpm,
+            beatMomentsMs = beatMomentsMs,
+            energySegments = energySegments
         )
     }
 
@@ -489,10 +499,30 @@ object VideoAudioStreaming {
             }
         }
 
+        val pauseFreezeWindows = slices
+            .filter { it.isFreezeFrame && (it.freezeFrame?.audioMode ?: FreezeAudioMode.PAUSE_AUDIO) == FreezeAudioMode.PAUSE_AUDIO }
+            .map { it.outputStartMs to it.outputEndMs }
+
         // Pre-sort duck intervals once for fast O(1) cursor scan
         val sortedDucks = if (mix.autoDuckOnSpeech && duckIntervals.isNotEmpty()) {
             duckIntervals
                 .map { (it.first - 150L) to (it.second + 150L) }
+                .flatMap { (ds, de) ->
+                    var segments = listOf(ds to de)
+                    for ((ps, pe) in pauseFreezeWindows) {
+                        segments = segments.flatMap { (s, e) ->
+                            when {
+                                pe <= s || ps >= e -> listOf(s to e)
+                                else -> buildList {
+                                    if (ps > s) add(s to ps)
+                                    if (pe < e) add(pe to e)
+                                }
+                            }
+                        }
+                    }
+                    segments
+                }
+                .filter { it.second > it.first + 20L }
                 .sortedBy { it.first }
                 .fold(mutableListOf<Pair<Long, Long>>()) { acc, cur ->
                     val last = acc.lastOrNull()
@@ -628,7 +658,10 @@ object VideoAudioStreaming {
                     framesWrittenTotal += frames
                 }
 
-                for (slice in slices) {
+                val origPlans = planOrigAudioSlices(slices, sampleRateHz, origFramesCount, actualOutFrames)
+                var prevOrigContinuousEndFrame = -1L
+
+                for ((sliceIdx, slice) in slices.withIndex()) {
                     val outSliceStart = ((slice.outputStartMs * sampleRateHz) / 1000L).coerceIn(0L, actualOutFrames)
                     val outSliceEnd = ((slice.outputEndMs * sampleRateHz) / 1000L).coerceIn(outSliceStart, actualOutFrames)
                     val sliceOutFrames = (outSliceEnd - outSliceStart).toInt()
@@ -643,19 +676,22 @@ object VideoAudioStreaming {
                         flushChunk(gap)
                     }
 
-                    val srcStartFrame = (slice.sourceStartMs * sampleRateHz) / 1000L
-                    val srcEndFrame = ((slice.sourceEndMs * sampleRateHz) / 1000L).coerceAtMost(origFramesCount)
-                    val isSped = abs(slice.speed - 1.0f) > 0.03f
+                    val plan = origPlans[sliceIdx]
+                    val fadeInEdge = plan.readStartFrame != prevOrigContinuousEndFrame
+                    val nextPlan = origPlans.getOrNull(sliceIdx + 1)
+                    val fadeOutEdge = nextPlan == null || !nextPlan.readsOrig ||
+                        nextPlan.readStartFrame != plan.readEndFrame ||
+                        plan.isSped || nextPlan.isSped
 
-                    if (wantsOrig && isSped && srcEndFrame > srcStartFrame) {
+                    if (wantsOrig && plan.readsOrig && plan.isSped && plan.readEndFrame > plan.readStartFrame) {
                         // Pitch-preserving WSOLA streaming time-stretch for this slice
                         val stretcher = WsolaStreamTimeStretcher(
                             channels = channels,
                             sampleRateHz = sampleRateHz,
                             speed = slice.speed
                         ) { reqSrcFrame, dstShorts, reqCount ->
-                            val clamped = (srcStartFrame + reqSrcFrame).coerceAtMost(srcEndFrame)
-                            val rem = (srcEndFrame - clamped).coerceAtLeast(0L)
+                            val clamped = (plan.readStartFrame + reqSrcFrame).coerceAtMost(plan.readEndFrame)
+                            val rem = (plan.readEndFrame - clamped).coerceAtLeast(0L)
                             readOrigFrames(clamped, dstShorts, min(reqCount.toLong(), rem).toInt())
                         }
                         var produced = 0
@@ -664,7 +700,7 @@ object VideoAudioStreaming {
                             outFloatChunk.fill(0f, 0, step * channels)
                             stretcher.renderFrames(wsolaBuf, step)
                             for (i in 0 until step) {
-                                val fadeEnv = sliceEdgeEnvelope(produced + i, sliceOutFrames)
+                                val fadeEnv = sliceEdgeEnvelope(produced + i, sliceOutFrames, fadeIn = true, fadeOut = true)
                                 val gain = mix.originalVolume * fadeEnv
                                 val base = i * channels
                                 for (c in 0 until channels) {
@@ -676,20 +712,27 @@ object VideoAudioStreaming {
                             flushChunk(step)
                             produced += step
                         }
-                    } else {
+                        prevOrigContinuousEndFrame = -1L
+                    } else if (wantsOrig && plan.readsOrig && plan.readEndFrame > plan.readStartFrame) {
+                        val availOrigFrames = (plan.readEndFrame - plan.readStartFrame).coerceAtLeast(0L)
                         var produced = 0
                         while (produced < sliceOutFrames) {
                             val step = min(chunkFrames, sliceOutFrames - produced)
                             outFloatChunk.fill(0f, 0, step * channels)
-                            if (wantsOrig) {
-                                val got = readOrigFrames(srcStartFrame + produced, wsolaBuf, step)
-                                for (i in 0 until got) {
-                                    val fadeEnv = sliceEdgeEnvelope(produced + i, sliceOutFrames)
-                                    val gain = mix.originalVolume * fadeEnv
-                                    val base = i * channels
-                                    for (c in 0 until channels) {
-                                        outFloatChunk[base + c] = (wsolaBuf[base + c] / 32768f) * gain
-                                    }
+                            val remOrig = (availOrigFrames - produced).coerceAtLeast(0L)
+                            val reqOrig = min(step.toLong(), remOrig).toInt()
+                            val got = if (reqOrig > 0) readOrigFrames(plan.readStartFrame + produced, wsolaBuf, reqOrig) else 0
+                            for (i in 0 until got) {
+                                val fadeEnv = sliceEdgeEnvelope(
+                                    frameIndex = produced + i,
+                                    totalFrames = sliceOutFrames,
+                                    fadeIn = fadeInEdge,
+                                    fadeOut = fadeOutEdge || (availOrigFrames < sliceOutFrames && produced + i >= availOrigFrames - 400)
+                                )
+                                val gain = mix.originalVolume * fadeEnv
+                                val base = i * channels
+                                for (c in 0 until channels) {
+                                    outFloatChunk[base + c] = (wsolaBuf[base + c] / 32768f) * gain
                                 }
                             }
                             if (wantsMusic) fillMusicIntoChunk(outFloatChunk, outSliceStart + produced, step)
@@ -697,6 +740,22 @@ object VideoAudioStreaming {
                             flushChunk(step)
                             produced += step
                         }
+                        prevOrigContinuousEndFrame = if (availOrigFrames >= sliceOutFrames) {
+                            plan.readStartFrame + sliceOutFrames
+                        } else {
+                            -1L
+                        }
+                    } else {
+                        var produced = 0
+                        while (produced < sliceOutFrames) {
+                            val step = min(chunkFrames, sliceOutFrames - produced)
+                            outFloatChunk.fill(0f, 0, step * channels)
+                            if (wantsMusic) fillMusicIntoChunk(outFloatChunk, outSliceStart + produced, step)
+                            if (wantsSfx) mixSfxIntoChunk(outFloatChunk, outSliceStart + produced, step)
+                            flushChunk(step)
+                            produced += step
+                        }
+                        prevOrigContinuousEndFrame = -1L
                     }
                 }
 
@@ -720,11 +779,80 @@ object VideoAudioStreaming {
         }
     }
 
-    private fun sliceEdgeEnvelope(frameIndex: Int, totalFrames: Int): Float {
+    internal data class OrigAudioSlicePlan(
+        val readsOrig: Boolean,
+        val isSped: Boolean,
+        val readStartFrame: Long,
+        val readEndFrame: Long
+    )
+
+    /**
+     * Pure-Kotlin monotonic planner guaranteeing original speech is never played twice
+     * when KEEP_VOICE_RUNNING freeze frames advance the voice track past the paused video frame.
+     */
+    internal fun planOrigAudioSlices(
+        slices: List<TimelineSegmentSlice>,
+        sampleRateHz: Int,
+        origFramesCount: Long,
+        actualOutFrames: Long = Long.MAX_VALUE
+    ): List<OrigAudioSlicePlan> {
+        var skipUntilFrame = 0L
+        return slices.map { slice ->
+            val outSliceStart = ((slice.outputStartMs * sampleRateHz) / 1000L).coerceIn(0L, actualOutFrames)
+            val outSliceEnd = ((slice.outputEndMs * sampleRateHz) / 1000L).coerceIn(outSliceStart, actualOutFrames)
+            val sliceOutFrames = (outSliceEnd - outSliceStart).coerceAtLeast(0L)
+            val srcStartFrame = ((slice.sourceStartMs * sampleRateHz) / 1000L).coerceIn(0L, max(0L, origFramesCount))
+            val srcEndFrame = ((slice.sourceEndMs * sampleRateHz) / 1000L).coerceIn(srcStartFrame, max(0L, origFramesCount))
+            val isSped = !slice.isFreezeFrame && abs(slice.speed - 1.0f) > 0.03f
+            val pauseOrigForFreeze = slice.isFreezeFrame &&
+                (slice.freezeFrame?.audioMode ?: FreezeAudioMode.PAUSE_AUDIO) == FreezeAudioMode.PAUSE_AUDIO
+
+            when {
+                sliceOutFrames <= 0L || pauseOrigForFreeze || origFramesCount <= 0L ->
+                    OrigAudioSlicePlan(readsOrig = false, isSped = false, readStartFrame = 0L, readEndFrame = 0L)
+
+                slice.isFreezeFrame -> {
+                    // KEEP_VOICE_RUNNING: continue voice forward from max(freeze.atMs, skipUntilFrame)
+                    // and advance skipUntilFrame so subsequent video slices never replay these samples.
+                    val readStart = max(srcStartFrame, skipUntilFrame).coerceAtMost(origFramesCount)
+                    val readEnd = (readStart + sliceOutFrames).coerceAtMost(origFramesCount)
+                    skipUntilFrame = max(skipUntilFrame, readEnd)
+                    OrigAudioSlicePlan(
+                        readsOrig = readEnd > readStart,
+                        isSped = false,
+                        readStartFrame = readStart,
+                        readEndFrame = readEnd
+                    )
+                }
+
+                else -> {
+                    val readStart = max(srcStartFrame, skipUntilFrame).coerceAtMost(srcEndFrame)
+                    if (readStart >= srcEndFrame) {
+                        OrigAudioSlicePlan(readsOrig = false, isSped = false, readStartFrame = 0L, readEndFrame = 0L)
+                    } else {
+                        skipUntilFrame = max(skipUntilFrame, srcEndFrame)
+                        OrigAudioSlicePlan(
+                            readsOrig = true,
+                            isSped = isSped,
+                            readStartFrame = readStart,
+                            readEndFrame = srcEndFrame
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun sliceEdgeEnvelope(
+        frameIndex: Int,
+        totalFrames: Int,
+        fadeIn: Boolean = true,
+        fadeOut: Boolean = true
+    ): Float {
         val ramp = min(400, totalFrames / 6).coerceAtLeast(1)
         return when {
-            frameIndex < ramp -> frameIndex.toFloat() / ramp
-            frameIndex > totalFrames - ramp -> max(0f, (totalFrames - frameIndex).toFloat() / ramp)
+            fadeIn && frameIndex < ramp -> frameIndex.toFloat() / ramp
+            fadeOut && frameIndex > totalFrames - ramp -> max(0f, (totalFrames - frameIndex).toFloat() / ramp)
             else -> 1f
         }
     }

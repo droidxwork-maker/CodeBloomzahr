@@ -344,6 +344,123 @@ object VideoVfxRendererExtras {
                     color = withAlpha(accent, (bell * intensity * 145f).roundToInt())
                 })
             }
+            VfxEffectType.EDGE_COLOR_FLASH -> {
+                // Soft beat-synced colored edge glow around the frame perimeter without washing out the subject
+                val pulse = bell * bell * intensity
+                val thickness = min(w, h) * 0.14f
+                val alpha = (pulse * 150f).roundToInt().coerceIn(0, 195)
+                val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                edgePaint.shader = android.graphics.LinearGradient(
+                    0f, 0f, thickness, 0f,
+                    withAlpha(accent, alpha), withAlpha(accent, 0),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, thickness, h, edgePaint)
+                edgePaint.shader = android.graphics.LinearGradient(
+                    w, 0f, w - thickness, 0f,
+                    withAlpha(accent, alpha), withAlpha(accent, 0),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(w - thickness, 0f, w, h, edgePaint)
+                edgePaint.shader = android.graphics.LinearGradient(
+                    0f, 0f, 0f, thickness,
+                    withAlpha(accent, alpha), withAlpha(accent, 0),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, thickness, edgePaint)
+                edgePaint.shader = android.graphics.LinearGradient(
+                    0f, h, 0f, h - thickness,
+                    withAlpha(accent, alpha), withAlpha(accent, 0),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, h - thickness, w, h, edgePaint)
+            }
+            VfxEffectType.FILM_SCRATCH_DUST -> {
+                // Subtle vertical celluloid scratches and organic dust specks
+                val step = (p * 18f).toInt()
+                val rng = Random(701 + vfx.id.hashCode() + step * 37)
+                val scratchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    strokeWidth = max(1f, w * 0.0016f)
+                }
+                val scratchCount = 2 + (step % 3)
+                for (i in 0 until scratchCount) {
+                    val sx = rng.nextFloat() * w
+                    val y0 = rng.nextFloat() * h * 0.35f
+                    val y1 = min(h, y0 + h * rng.nextDouble(0.35, 0.90).toFloat())
+                    val bright = if (i % 2 == 0) 245 else 24
+                    scratchPaint.color = Color.argb((bell * intensity * 58f).roundToInt(), bright, bright, bright)
+                    canvas.drawLine(sx, y0, sx + (rng.nextFloat() - 0.5f) * 3f, y1, scratchPaint)
+                }
+                val dustPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                for (i in 0 until 16) {
+                    val dx = rng.nextFloat() * w
+                    val dy = rng.nextFloat() * h
+                    val r = max(1.5f, min(w, h) * rng.nextDouble(0.002, 0.006).toFloat())
+                    val bright = if (i % 3 == 0) 250 else 20
+                    dustPaint.color = Color.argb((bell * intensity * 72f).roundToInt(), bright, bright, bright)
+                    canvas.drawCircle(dx, dy, r, dustPaint)
+                }
+            }
+            VfxEffectType.PRISM_ABERRATION -> {
+                // Subtle RGB prism fringe along outer sides for energetic tech/music beats
+                val spread = min(w, h) * (0.018f + 0.025f * bell) * intensity
+                val alpha = (bell * intensity * 92f).roundToInt().coerceIn(0, 140)
+                val pLeft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = android.graphics.LinearGradient(
+                        0f, 0f, spread * 3.2f, 0f,
+                        Color.argb(alpha, 255, 48, 96), Color.argb(0, 255, 48, 96),
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                }
+                val pRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = android.graphics.LinearGradient(
+                        w, 0f, w - spread * 3.2f, 0f,
+                        Color.argb(alpha, 0, 229, 255), Color.argb(0, 0, 229, 255),
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(0f, 0f, spread * 3.2f, h, pLeft)
+                canvas.drawRect(w - spread * 3.2f, 0f, w, h, pRight)
+                // Diagonal prism refraction glints
+                val glint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(2f, min(w, h) * 0.004f)
+                    color = Color.argb((alpha * 0.65f).roundToInt(), 180, 120, 255)
+                }
+                canvas.drawRect(spread * 0.4f, spread * 0.4f, w - spread * 0.4f, h - spread * 0.4f, glint)
+            }
+            VfxEffectType.RADIAL_BLUR_FOCUS -> {
+                // Tunnel vignette pulling attention sharply to (xFraction, yFraction)
+                val cx = w * vfx.xFraction
+                val cy = h * vfx.yFraction
+                val maxR = hypotLike(w, h) * 0.62f
+                val darkAlpha = (bell * intensity * 145f).roundToInt().coerceIn(0, 190)
+                val grad = android.graphics.RadialGradient(
+                    cx, cy, max(60f, maxR),
+                    intArrayOf(
+                        Color.argb(0, 0, 0, 0),
+                        Color.argb((darkAlpha * 0.25f).roundToInt(), 6, 10, 20),
+                        Color.argb(darkAlpha, 4, 6, 14)
+                    ),
+                    floatArrayOf(0.28f, 0.58f, 1.0f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = grad })
+                val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    strokeCap = Paint.Cap.ROUND
+                    strokeWidth = max(1.5f, min(w, h) * 0.0025f)
+                    color = withAlpha(Color.WHITE, (bell * intensity * 46f).roundToInt())
+                }
+                val count = 18
+                for (i in 0 until count) {
+                    val angle = 2.0 * PI * i / count + p * 0.08
+                    val x1 = cx + (cos(angle) * maxR * 0.58f).toFloat()
+                    val y1 = cy + (sin(angle) * maxR * 0.58f).toFloat()
+                    val x2 = cx + (cos(angle) * maxR * 1.05f).toFloat()
+                    val y2 = cy + (sin(angle) * maxR * 1.05f).toFloat()
+                    canvas.drawLine(x1, y1, x2, y2, streakPaint)
+                }
+            }
             else -> Unit
         }
     }

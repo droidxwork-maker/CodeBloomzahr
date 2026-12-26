@@ -31,7 +31,12 @@ enum class SfxType(val label: String, val defaultDurationMs: Int) {
     HEARTBEAT("Tension Double Heartbeat", 760),
     GLASS_SHATTER("Crisp Glass Shatter Burst", 520),
     SWIPE_SOFT("Airy Soft Card Swipe", 220),
-    LEVEL_UP_FANFARE("Level-Up Achievement Fanfare", 780);
+    LEVEL_UP_FANFARE("Level-Up Achievement Fanfare", 780),
+    PAPER_FLIP("Crisp Paper Page Flip", 260),
+    NOTIFICATION_PING("Clean Notification Ping", 340),
+    CAMERA_FOCUS_BEEP("Camera Autofocus Double Beep", 230),
+    LOW_TENSION_DRONE("Subtle Low Tension Drone", 1600),
+    SOFT_CLAP("Soft Percussive Accent Clap", 210);
 
     companion object {
         fun fromString(raw: String?): SfxType =
@@ -60,6 +65,11 @@ enum class SfxType(val label: String, val defaultDurationMs: Int) {
                     "GLASS", "SHATTER", "BREAK", "CRASH", "SMASH" -> GLASS_SHATTER
                     "SWIPE", "SOFT_SWIPE", "CARD_SLIDE", "FLICK" -> SWIPE_SOFT
                     "LEVEL_UP", "FANFARE", "ACHIEVEMENT", "CELEBRATE", "UNLOCK" -> LEVEL_UP_FANFARE
+                    "PAPER", "PAGE", "FLIP", "CITATION", "DOCUMENT" -> PAPER_FLIP
+                    "PING", "NOTIFY", "NOTIFICATION", "ALERT_PING", "MSG" -> NOTIFICATION_PING
+                    "FOCUS", "FOCUS_BEEP", "AUTOFOCUS", "CAMERA_BEEP" -> CAMERA_FOCUS_BEEP
+                    "DRONE", "TENSION_DRONE", "BED", "AMBIENT_DARK", "HUM" -> LOW_TENSION_DRONE
+                    "CLAP", "SNAP_CLAP", "HANDCLAP", "BEAT_CLAP" -> SOFT_CLAP
                     else -> POP
                 }
     }
@@ -91,8 +101,8 @@ data class SfxCueItem(
 }
 
 /**
- * Pure-Kotlin procedural studio-grade SFX synthesizer (24 cues).
- * Zero internet access, zero copyright risk, tiny memory footprint (each cue is < 90 KB mono float).
+ * Pure-Kotlin procedural studio-grade SFX synthesizer (29 cues).
+ * Zero internet access, zero copyright risk, tiny memory footprint (each cue is < 260 KB mono float).
  */
 object VideoSfxLibrary {
 
@@ -129,6 +139,11 @@ object VideoSfxLibrary {
                 SfxType.GLASS_SHATTER -> generateGlassShatter(out, sr)
                 SfxType.SWIPE_SOFT -> generateSwipeSoft(out, sr)
                 SfxType.LEVEL_UP_FANFARE -> generateLevelUpFanfare(out, sr)
+                SfxType.PAPER_FLIP -> generatePaperFlip(out, sr)
+                SfxType.NOTIFICATION_PING -> generateNotificationPing(out, sr)
+                SfxType.CAMERA_FOCUS_BEEP -> generateCameraFocusBeep(out, sr)
+                SfxType.LOW_TENSION_DRONE -> generateLowTensionDrone(out, sr)
+                SfxType.SOFT_CLAP -> generateSoftClap(out, sr)
             }
             // Apply subtle soft clip to guarantee zero harsh peaks
             for (i in out.indices) {
@@ -536,6 +551,98 @@ object VideoSfxLibrary {
                 }
             }
             out[i] = s.toFloat()
+        }
+    }
+
+    private fun generatePaperFlip(out: FloatArray, sr: Int) {
+        // Crisp high-band parchment rustle for source citations, quotes, and card flips
+        val rng = Random(404)
+        var lp = 0.0
+        var hpPrev = 0.0
+        var prevIn = 0.0
+        for (i in out.indices) {
+            val p = i.toDouble() / out.size
+            val noise = rng.nextDouble() * 2.0 - 1.0
+            val crest = sin(p * PI)
+            val flutter = 0.65 + 0.35 * sin(p * PI * 6.0)
+            lp += (0.28 + 0.34 * crest) * (noise - lp)
+            val hp = lp - prevIn + 0.62 * hpPrev
+            prevIn = lp
+            hpPrev = hp
+            val env = min(1.0, p / 0.08) * exp(-p * 3.2) * flutter
+            out[i] = (hp * env * 0.42).toFloat().coerceIn(-0.85f, 0.85f)
+        }
+    }
+
+    private fun generateNotificationPing(out: FloatArray, sr: Int) {
+        // Modern clean glass double-harmonic ping (B5 -> F#6 shimmer)
+        for (i in out.indices) {
+            val t = i.toDouble() / sr
+            val s1 = if (t >= 0.0) {
+                val env = min(1.0, t / 0.004) * exp(-t * 9.0)
+                (0.76 * sin(2.0 * PI * 987.77 * t) + 0.24 * sin(2.0 * PI * 1975.53 * t)) * env
+            } else 0.0
+            val s2 = if (t >= 0.065) {
+                val dt = t - 0.065
+                val env = min(1.0, dt / 0.004) * exp(-dt * 8.2)
+                (0.72 * sin(2.0 * PI * 1479.98 * dt) + 0.28 * sin(2.0 * PI * 2959.96 * dt)) * env
+            } else 0.0
+            out[i] = ((s1 * 0.42) + (s2 * 0.48)).toFloat()
+        }
+    }
+
+    private fun generateCameraFocusBeep(out: FloatArray, sr: Int) {
+        // Authentic DSLR dual autofocus lock beep (2250Hz crisp pulses)
+        for (i in out.indices) {
+            val t = i.toDouble() / sr
+            val pulse = when {
+                t in 0.0..0.065 -> min(1.0, t / 0.003) * min(1.0, (0.065 - t) / 0.006)
+                t in 0.105..0.175 -> min(1.0, (t - 0.105) / 0.003) * min(1.0, (0.175 - t) / 0.008)
+                else -> 0.0
+            }
+            val wave = 0.84 * sin(2.0 * PI * 2240.0 * t) + 0.16 * sin(2.0 * PI * 4480.0 * t)
+            out[i] = (wave * pulse * 0.46).toFloat()
+        }
+    }
+
+    private fun generateLowTensionDrone(out: FloatArray, sr: Int) {
+        // Subtle detuned dark cinematic fifth drone with smooth fade-in and fade-out
+        var p1 = 0.0
+        var p2 = 0.0
+        var p3 = 0.0
+        for (i in out.indices) {
+            val p = i.toDouble() / out.size
+            val lfo = sin(2.0 * PI * p * 1.5)
+            p1 += 2.0 * PI * (55.0 + lfo * 0.6) / sr
+            p2 += 2.0 * PI * (55.45 - lfo * 0.4) / sr
+            p3 += 2.0 * PI * (82.41 + lfo * 0.5) / sr // Fifth above A1
+            val env = min(1.0, p / 0.22) * min(1.0, (1.0 - p) / 0.28)
+            val body = sin(p1) * 0.42 + sin(p2) * 0.36 + sin(p3) * 0.22
+            out[i] = (body * env * 0.48).toFloat()
+        }
+    }
+
+    private fun generateSoftClap(out: FloatArray, sr: Int) {
+        // Tight studio multi-transient clap for beat cuts and list reveals
+        val rng = Random(515)
+        val bursts = doubleArrayOf(0.0, 0.011, 0.022)
+        var lp = 0.0
+        var hpPrev = 0.0
+        var prevIn = 0.0
+        for (i in out.indices) {
+            val t = i.toDouble() / sr
+            val noise = rng.nextDouble() * 2.0 - 1.0
+            lp += 0.42 * (noise - lp)
+            val bp = lp - prevIn + 0.55 * hpPrev
+            prevIn = lp
+            hpPrev = bp
+            var env = 0.0
+            for (b in bursts) {
+                val dt = t - b
+                if (dt >= 0.0) env += exp(-dt * 85.0) * 0.48
+            }
+            env += exp(-t * 19.0) * 0.42
+            out[i] = (bp * env * 0.68).toFloat().coerceIn(-0.9f, 0.9f)
         }
     }
 }

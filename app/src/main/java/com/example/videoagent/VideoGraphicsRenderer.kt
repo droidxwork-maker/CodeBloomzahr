@@ -52,7 +52,8 @@ class VideoGraphicsRenderer(
         val scale: Float = 1f,
         val translateX: Float = 0f,
         val translateY: Float = 0f,
-        val revealFraction: Float = 1f
+        val revealFraction: Float = 1f,
+        val rotationDegrees: Float = 0f
     )
 
     fun computeAnimationTransform(
@@ -123,7 +124,8 @@ class VideoGraphicsRenderer(
             AnimationPreset.ROTATE_POP -> AnimTransform(
                 alpha = ease,
                 scale = 0.78f + 0.22f * easeOutBack(enterT),
-                translateY = (1f - ease) * 0.03f
+                translateY = (1f - ease) * 0.03f,
+                rotationDegrees = (1f - easeOutBack(enterT)) * -10f
             )
             AnimationPreset.ELASTIC_SLIDE -> AnimTransform(
                 alpha = ease,
@@ -174,15 +176,70 @@ class VideoGraphicsRenderer(
 
     fun drawProgressBar(canvas: Canvas, w: Float, h: Float, config: ProgressBarConfig, progress: Float) {
         if (!config.enabled) return
+        val clamped = progress.coerceIn(0f, 1f)
         val barH = max(4f, h * config.heightFraction)
         val top = if (config.position == "TOP") 0f else h - barH
+        val accent = parseColorSafe(config.colorHex, Color.rgb(0, 229, 163))
+        val chapters = config.segmentedChapters.let { if (it in 2..12) it else 0 }
+
+        if (chapters >= 2) {
+            val gap = max(4f, w * 0.008f)
+            val segW = (w - gap * (chapters - 1)) / chapters
+            val railPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(95, 255, 255, 255) }
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            var activeIdx = 1
+            for (i in 0 until chapters) {
+                val segLeft = i * (segW + gap)
+                val segRight = segLeft + segW
+                val segStart = i.toFloat() / chapters
+                val segEnd = (i + 1).toFloat() / chapters
+                canvas.drawRoundRect(RectF(segLeft, top, segRight, top + barH), barH * 0.5f, barH * 0.5f, railPaint)
+                val localFill = ((clamped - segStart) / (segEnd - segStart)).coerceIn(0f, 1f)
+                if (localFill > 0f) {
+                    activeIdx = i + 1
+                    val fRight = segLeft + segW * localFill
+                    fillPaint.shader = LinearGradient(
+                        segLeft, top, fRight, top,
+                        intArrayOf(accent, lightenColor(accent, 0.35f)),
+                        null, Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRoundRect(RectF(segLeft, top, fRight, top + barH), barH * 0.5f, barH * 0.5f, fillPaint)
+                }
+            }
+            if (config.showStepLabel) {
+                val labelText = "$activeIdx / $chapters"
+                val labelSize = max(16f, min(w, h) * 0.022f)
+                val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize = labelSize
+                    color = Color.WHITE
+                    textAlign = Paint.Align.CENTER
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                }
+                val tw = textPaint.measureText(labelText)
+                val pillW = tw + labelSize * 1.2f
+                val pillH = labelSize * 1.45f
+                val pillX = w - pillW - max(16f, w * 0.028f)
+                val pillY = if (config.position == "TOP") top + barH + 12f else top - pillH - 12f
+                val pillRect = RectF(pillX, pillY, pillX + pillW, pillY + pillH)
+                canvas.drawRoundRect(pillRect, pillH * 0.5f, pillH * 0.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(185, 12, 16, 26)
+                })
+                canvas.drawRoundRect(pillRect, pillH * 0.5f, pillH * 0.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(1.8f, w * 0.0022f)
+                    color = withAlpha(accent, 220)
+                })
+                canvas.drawText(labelText, pillRect.centerX(), pillRect.centerY() + labelSize * 0.34f, textPaint)
+            }
+            return
+        }
+
         val railPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(90, 255, 255, 255)
         }
         canvas.drawRect(0f, top, w, top + barH, railPaint)
 
-        val accent = parseColorSafe(config.colorHex, Color.rgb(0, 229, 163))
-        val fillW = (w * progress.coerceIn(0f, 1f)).coerceAtLeast(barH)
+        val fillW = (w * clamped).coerceAtLeast(barH)
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, top, fillW, top,
@@ -213,7 +270,7 @@ class VideoGraphicsRenderer(
 
         canvas.save()
         canvas.translate(cx, cy)
-        canvas.rotate(item.rotationDegrees)
+        canvas.rotate(item.rotationDegrees + anim.rotationDegrees)
         canvas.scale(anim.scale, anim.scale)
 
         val rect = RectF(-half, -half, half, half)
@@ -351,15 +408,16 @@ class VideoGraphicsRenderer(
         val isRtl = SubtitleTimingHelpers.containsRtlScript(callout.text) ||
             SubtitleTimingHelpers.containsRtlScript(callout.subtitle)
 
+        val isMonoStyle = style == CalloutFrameStyle.CODE_WINDOW || style == CalloutFrameStyle.TERMINAL_CARD
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = withAlpha(Color.WHITE, alphaInt)
             textSize = titleSize
-            this.typeface = typeface
+            this.typeface = if (isMonoStyle) Typeface.MONOSPACE else typeface
         }
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb((alphaInt * 0.86f).roundToInt(), 225, 232, 245)
             textSize = subSize
-            this.typeface = typeface
+            this.typeface = if (isMonoStyle) Typeface.MONOSPACE else typeface
         }
 
         val maxTextW = (w * 0.66f).roundToInt().coerceAtLeast(120)
@@ -419,6 +477,20 @@ class VideoGraphicsRenderer(
         }
 
         canvas.save()
+        val animRot = anim.rotationDegrees
+        if (callout.stopMotionBoil || style == CalloutFrameStyle.TORN_PAPER_NOTE) {
+            val (bx, by, br) = VideoCore15EffectsRenderer.computeStopMotionBoilOffset(
+                timelineMs,
+                kotlin.math.abs(callout.id.hashCode())
+            )
+            canvas.translate(bx, by)
+            val baseTilt = if (kotlin.math.abs(callout.rotationDegrees) > 0.1f) callout.rotationDegrees else if (style == CalloutFrameStyle.TORN_PAPER_NOTE) -2.8f else 0f
+            if (kotlin.math.abs(baseTilt + br + animRot) > 0.05f) {
+                canvas.rotate(baseTilt + br + animRot, cx, cy)
+            }
+        } else if (kotlin.math.abs(callout.rotationDegrees + animRot) > 0.1f) {
+            canvas.rotate(callout.rotationDegrees + animRot, cx, cy)
+        }
         canvas.scale(anim.scale, anim.scale, cx, cy)
 
         // Draw frame backdrop by template
@@ -663,7 +735,8 @@ class VideoGraphicsRenderer(
             }
             else -> {
                 VideoCalloutExtraFrames.drawExtraFrame(
-                    canvas, style, boxRect, corner, w, h, accent, alphaInt, isRtl, titlePaint
+                    canvas, style, boxRect, corner, w, h, accent, alphaInt, isRtl, titlePaint, timelineMs,
+                    seed = kotlin.math.abs(callout.id.hashCode())
                 )
             }
         }
@@ -852,6 +925,9 @@ class VideoGraphicsRenderer(
 
         canvas.save()
         canvas.scale(anim.scale, anim.scale, cx, cy)
+        if (kotlin.math.abs(anim.rotationDegrees) > 0.05f) {
+            canvas.rotate(anim.rotationDegrees, cx, cy)
+        }
 
         // Draw backdrop box/card per preset
         when (style) {

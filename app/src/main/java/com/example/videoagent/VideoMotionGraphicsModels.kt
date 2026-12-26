@@ -6,7 +6,7 @@ import java.util.UUID
 import kotlin.math.max
 
 /**
- * 10 animated data visualization / chart types rendered smoothly frame-by-frame via Canvas + PathMeasure.
+ * 14 animated data visualization / chart types rendered smoothly frame-by-frame via Canvas + PathMeasure.
  */
 enum class ChartType(val label: String) {
     LINE_TREND("Animated Line Trend Chart"),
@@ -18,7 +18,11 @@ enum class ChartType(val label: String) {
     DONUT_PROGRESS("Animated Circular Donut Progress"),
     SEMI_GAUGE("Semi-Circle Gauge / Dial Meter"),
     COMPARE_DUAL_BAR("Dual A vs B Metric Comparison Bars"),
-    CANDLE_PULSE("Market Candlestick Pulse + Arrow");
+    CANDLE_PULSE("Market Candlestick Pulse + Arrow"),
+    FUNNEL_CHART("Conversion / Stage Funnel Chart"),
+    PIE_BREAKDOWN("Multi-Slice Pie Breakdown"),
+    HORIZONTAL_TIMELINE("Horizontal Milestone Timeline"),
+    SCORECARD_TABLE("Multi-Row Comparison Scorecard");
 
     companion object {
         fun fromString(raw: String?): ChartType {
@@ -31,10 +35,14 @@ enum class ChartType(val label: String) {
                     "BAR", "BARS", "COLUMN", "HISTOGRAM" -> BAR_VERTICAL
                     "HBAR", "RANK", "RANKING", "LIST_BAR" -> BAR_HORIZONTAL
                     "SPARKLINE", "AREA", "MINI_CHART" -> AREA_SPARKLINE
-                    "DONUT", "RING", "PIE", "CIRCLE_CHART", "PERCENT_RING" -> DONUT_PROGRESS
+                    "DONUT", "RING", "CIRCLE_CHART", "PERCENT_RING" -> DONUT_PROGRESS
                     "GAUGE", "DIAL", "SPEEDOMETER", "METER", "RISK_METER" -> SEMI_GAUGE
                     "DUAL", "VS_BAR", "COMPARE_BAR", "BEFORE_AFTER" -> COMPARE_DUAL_BAR
                     "CANDLE", "CANDLESTICK", "STOCK", "CRYPTO", "FOREX" -> CANDLE_PULSE
+                    "FUNNEL", "PIPELINE", "CONVERSION", "STAGES" -> FUNNEL_CHART
+                    "PIE", "PIE_CHART", "BREAKDOWN", "SHARE", "SLICE", "SLICES" -> PIE_BREAKDOWN
+                    "TIMELINE", "ROADMAP", "MILESTONE", "MILESTONES", "HISTORY_LINE" -> HORIZONTAL_TIMELINE
+                    "SCORECARD", "TABLE", "SCORE_TABLE", "SPECS", "MATRIX", "COMPARE_TABLE" -> SCORECARD_TABLE
                     else -> LINE_TREND
                 }
         }
@@ -113,6 +121,10 @@ data class AnimatedChartItem(
             ChartType.SEMI_GAUGE -> listOf(72.0, 100.0)
             ChartType.COMPARE_DUAL_BAR -> listOf(38.0, 89.0)
             ChartType.CANDLE_PULSE -> listOf(58.0, 66.0, 52.0, 44.0, 48.0, 31.0, 26.0)
+            ChartType.FUNNEL_CHART -> listOf(100.0, 68.0, 42.0, 19.0)
+            ChartType.PIE_BREAKDOWN -> listOf(42.0, 28.0, 18.0, 12.0)
+            ChartType.HORIZONTAL_TIMELINE -> listOf(1.0, 2.0, 3.0, 4.0)
+            ChartType.SCORECARD_TABLE -> listOf(92.0, 78.0, 64.0, 88.0)
             else -> listOf(24.0, 42.0, 36.0, 58.0, 74.0, 69.0, 92.0)
         }
     }
@@ -216,7 +228,7 @@ data class AnimatedChartItem(
 }
 
 /**
- * 14 PathMeasure-animated draw-on shapes, arrows, stamps, and editorial annotations.
+ * 16 PathMeasure-animated draw-on shapes, arrows, stamps, and tutorial annotations.
  */
 enum class DrawOnShapeType(val label: String) {
     CROSS_OUT_X("Hand-Drawn Animated X Cross-Out"),
@@ -232,7 +244,9 @@ enum class DrawOnShapeType(val label: String) {
     RECTANGLE_BOX("Animated Outline Box Frame"),
     PLUS_BURST("Accent Plus / Sparkle Ticks"),
     WARNING_TRIANGLE("Drawn Warning Alert Triangle"),
-    HEARTBEAT_PULSE("Animated Pulse / EKG Wave");
+    HEARTBEAT_PULSE("Animated Pulse / EKG Wave"),
+    TAP_RIPPLE("Touch / Tap Ripple Rings"),
+    POINTER_CLICK_ARROW("Animated Cursor & Click Pointer");
 
     companion object {
         fun fromString(raw: String?): DrawOnShapeType {
@@ -253,6 +267,8 @@ enum class DrawOnShapeType(val label: String) {
                     "PLUS", "BURST", "TICKS" -> PLUS_BURST
                     "WARNING", "ALERT", "TRIANGLE" -> WARNING_TRIANGLE
                     "PULSE", "EKG", "HEARTBEAT", "WAVE" -> HEARTBEAT_PULSE
+                    "TAP", "RIPPLE", "TOUCH", "CLICK_RING", "TOUCH_RIPPLE" -> TAP_RIPPLE
+                    "CURSOR", "CLICK", "POINTER_ARROW", "CLICK_ARROW", "HAND_POINTER" -> POINTER_CLICK_ARROW
                     else -> CROSS_OUT_X
                 }
         }
@@ -277,7 +293,8 @@ data class DrawOnShapeItem(
     val filled: Boolean = false,
     val glowEnabled: Boolean = true,
     val label: String = "",
-    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME
+    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME,
+    val depthLayer: OverlayDepthLayer = OverlayDepthLayer.FOREGROUND
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -298,6 +315,7 @@ data class DrawOnShapeItem(
         .put("glowEnabled", glowEnabled)
         .put("label", label)
         .put("anchorSpace", anchorSpace.name)
+        .put("depthLayer", depthLayer.name)
 
     companion object {
         fun fromJson(obj: JSONObject): DrawOnShapeItem {
@@ -323,14 +341,16 @@ data class DrawOnShapeItem(
                 filled = obj.optBoolean("filled", false),
                 glowEnabled = obj.optBoolean("glowEnabled", obj.optBoolean("glow_enabled", true)),
                 label = obj.optString("label", ""),
-                anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", obj.optString("anchor_space", "SOURCE_TIME")))
+                anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", obj.optString("anchor_space", "SOURCE_TIME"))),
+                depthLayer = OverlayDepthLayer.fromString(obj.optString("depthLayer", obj.optString("depth_layer", "FOREGROUND")))
             )
         }
     }
 }
 
 /**
- * 8 true kinetic typography modes for word-by-word animated statements (replaces clunky static quote boxes).
+ * 11 true kinetic typography modes including liquid-glass behind-subject hero titles,
+ * torn-paper cutout collages, and stop-motion editorial boil.
  */
 enum class KineticTextMode(val label: String) {
     WORD_BY_WORD_POP("Word-by-Word Elastic Pop"),
@@ -340,7 +360,10 @@ enum class KineticTextMode(val label: String) {
     STACKED_IMPACT("Stacked Poster Impact Build"),
     GLITCH_REVEAL("Cyber Glitch Word Reveal"),
     HIGHLIGHT_WIPE("Marker Highlight Swipe Build"),
-    WAVE_STAGGER("Playful Bounce Wave Stagger");
+    WAVE_STAGGER("Playful Bounce Wave Stagger"),
+    LIQUID_GLASS_HERO("Liquid Glass Hero with Shimmer Sweep"),
+    TORN_PAPER_CUTOUT("Torn Paper Collage Cutout Card"),
+    STOP_MOTION_BOIL("Stop-Motion Hand-Cut Editorial Boil");
 
     companion object {
         fun fromString(raw: String?): KineticTextMode {
@@ -355,6 +378,9 @@ enum class KineticTextMode(val label: String) {
                     "GLITCH", "CYBER" -> GLITCH_REVEAL
                     "HIGHLIGHT", "MARKER", "WIPE" -> HIGHLIGHT_WIPE
                     "WAVE", "COMEDY", "BOUNCE" -> WAVE_STAGGER
+                    "GLASS", "LIQUID_GLASS", "GLASS_HERO", "SHIMMER", "CRYSTAL", "FROSTED_HERO" -> LIQUID_GLASS_HERO
+                    "PAPER", "TORN_PAPER", "CUTOUT", "COLLAGE", "RANSOM", "PAPER_CUTOUT", "NEWSPAPER" -> TORN_PAPER_CUTOUT
+                    "BOIL", "STOP_MOTION", "HANDMADE", "JITTER", "PAPER_BOIL" -> STOP_MOTION_BOIL
                     else -> WORD_BY_WORD_POP
                 }
         }
@@ -388,7 +414,12 @@ data class KineticTextItem(
     val backdrop: KineticBackdropMode = KineticBackdropMode.NONE,
     val wordStaggerFraction: Float = 0.62f,
     val maxWidthFraction: Float = 0.82f,
-    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME
+    val anchorSpace: TimelineAnchorSpace = TimelineAnchorSpace.SOURCE_TIME,
+    val depthLayer: OverlayDepthLayer = OverlayDepthLayer.FOREGROUND,
+    val rotationDegrees: Float = 0f,
+    val paperColorHex: String = "#F6F1E5",
+    val tapeEnabled: Boolean = true,
+    val stopMotionBoil: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -406,6 +437,11 @@ data class KineticTextItem(
         .put("wordStaggerFraction", wordStaggerFraction.toDouble())
         .put("maxWidthFraction", maxWidthFraction.toDouble())
         .put("anchorSpace", anchorSpace.name)
+        .put("depthLayer", depthLayer.name)
+        .put("rotationDegrees", rotationDegrees.toDouble())
+        .put("paperColorHex", paperColorHex)
+        .put("tapeEnabled", tapeEnabled)
+        .put("stopMotionBoil", stopMotionBoil)
 
     companion object {
         fun fromJson(obj: JSONObject): KineticTextItem? {
@@ -436,7 +472,12 @@ data class KineticTextItem(
                 backdrop = KineticBackdropMode.fromString(obj.optString("backdrop", "NONE")),
                 wordStaggerFraction = obj.optDouble("wordStaggerFraction", obj.optDouble("word_stagger_fraction", 0.62)).toFloat().coerceIn(0.20f, 0.90f),
                 maxWidthFraction = obj.optDouble("maxWidthFraction", obj.optDouble("max_width_fraction", 0.82)).toFloat().coerceIn(0.35f, 0.94f),
-                anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", obj.optString("anchor_space", "SOURCE_TIME")))
+                anchorSpace = TimelineAnchorSpace.fromString(obj.optString("anchorSpace", obj.optString("anchor_space", "SOURCE_TIME"))),
+                depthLayer = OverlayDepthLayer.fromString(obj.optString("depthLayer", obj.optString("depth_layer", "FOREGROUND"))),
+                rotationDegrees = obj.optDouble("rotationDegrees", obj.optDouble("rotation_degrees", 0.0)).toFloat().coerceIn(-35f, 35f),
+                paperColorHex = obj.optString("paperColorHex", obj.optString("paper_color_hex", "#F6F1E5")).ifBlank { "#F6F1E5" },
+                tapeEnabled = obj.optBoolean("tapeEnabled", obj.optBoolean("tape_enabled", true)),
+                stopMotionBoil = obj.optBoolean("stopMotionBoil", obj.optBoolean("stop_motion_boil", false))
             )
         }
     }

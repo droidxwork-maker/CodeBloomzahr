@@ -47,11 +47,21 @@ data class SilenceInterval(
     val averageRms: Float
 )
 
+data class AudioEnergyWindow(
+    val startMs: Long,
+    val endMs: Long,
+    val averageRms: Float,
+    val level: String // LOW, MEDIUM, HIGH
+)
+
 data class AudioAnalysisSummary(
     val sampleRateHz: Int,
     val totalDurationMs: Long,
     val silenceIntervals: List<SilenceInterval>,
-    val peakMomentsMs: List<Long>
+    val peakMomentsMs: List<Long>,
+    val estimatedBpm: Int = 0,
+    val beatMomentsMs: List<Long> = emptyList(),
+    val energySegments: List<AudioEnergyWindow> = emptyList()
 )
 
 data class NormalizedFaceBox(
@@ -208,12 +218,99 @@ object VideoAudioSignalHelpers {
             }
         }
 
+        val (estimatedBpm, beatMomentsMs, energySegments) = computeEnergyProfileAndBpm(
+            windowRmsList = windowRmsList,
+            windowMs = windowMs,
+            avgRms = avgRms,
+            totalDurationMs = totalDurationMs
+        )
+
         return AudioAnalysisSummary(
             sampleRateHz = sampleRateHz,
             totalDurationMs = totalDurationMs,
             silenceIntervals = silences,
-            peakMomentsMs = peaks.sorted()
+            peakMomentsMs = peaks.sorted(),
+            estimatedBpm = estimatedBpm,
+            beatMomentsMs = beatMomentsMs,
+            energySegments = energySegments
         )
+    }
+
+    /**
+     * Computes coarse energy windows (LOW/MEDIUM/HIGH), rhythmic onset/beat timestamps,
+     * and an approximate BPM estimate directly from 50ms RMS windows (zero external DSP libs).
+     */
+    fun computeEnergyProfileAndBpm(
+        windowRmsList: List<Pair<Long, Float>>,
+        windowMs: Long,
+        avgRms: Float,
+        totalDurationMs: Long
+    ): Triple<Int, List<Long>, List<AudioEnergyWindow>> {
+        if (windowRmsList.size < 4 || avgRms <= 0.002f) {
+            return Triple(0, emptyList(), emptyList())
+        }
+
+        // 1. Energy profile grouped into ~2-second windows
+        val bucketMs = 2000L
+        val energySegments = mutableListOf<AudioEnergyWindow>()
+        var idx = 0
+        while (idx < windowRmsList.size) {
+            val start = windowRmsList[idx].first
+            var end = start + windowMs
+            var sum = 0f
+            var count = 0
+            while (idx < windowRmsList.size && windowRmsList[idx].first < start + bucketMs) {
+                sum += windowRmsList[idx].second
+                end = min(totalDurationMs.coerceAtLeast(windowRmsList[idx].first + windowMs), windowRmsList[idx].first + windowMs)
+                count++
+                idx++
+            }
+            val bucketAvg = if (count > 0) sum / count else 0f
+            val level = when {
+                bucketAvg >= avgRms * 1.25f -> "HIGH"
+                bucketAvg <= avgRms * 0.65f -> "LOW"
+                else -> "MEDIUM"
+            }
+            energySegments += AudioEnergyWindow(start, end, bucketAvg, level)
+        }
+
+        // 2. Positive RMS onset detection spaced >= 260ms apart (caps at <= ~230 BPM)
+        val fluxes = FloatArray(windowRmsList.size)
+        var positiveSum = 0.0
+        for (i in 1 until windowRmsList.size) {
+            val delta = windowRmsList[i].second - windowRmsList[i - 1].second
+            if (delta > 0f) {
+                fluxes[i] = delta
+                positiveSum += delta
+            }
+        }
+        val avgFlux = (positiveSum / max(1, windowRmsList.size - 1)).toFloat()
+        val fluxThreshold = max(avgFlux * 2.2f, avgRms * 0.28f)
+        val beats = mutableListOf<Long>()
+        for (i in 1 until windowRmsList.size - 1) {
+            val f = fluxes[i]
+            if (f >= fluxThreshold && f >= fluxes[i - 1] && f >= fluxes[i + 1] && windowRmsList[i].second >= avgRms * 0.72f) {
+                val ts = (windowRmsList[i].first + windowMs / 2L).coerceAtMost(totalDurationMs)
+                if (beats.isEmpty() || ts - beats.last() >= 260L) {
+                    beats += ts
+                }
+            }
+        }
+
+        // 3. Median inter-onset interval -> robust BPM estimate (clamped 60..190 BPM)
+        val intervals = mutableListOf<Long>()
+        for (i in 1 until beats.size) {
+            val dt = beats[i] - beats[i - 1]
+            if (dt in 300L..1200L) intervals += dt
+        }
+        val bpm = if (intervals.size >= 3) {
+            val sorted = intervals.sorted()
+            val medianDt = sorted[sorted.size / 2].toFloat()
+            val rawBpm = (60_000f / medianDt).roundToInt()
+            if (rawBpm in 55..200) rawBpm else 0
+        } else 0
+
+        return Triple(bpm, beats.take(40), energySegments.take(60))
     }
 
     /**

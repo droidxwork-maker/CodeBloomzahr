@@ -196,7 +196,16 @@ object VideoMotionGraphicsRenderer {
 
         if (plot.width() > 24f && plot.height() > 24f) {
             val values = chart.effectiveValues()
-            if (chart.showGrid && chart.chartType !in setOf(ChartType.DONUT_PROGRESS, ChartType.SEMI_GAUGE, ChartType.BAR_HORIZONTAL)) {
+            if (chart.showGrid && chart.chartType !in setOf(
+                    ChartType.DONUT_PROGRESS,
+                    ChartType.SEMI_GAUGE,
+                    ChartType.BAR_HORIZONTAL,
+                    ChartType.FUNNEL_CHART,
+                    ChartType.PIE_BREAKDOWN,
+                    ChartType.HORIZONTAL_TIMELINE,
+                    ChartType.SCORECARD_TABLE
+                )
+            ) {
                 drawSubtleGrid(canvas, plot, alphaInt)
             }
             when (chart.chartType) {
@@ -230,6 +239,22 @@ object VideoMotionGraphicsRenderer {
                 )
                 ChartType.CANDLE_PULSE -> drawCandlestickChart(
                     canvas, plot, values, primaryColor, secondaryColor, arrowDir, drawProgress, alphaInt
+                )
+                ChartType.FUNNEL_CHART -> VideoMotionChartsExtra.drawFunnelChart(
+                    canvas, plot, values, chart.labels, primaryColor, secondaryColor, drawProgress,
+                    alphaInt, typeface, chart.showValues, chart.unitPrefix, chart.unitSuffix
+                )
+                ChartType.PIE_BREAKDOWN -> VideoMotionChartsExtra.drawPieBreakdown(
+                    canvas, plot, values, chart.labels, primaryColor, secondaryColor, drawProgress,
+                    alphaInt, typeface, chart.showValues, chart.unitSuffix
+                )
+                ChartType.HORIZONTAL_TIMELINE -> VideoMotionChartsExtra.drawHorizontalTimeline(
+                    canvas, plot, values, chart.labels, primaryColor, drawProgress,
+                    alphaInt, typeface, chart.showValues
+                )
+                ChartType.SCORECARD_TABLE -> VideoMotionChartsExtra.drawScorecardTable(
+                    canvas, plot, values, chart.labels, primaryColor, secondaryColor, drawProgress,
+                    alphaInt, typeface, chart.unitPrefix, chart.unitSuffix
                 )
             }
         }
@@ -917,6 +942,42 @@ object VideoMotionGraphicsRenderer {
                 }
                 drawPartialPath(canvas, p, drawT, strokePaint, glowPaint)
             }
+            DrawOnShapeType.TAP_RIPPLE -> {
+                VideoCore15EffectsRenderer.drawTapRippleShape(
+                    canvas = canvas,
+                    cx = cx,
+                    cy = cy,
+                    radiusBase = min(halfW, halfH).coerceAtLeast(18f),
+                    color = color,
+                    alphaInt = alphaInt,
+                    elapsedMs = (timelineMs - resolvedStartMs).coerceAtLeast(0L)
+                )
+            }
+            DrawOnShapeType.POINTER_CLICK_ARROW -> {
+                val tx = if (kotlin.math.abs(shape.targetXFraction - shape.xFraction) > 0.01f || kotlin.math.abs(shape.targetYFraction - shape.yFraction) > 0.01f) {
+                    w * shape.targetXFraction
+                } else {
+                    cx + halfW
+                }
+                val ty = if (kotlin.math.abs(shape.targetXFraction - shape.xFraction) > 0.01f || kotlin.math.abs(shape.targetYFraction - shape.yFraction) > 0.01f) {
+                    h * shape.targetYFraction
+                } else {
+                    cy
+                }
+                VideoCore15EffectsRenderer.drawPointerClickArrowShape(
+                    canvas = canvas,
+                    startX = cx,
+                    startY = cy,
+                    endX = tx,
+                    endY = ty,
+                    strokeWidth = strokeW,
+                    color = color,
+                    glowPaint = glowPaint,
+                    drawT = drawT,
+                    elapsedMs = (timelineMs - resolvedStartMs).coerceAtLeast(0L),
+                    alphaInt = alphaInt
+                )
+            }
         }
         canvas.restore()
     }
@@ -1098,6 +1159,19 @@ object VideoMotionGraphicsRenderer {
         val highlightSet = item.highlightWords.map { it.lowercase(Locale.ROOT).trim('!', '.', ',', '؟', '،', ':') }.toSet()
         val cx = w * item.xFraction
         val cy = h * item.yFraction
+
+        if (item.mode == KineticTextMode.LIQUID_GLASS_HERO) {
+            VideoCore15EffectsRenderer.drawLiquidGlassHeroKineticText(
+                canvas, w, h, item, timelineMs, resolvedStartMs, resolvedEndMs, typeface
+            )
+            return
+        }
+        if (item.mode == KineticTextMode.TORN_PAPER_CUTOUT || item.mode == KineticTextMode.STOP_MOTION_BOIL) {
+            VideoCore15EffectsRenderer.drawTornPaperCutoutKineticText(
+                canvas, w, h, item, timelineMs, resolvedStartMs, resolvedEndMs, typeface
+            )
+            return
+        }
 
         if (item.mode == KineticTextMode.WORD_BY_WORD_SOLO) {
             val slotDur = 1f / tokens.size.toFloat()

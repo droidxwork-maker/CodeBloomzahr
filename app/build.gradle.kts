@@ -157,6 +157,7 @@ dependencies {
   implementation(libs.androidx.media3.ui)
   implementation(libs.mlkit.face.detection)
   implementation(libs.mlkit.pose.detection)
+  implementation(libs.mlkit.segmentation.selfie)
   coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

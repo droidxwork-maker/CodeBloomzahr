@@ -298,26 +298,128 @@ object VideoVisionGridHelpers {
         userFocusQuestion: String,
         transcriptContext: String,
         timestampsMs: List<Long>,
-        mode: String
+        mode: String,
+        knownEntitiesContext: String = ""
     ): String {
         val tsDesc = timestampsMs.mapIndexed { idx, ms ->
             "#${idx + 1}=${String.format(Locale.US, "%.2fs (%dms)", ms / 1000.0, ms)}"
         }.joinToString(", ")
+        val continuityBlock = if (knownEntitiesContext.isNotBlank()) {
+            "\n            Continuity memory from earlier frames: $knownEntitiesContext"
+        } else ""
+        val isQa = mode.contains("QA", ignoreCase = true) || mode.equals("PREVIEW", ignoreCase = true)
+        val isUiTutorial = mode.contains("UI", ignoreCase = true) || mode.contains("TUTORIAL", ignoreCase = true) || mode.contains("SCREEN", ignoreCase = true)
+        val uiTutorialBlock = if (isUiTutorial) {
+            """
+            UI_TUTORIAL & 2D SCREEN-RECORDING RULES (CRITICAL):
+            - Classify each tile span into TALKING_HEAD, SCREEN_RECORD_2D, or HYBRID inside "scene_mode_segments".
+            - Locate every clickable button, app icon, tab, menu item, toggle, or input referenced in the narration with exact normalized [left, top, right, bottom] coordinates in "ui_targets".
+            - For fast-paced tutorials where the speaker taps right after speaking, set "pre_tap_ms" to ~200-350ms BEFORE the screen changes/tap happens so the editor can insert a Freeze-Frame hold and draw the spotlight box + animated arrow FIRST!
+            - Recommend PAUSE_AUDIO when narration moves faster than visual steps; recommend KEEP_VOICE_RUNNING when the speaker is still finishing a sentence during the visual hold.
+            """.trimIndent()
+        } else {
+            """
+            CONTENT KIND & DEPTH LAYER RULE:
+            - Classify the clip in "content_kind" (TALKING_HEAD | SCREEN_RECORD_2D | HYBRID) and list spans in "scene_mode_segments" if mixed.
+            - If a talking-head speaker mentions an iconic hero keyword (movie, product, brand, city, core topic) with clean upper/mid background, set "behind_subject_candidate" so a liquid-glass hero title can sit BEHIND the speaker's head/shoulders!
+            """.trimIndent()
+        }
         return """
-            You are an expert Video Editing Visual Director & Coordinate Locator.
+            You are an expert Video Editing Visual Director (v$VIDEO_AGENT_VERSION), Entity Identifier, UI Grounder & Coordinate Locator.
             Each image tile has a normalized 0.0..1.0 coordinate grid (X=left->right, Y=top->bottom; yellow line is 0.5 center).
             Dashed pink rectangles (if shown) are ML Kit face detections; cyan dots L/R are detected left/right wrists.
             Tiles in order: [$tsDesc].
             Mode: $mode.
-            Transcript/Story context: ${transcriptContext.ifBlank { "(none)" }}
-            Specific director question: ${userFocusQuestion.ifBlank { "Analyze visible subject, gestures, embedded gameplay/PIP frames, text, and best overlay placement." }}
-            ${if (mode.contains("QA") || mode == "PREVIEW") "QA CHECKLIST: Flag any subtitle/callout overlap over the speaker's face, RTL alignment clipping, mismatched progress bar vs subtitle color harmony, excessive clutter, or graphics placed inside Reels/Shorts right-edge UI buttons (x > 0.86, y > 0.45) or bottom UI area (y > 0.87) inside preview_qa_issues." else ""}
+            Transcript/Story context: ${transcriptContext.ifBlank { "(none)" }}$continuityBlock
+            Specific director question: ${userFocusQuestion.ifBlank { "Analyze visible subject, content kind (talking head vs 2D screen record vs hybrid), famous/public figures, brands/logos/products, clickable UI buttons/icons, emotion/energy, gestures, on-screen text, lighting contrast, behind-subject hero word opportunities, and best overlay placement." }}
+            ENTITY & FAMOUS FACE RULES (CRITICAL — ZERO HALLUCINATION):
+            - If a clearly recognizable famous person / public figure (actor, athlete, CEO, scientist, politician, creator, musician) appears, list them in "recognized_people" with their exact name, concise role_or_title, is_famous=true, normalized face_box, and honest confidence (0.0..1.0).
+            - NEVER guess a private individual's name or uncertain lookalike. If unsure, omit them or set confidence < 0.50. Only confidence >= 0.75 will trigger an intro card.
+            - Report clearly visible brands, logos, products, software UIs, games, or devices in "visible_entities".
+            - Report any existing legible on-screen text/captions/watermarks in "visible_text" so graphics never duplicate or overlap them.
+            - Assess the speaker's facial emotion & energy level in "emotion_energy" and scene lighting/contrast in "lighting_and_contrast".
+            $uiTutorialBlock
+            ${if (isQa) "QA CHECKLIST: Flag any subtitle/callout overlap over the speaker's face, RTL alignment clipping, mismatched progress bar vs subtitle color harmony, excessive clutter, poor text contrast against background, unreadable behind-subject text, or graphics placed inside Reels/Shorts right-edge UI buttons (x > 0.86, y > 0.45) or bottom UI area (y > 0.87) inside preview_qa_issues." else ""}
 
             Return ONLY valid JSON with these exact keys:
             {
               "scene_summary": "concise factual description of what happens across the tiles",
+              "content_kind": "TALKING_HEAD|SCREEN_RECORD_2D|HYBRID",
+              "scene_mode_segments": [
+                {"start_ms": 0, "end_ms": 0, "mode": "TALKING_HEAD|SCREEN_RECORD_2D|HYBRID", "confidence": 0.9, "note": ""}
+              ],
               "worthy_to_edit": true,
-              "worth_reason": "why this moment does or does not deserve a graphic edit (e.g., speaker raised both hands vs static talking head)",
+              "worth_reason": "why this moment does or does not deserve a graphic edit",
+              "behind_subject_candidate": {
+                "worthy": false,
+                "keyword": "",
+                "y_fraction": 0.28,
+                "reason": ""
+              },
+              "ui_targets": [
+                {
+                  "label": "App icon / Button / Menu option name",
+                  "left": 0.0,
+                  "top": 0.0,
+                  "right": 0.0,
+                  "bottom": 0.0,
+                  "pre_tap_ms": 0,
+                  "tap_ms": 0,
+                  "recommended_action": "FREEZE_SPOTLIGHT|TAP_RIPPLE|ARROW_ONLY",
+                  "confidence": 0.9
+                }
+              ],
+              "recommended_freeze_frames": [
+                {
+                  "at_ms": 0,
+                  "tap_ms": 0,
+                  "duration_ms": 1600,
+                  "audio_mode": "PAUSE_AUDIO|KEEP_VOICE_RUNNING",
+                  "label": "target button label",
+                  "spotlight_rect": {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+                }
+              ],
+              "recognized_people": [
+                {
+                  "name": "Exact Name (only if confident; never guess)",
+                  "role_or_title": "short profession/title",
+                  "is_famous": true,
+                  "confidence": 0.9,
+                  "face_box": {"left": 0.3, "top": 0.15, "right": 0.6, "bottom": 0.55},
+                  "notes": "optional brief context"
+                }
+              ],
+              "visible_entities": [
+                {
+                  "name": "Brand, logo, product, app, device, or game name",
+                  "category": "brand|logo|product|software|device|vehicle|game|object",
+                  "confidence": 0.88,
+                  "left": 0.0,
+                  "top": 0.0,
+                  "right": 0.0,
+                  "bottom": 0.0
+                }
+              ],
+              "emotion_energy": {
+                "dominant_emotion": "explaining|excited|shock|serious|laughing|calm|urgent|dramatic",
+                "energy_level": 0.65,
+                "expression_note": "brief facial expression & body language cue"
+              },
+              "visible_text": [
+                {
+                  "text": "legible text already on screen",
+                  "role": "title|caption|ui|watermark|sign",
+                  "left": 0.0,
+                  "top": 0.0,
+                  "right": 0.0,
+                  "bottom": 0.0
+                }
+              ],
+              "lighting_and_contrast": {
+                "mood": "bright|balanced|moody|dark|neon",
+                "suggested_text_tone": "LIGHT|DARK",
+                "needs_scrim": false
+              },
               "gesture_tracking": {
                 "hands_raised_detected": false,
                 "gesture_start_ms": 0,
@@ -328,7 +430,7 @@ object VideoVisionGridHelpers {
               },
               "detected_regions": [
                 {
-                  "label": "face|gameplay_pip|screen|product|hand_left|hand_right|empty_space|existing_graphic",
+                  "label": "face|gameplay_pip|screen|product|hand_left|hand_right|empty_space|existing_graphic|ui_button",
                   "left": 0.0,
                   "top": 0.0,
                   "right": 0.0,
@@ -338,7 +440,7 @@ object VideoVisionGridHelpers {
               ],
               "recommended_anchors": [
                 {
-                  "purpose": "headline_above_head|left_option|right_option|gameplay_title|pointer_target",
+                  "purpose": "headline_above_head|left_option|right_option|person_intro|gameplay_title|pointer_target|behind_subject_title",
                   "x_fraction": 0.5,
                   "y_fraction": 0.16,
                   "reason": "short placement justification avoiding faces and clutter"

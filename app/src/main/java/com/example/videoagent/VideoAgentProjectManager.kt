@@ -530,7 +530,12 @@ class VideoAgentProjectManager(
             renderedOutputPath = if (renderedExists) project.lastRenderedPath else null,
             latestPreviewFramePath = lastPreviewFramePath?.takeIf { File(it).exists() },
             transcriptAvailable = hasTranscript,
-            savedToGalleryPath = lastSavedGalleryPath
+            savedToGalleryPath = lastSavedGalleryPath,
+            agentVersion = project.agentVersion,
+            contentKind = project.contentKind,
+            sceneModeSegmentsCount = project.sceneModeSegments.size,
+            freezeFramesCount = project.freezeFrames.size,
+            spotlightsCount = project.spotlights.size
         )
     }
 
