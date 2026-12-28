@@ -90,7 +90,26 @@ data class AgentSettingsState(
     val videoAgentVisionEnabled: Boolean = true,
     val videoAgentVisionServiceId: String = "",
     val videoAgentVisionModelId: String = "",
-    val videoAgentTokenNoticeAcknowledged: Boolean = false
+    val videoAgentTokenNoticeAcknowledged: Boolean = false,
+    // Dedicated Screen Control Agent Settings (strictly isolated from Chat / App / Video Agents)
+    val screenAgentMaxSteps: Int = 24,
+    val screenAgentMaxRetries: Int = 3,
+    val screenAgentMaxNodes: Int = 90,
+    val screenAgentMaxInputTokens: Int = 16_000,
+    val screenAgentMaxOutputTokens: Int = 8_192,
+    val screenAgentActionSettleMs: Long = SettingsPreferencesRepository.DEFAULT_SCREEN_AGENT_SETTLE_MS,
+    val screenAgentAutoMinimizeOverlay: Boolean = true,
+    val screenAgentShowCursorOverlay: Boolean = true,
+    val screenAgentCursorMotionSpeed: String = "NORMAL",
+    // Study Agent isolated settings
+    val studyAgentMaxSteps: Int = 20,
+    val studyAgentMaxRetries: Int = 3,
+    val studyAgentMaxInputTokens: Int = 24_000,
+    val studyAgentMaxOutputTokens: Int = 8_192,
+    val studyAgentWebSearchEnabled: Boolean = true,
+    val studyAgentDefaultTheme: String = "ACADEMIC",
+    val studyAgentDefaultQuizCount: Int = 10,
+    val studyAgentAutoSaveGallery: Boolean = false
 )
 
 class SettingsPreferencesRepository(private val context: Context) {
@@ -108,6 +127,17 @@ class SettingsPreferencesRepository(private val context: Context) {
         const val MIN_VIDEO_AGENT_TOOL_TIMEOUT_MS = 60_000L
         const val MAX_VIDEO_AGENT_TOOL_TIMEOUT_MS = 3_600_000L
         const val DEFAULT_VIDEO_AGENT_TOOL_TIMEOUT_MS = 600_000L
+        const val MIN_SCREEN_AGENT_STEPS = 10
+        const val MAX_SCREEN_AGENT_STEPS = 60
+        const val MIN_SCREEN_AGENT_NODES = 40
+        const val MAX_SCREEN_AGENT_NODES = 150
+        const val MIN_SCREEN_AGENT_SETTLE_MS = 100L
+        const val MAX_SCREEN_AGENT_SETTLE_MS = 1_000L
+        const val DEFAULT_SCREEN_AGENT_SETTLE_MS = 260L
+        const val MIN_STUDY_AGENT_STEPS = 6
+        const val MAX_STUDY_AGENT_STEPS = 50
+        const val MIN_STUDY_AGENT_QUIZ_COUNT = 3
+        const val MAX_STUDY_AGENT_QUIZ_COUNT = 30
     }
 
     private val startupCache: SharedPreferences by lazy {
@@ -192,6 +222,25 @@ class SettingsPreferencesRepository(private val context: Context) {
         val VIDEO_AGENT_VISION_SERVICE_ID = stringPreferencesKey("video_agent_vision_service_id")
         val VIDEO_AGENT_VISION_MODEL_ID = stringPreferencesKey("video_agent_vision_model_id")
         val VIDEO_AGENT_TOKEN_NOTICE_ACK = booleanPreferencesKey("video_agent_token_notice_ack")
+        // Screen Control Agent isolated keys
+        val SCREEN_AGENT_MAX_STEPS = intPreferencesKey("screen_agent_max_steps")
+        val SCREEN_AGENT_MAX_RETRIES = intPreferencesKey("screen_agent_max_retries")
+        val SCREEN_AGENT_MAX_NODES = intPreferencesKey("screen_agent_max_nodes")
+        val SCREEN_AGENT_MAX_INPUT_TOKENS = intPreferencesKey("screen_agent_max_input_tokens")
+        val SCREEN_AGENT_MAX_OUTPUT_TOKENS = intPreferencesKey("screen_agent_max_output_tokens")
+        val SCREEN_AGENT_ACTION_SETTLE_MS = longPreferencesKey("screen_agent_action_settle_ms")
+        val SCREEN_AGENT_AUTO_MINIMIZE_OVERLAY = booleanPreferencesKey("screen_agent_auto_minimize_overlay")
+        val SCREEN_AGENT_SHOW_CURSOR_OVERLAY = booleanPreferencesKey("screen_agent_show_cursor_overlay")
+        val SCREEN_AGENT_CURSOR_MOTION_SPEED = stringPreferencesKey("screen_agent_cursor_motion_speed")
+        // Study Agent isolated keys
+        val STUDY_AGENT_MAX_STEPS = intPreferencesKey("study_agent_max_steps")
+        val STUDY_AGENT_MAX_RETRIES = intPreferencesKey("study_agent_max_retries")
+        val STUDY_AGENT_MAX_INPUT_TOKENS = intPreferencesKey("study_agent_max_input_tokens")
+        val STUDY_AGENT_MAX_OUTPUT_TOKENS = intPreferencesKey("study_agent_max_output_tokens")
+        val STUDY_AGENT_WEB_SEARCH_ENABLED = booleanPreferencesKey("study_agent_web_search_enabled")
+        val STUDY_AGENT_DEFAULT_THEME = stringPreferencesKey("study_agent_default_theme")
+        val STUDY_AGENT_DEFAULT_QUIZ_COUNT = intPreferencesKey("study_agent_default_quiz_count")
+        val STUDY_AGENT_AUTO_SAVE_GALLERY = booleanPreferencesKey("study_agent_auto_save_gallery")
     }
 
     fun readFastStartupSnapshot(): AgentSettingsState? {
@@ -298,7 +347,32 @@ class SettingsPreferencesRepository(private val context: Context) {
             videoAgentVisionEnabled = prefs[Keys.VIDEO_AGENT_VISION_ENABLED] ?: true,
             videoAgentVisionServiceId = prefs[Keys.VIDEO_AGENT_VISION_SERVICE_ID] ?: "",
             videoAgentVisionModelId = prefs[Keys.VIDEO_AGENT_VISION_MODEL_ID] ?: "",
-            videoAgentTokenNoticeAcknowledged = prefs[Keys.VIDEO_AGENT_TOKEN_NOTICE_ACK] ?: false
+            videoAgentTokenNoticeAcknowledged = prefs[Keys.VIDEO_AGENT_TOKEN_NOTICE_ACK] ?: false,
+            screenAgentMaxSteps = (prefs[Keys.SCREEN_AGENT_MAX_STEPS] ?: 24)
+                .coerceIn(MIN_SCREEN_AGENT_STEPS, MAX_SCREEN_AGENT_STEPS),
+            screenAgentMaxRetries = (prefs[Keys.SCREEN_AGENT_MAX_RETRIES] ?: 3).coerceIn(1, 10),
+            screenAgentMaxNodes = (prefs[Keys.SCREEN_AGENT_MAX_NODES] ?: 90)
+                .coerceIn(MIN_SCREEN_AGENT_NODES, MAX_SCREEN_AGENT_NODES),
+            screenAgentMaxInputTokens = (prefs[Keys.SCREEN_AGENT_MAX_INPUT_TOKENS] ?: 16_000).coerceIn(8_000, 128_000),
+            screenAgentMaxOutputTokens = (prefs[Keys.SCREEN_AGENT_MAX_OUTPUT_TOKENS] ?: 8_192).coerceIn(2_048, 32_768),
+            screenAgentActionSettleMs = (prefs[Keys.SCREEN_AGENT_ACTION_SETTLE_MS] ?: DEFAULT_SCREEN_AGENT_SETTLE_MS)
+                .coerceIn(MIN_SCREEN_AGENT_SETTLE_MS, MAX_SCREEN_AGENT_SETTLE_MS),
+            screenAgentAutoMinimizeOverlay = prefs[Keys.SCREEN_AGENT_AUTO_MINIMIZE_OVERLAY] ?: true,
+            screenAgentShowCursorOverlay = prefs[Keys.SCREEN_AGENT_SHOW_CURSOR_OVERLAY] ?: true,
+            screenAgentCursorMotionSpeed = prefs[Keys.SCREEN_AGENT_CURSOR_MOTION_SPEED]
+                ?.takeIf { it == "FAST" || it == "NORMAL" || it == "SMOOTH" } ?: "NORMAL",
+            studyAgentMaxSteps = (prefs[Keys.STUDY_AGENT_MAX_STEPS] ?: 20)
+                .coerceIn(MIN_STUDY_AGENT_STEPS, MAX_STUDY_AGENT_STEPS),
+            studyAgentMaxRetries = (prefs[Keys.STUDY_AGENT_MAX_RETRIES] ?: 3).coerceIn(1, 8),
+            studyAgentMaxInputTokens = (prefs[Keys.STUDY_AGENT_MAX_INPUT_TOKENS] ?: 24_000).coerceIn(8_000, 128_000),
+            studyAgentMaxOutputTokens = (prefs[Keys.STUDY_AGENT_MAX_OUTPUT_TOKENS] ?: 8_192).coerceIn(2_048, 32_768),
+            studyAgentWebSearchEnabled = prefs[Keys.STUDY_AGENT_WEB_SEARCH_ENABLED] ?: true,
+            studyAgentDefaultTheme = prefs[Keys.STUDY_AGENT_DEFAULT_THEME]
+                ?.takeIf { it in setOf("ACADEMIC", "PASTEL", "NOTEBOOK", "MIDNIGHT", "EMERALD", "SUNSET") }
+                ?: "ACADEMIC",
+            studyAgentDefaultQuizCount = (prefs[Keys.STUDY_AGENT_DEFAULT_QUIZ_COUNT] ?: 10)
+                .coerceIn(MIN_STUDY_AGENT_QUIZ_COUNT, MAX_STUDY_AGENT_QUIZ_COUNT),
+            studyAgentAutoSaveGallery = prefs[Keys.STUDY_AGENT_AUTO_SAVE_GALLERY] ?: false
         )
     }
 
@@ -547,5 +621,76 @@ class SettingsPreferencesRepository(private val context: Context) {
 
     suspend fun setVideoAgentTokenNoticeAcknowledged(acknowledged: Boolean) {
         context.agentSettingsStore.edit { it[Keys.VIDEO_AGENT_TOKEN_NOTICE_ACK] = acknowledged }
+    }
+
+    suspend fun setScreenAgentLimits(
+        maxSteps: Int,
+        maxRetries: Int,
+        maxNodes: Int
+    ) {
+        context.agentSettingsStore.edit {
+            it[Keys.SCREEN_AGENT_MAX_STEPS] = maxSteps.coerceIn(MIN_SCREEN_AGENT_STEPS, MAX_SCREEN_AGENT_STEPS)
+            it[Keys.SCREEN_AGENT_MAX_RETRIES] = maxRetries.coerceIn(1, 10)
+            it[Keys.SCREEN_AGENT_MAX_NODES] = maxNodes.coerceIn(MIN_SCREEN_AGENT_NODES, MAX_SCREEN_AGENT_NODES)
+        }
+    }
+
+    suspend fun setScreenAgentTokenLimits(maxInput: Int, maxOutput: Int) {
+        context.agentSettingsStore.edit {
+            it[Keys.SCREEN_AGENT_MAX_INPUT_TOKENS] = maxInput.coerceIn(8_000, 128_000)
+            it[Keys.SCREEN_AGENT_MAX_OUTPUT_TOKENS] = maxOutput.coerceIn(2_048, 32_768)
+        }
+    }
+
+    suspend fun setScreenAgentBehavior(
+        actionSettleMs: Long,
+        autoMinimizeOverlay: Boolean,
+        showCursorOverlay: Boolean,
+        cursorMotionSpeed: String
+    ) {
+        val safeSpeed = cursorMotionSpeed.takeIf { it == "FAST" || it == "NORMAL" || it == "SMOOTH" } ?: "NORMAL"
+        context.agentSettingsStore.edit {
+            it[Keys.SCREEN_AGENT_ACTION_SETTLE_MS] = actionSettleMs.coerceIn(
+                MIN_SCREEN_AGENT_SETTLE_MS,
+                MAX_SCREEN_AGENT_SETTLE_MS
+            )
+            it[Keys.SCREEN_AGENT_AUTO_MINIMIZE_OVERLAY] = autoMinimizeOverlay
+            it[Keys.SCREEN_AGENT_SHOW_CURSOR_OVERLAY] = showCursorOverlay
+            it[Keys.SCREEN_AGENT_CURSOR_MOTION_SPEED] = safeSpeed
+        }
+    }
+
+    suspend fun setStudyAgentLimits(maxSteps: Int, maxRetries: Int) {
+        context.agentSettingsStore.edit {
+            it[Keys.STUDY_AGENT_MAX_STEPS] = maxSteps.coerceIn(MIN_STUDY_AGENT_STEPS, MAX_STUDY_AGENT_STEPS)
+            it[Keys.STUDY_AGENT_MAX_RETRIES] = maxRetries.coerceIn(1, 8)
+        }
+    }
+
+    suspend fun setStudyAgentTokenLimits(maxInput: Int, maxOutput: Int) {
+        context.agentSettingsStore.edit {
+            it[Keys.STUDY_AGENT_MAX_INPUT_TOKENS] = maxInput.coerceIn(8_000, 128_000)
+            it[Keys.STUDY_AGENT_MAX_OUTPUT_TOKENS] = maxOutput.coerceIn(2_048, 32_768)
+        }
+    }
+
+    suspend fun setStudyAgentDefaults(
+        defaultTheme: String,
+        defaultQuizCount: Int,
+        autoSaveGallery: Boolean,
+        webSearchEnabled: Boolean
+    ) {
+        val safeTheme = defaultTheme.takeIf {
+            it in setOf("ACADEMIC", "PASTEL", "NOTEBOOK", "MIDNIGHT", "EMERALD", "SUNSET")
+        } ?: "ACADEMIC"
+        context.agentSettingsStore.edit {
+            it[Keys.STUDY_AGENT_DEFAULT_THEME] = safeTheme
+            it[Keys.STUDY_AGENT_DEFAULT_QUIZ_COUNT] = defaultQuizCount.coerceIn(
+                MIN_STUDY_AGENT_QUIZ_COUNT,
+                MAX_STUDY_AGENT_QUIZ_COUNT
+            )
+            it[Keys.STUDY_AGENT_AUTO_SAVE_GALLERY] = autoSaveGallery
+            it[Keys.STUDY_AGENT_WEB_SEARCH_ENABLED] = webSearchEnabled
+        }
     }
 }

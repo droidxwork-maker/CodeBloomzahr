@@ -42,6 +42,12 @@ import com.example.tool.impl.buildMediaDocMemoryScheduleTools
 import com.example.tool.impl.buildNetworkAndAiTools
 import com.example.tool.impl.buildScreenAgentTools
 import com.example.tool.impl.buildTerminalTools
+import com.example.studyagent.StudyAssetRepository
+import com.example.studyagent.StudyGraphicRenderer
+import com.example.tool.impl.STUDY_AGENT_ALLOWED_TOOL_IDS
+import com.example.tool.impl.STUDY_AGENT_ONLY_TOOL_IDS
+import com.example.tool.impl.STUDY_AGENT_WEB_TOOL_IDS
+import com.example.tool.impl.buildStudyAgentTools
 import com.example.tool.impl.buildVideoAgentTools
 import com.example.tool.impl.buildWebResearchTools
 import com.example.videoagent.VideoAgentProjectManager
@@ -70,7 +76,9 @@ class ToolRegistry(
     val videoAnalysisEngine: VideoAnalysisEngine = VideoAnalysisEngine(),
     val videoRenderEngine: VideoRenderEngine = VideoRenderEngine(appContext, videoAnalysisEngine),
     val videoAgentProjectManager: VideoAgentProjectManager = VideoAgentProjectManager(appContext, videoAnalysisEngine),
-    visionAnalysisRepository: VisionAnalysisRepository? = null
+    visionAnalysisRepository: VisionAnalysisRepository? = null,
+    val studyAssetRepository: StudyAssetRepository = StudyAssetRepository(appContext),
+    val studyGraphicRenderer: StudyGraphicRenderer = StudyGraphicRenderer(appContext)
 ) {
     private val toolsMap: LinkedHashMap<String, AgentTool> = linkedMapOf()
     val videoPlaybookRepository: VideoEditingPlaybookRepository = VideoEditingPlaybookRepository(appContext.assets)
@@ -102,6 +110,13 @@ class ToolRegistry(
                 )
             }
             addAll(
+                buildStudyAgentTools(
+                    assetRepo = studyAssetRepository,
+                    renderer = studyGraphicRenderer,
+                    settingsRepo = settingsRepo
+                )
+            )
+            addAll(
                 buildMediaDocMemoryScheduleTools(
                     appContext = appContext,
                     fileRepo = fileRepo,
@@ -120,13 +135,15 @@ class ToolRegistry(
 
     fun getAllManifests(
         includeAppAgent: Boolean = false,
-        includeVideoAgent: Boolean = false
+        includeVideoAgent: Boolean = false,
+        includeStudyAgent: Boolean = false
     ): List<ToolManifest> =
         toolsMap.values
             .map { it.manifest }
             .filter {
                 (includeAppAgent || it.toolId !in APP_AGENT_ONLY_TOOL_IDS) &&
-                    (includeVideoAgent || it.toolId !in VIDEO_AGENT_ONLY_TOOL_IDS)
+                    (includeVideoAgent || it.toolId !in VIDEO_AGENT_ONLY_TOOL_IDS) &&
+                    (includeStudyAgent || it.toolId !in STUDY_AGENT_ONLY_TOOL_IDS)
             }
 
     fun getTool(toolId: String): AgentTool? = toolsMap[toolId]
@@ -141,7 +158,9 @@ class ToolRegistry(
         appAgentIconGenEnabled: Boolean = true,
         isVideoAgentMode: Boolean = false,
         videoAgentWebSearchEnabled: Boolean = true,
-        videoAgentImageGenEnabled: Boolean = true
+        videoAgentImageGenEnabled: Boolean = true,
+        isStudyAgentMode: Boolean = false,
+        studyAgentWebSearchEnabled: Boolean = true
     ): List<AgentTool> {
         return toolsMap.values.filter { tool ->
             val id = tool.manifest.toolId
@@ -149,6 +168,11 @@ class ToolRegistry(
             val activeLifecycle = (st == ToolLifecycleStatus.ACTIVE || st == ToolLifecycleStatus.BETA)
             val enabledByUser = id !in disabledToolIds
             when {
+                isStudyAgentMode -> {
+                    val allowed = id in STUDY_AGENT_ALLOWED_TOOL_IDS
+                    val webOk = studyAgentWebSearchEnabled || id !in STUDY_AGENT_WEB_TOOL_IDS
+                    activeLifecycle && enabledByUser && allowed && webOk
+                }
                 isVideoAgentMode -> {
                     val allowed = id in VIDEO_AGENT_ALLOWED_TOOL_IDS
                     val webOk = videoAgentWebSearchEnabled || id !in VIDEO_AGENT_WEB_TOOL_IDS
@@ -166,9 +190,10 @@ class ToolRegistry(
                 else -> {
                     val nonAppAgentOnly = id !in APP_AGENT_ONLY_TOOL_IDS
                     val nonVideoAgentOnly = id !in VIDEO_AGENT_ONLY_TOOL_IDS
+                    val nonStudyAgentOnly = id !in STUDY_AGENT_ONLY_TOOL_IDS
                     val studioVisible = includeCodingStudioTools || id !in CODING_STUDIO_SCOPED_TOOL_IDS
                     val accessibilityVisible = includeAccessibilityTools || id !in ACCESSIBILITY_SCOPED_TOOL_IDS
-                    activeLifecycle && enabledByUser && nonAppAgentOnly && nonVideoAgentOnly && studioVisible && accessibilityVisible
+                    activeLifecycle && enabledByUser && nonAppAgentOnly && nonVideoAgentOnly && nonStudyAgentOnly && studioVisible && accessibilityVisible
                 }
             }
         }
@@ -184,7 +209,9 @@ class ToolRegistry(
         appAgentIconGenEnabled: Boolean = true,
         isVideoAgentMode: Boolean = false,
         videoAgentWebSearchEnabled: Boolean = true,
-        videoAgentImageGenEnabled: Boolean = true
+        videoAgentImageGenEnabled: Boolean = true,
+        isStudyAgentMode: Boolean = false,
+        studyAgentWebSearchEnabled: Boolean = true
     ): List<UnifiedToolSchema> {
         return getCallableTools(
             disabledToolIds = disabledToolIds,
@@ -196,7 +223,9 @@ class ToolRegistry(
             appAgentIconGenEnabled = appAgentIconGenEnabled,
             isVideoAgentMode = isVideoAgentMode,
             videoAgentWebSearchEnabled = videoAgentWebSearchEnabled,
-            videoAgentImageGenEnabled = videoAgentImageGenEnabled
+            videoAgentImageGenEnabled = videoAgentImageGenEnabled,
+            isStudyAgentMode = isStudyAgentMode,
+            studyAgentWebSearchEnabled = studyAgentWebSearchEnabled
         ).map { tool ->
             UnifiedToolSchema(
                 toolId = tool.manifest.toolId,
@@ -217,7 +246,9 @@ class ToolRegistry(
         appAgentIconGenEnabled: Boolean = true,
         isVideoAgentMode: Boolean = false,
         videoAgentWebSearchEnabled: Boolean = true,
-        videoAgentImageGenEnabled: Boolean = true
+        videoAgentImageGenEnabled: Boolean = true,
+        isStudyAgentMode: Boolean = false,
+        studyAgentWebSearchEnabled: Boolean = true
     ): List<ToolCatalogEntry> {
         return getCallableTools(
             disabledToolIds = disabledToolIds,
@@ -229,9 +260,11 @@ class ToolRegistry(
             appAgentIconGenEnabled = appAgentIconGenEnabled,
             isVideoAgentMode = isVideoAgentMode,
             videoAgentWebSearchEnabled = videoAgentWebSearchEnabled,
-            videoAgentImageGenEnabled = videoAgentImageGenEnabled
+            videoAgentImageGenEnabled = videoAgentImageGenEnabled,
+            isStudyAgentMode = isStudyAgentMode,
+            studyAgentWebSearchEnabled = studyAgentWebSearchEnabled
         )
-            .filter { (!isAppAgentMode && !isVideoAgentMode && includeGoogleSearch) || it.manifest.toolId != "google_web_search" }
+            .filter { (!isAppAgentMode && !isVideoAgentMode && !isStudyAgentMode && includeGoogleSearch) || it.manifest.toolId != "google_web_search" }
             .map { tool ->
                 val m = tool.manifest
                 ToolCatalogEntry(

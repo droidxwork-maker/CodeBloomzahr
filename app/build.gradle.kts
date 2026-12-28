@@ -158,6 +158,11 @@ dependencies {
   implementation(libs.mlkit.face.detection)
   implementation(libs.mlkit.pose.detection)
   implementation(libs.mlkit.segmentation.selfie)
+  implementation(libs.pdfbox.android) {
+    exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+    exclude(group = "org.bouncycastle", module = "bcpkix-jdk15to18")
+    exclude(group = "org.bouncycastle", module = "bcutil-jdk15to18")
+  }
   coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

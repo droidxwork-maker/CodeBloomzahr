@@ -6,8 +6,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,8 +67,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -94,6 +98,10 @@ import com.example.ui.components.AgentErrorCard
 import com.example.ui.components.CompletedToolsSummarySection
 import com.example.ui.components.MarkdownRenderer
 import com.example.ui.components.ProviderModelPickerSheet
+import com.example.ui.components.SelectUserMessageTextSheet
+import com.example.ui.components.UserMessageActionsDropdown
+import com.example.ui.components.copyPlainTextToClipboard
+import com.example.ui.components.sharePlainTextIntent
 import com.example.ui.theme.LocalAgentColors
 import com.example.videoagent.OfflineVideoAsset
 import com.example.videoagent.VideoRenderState
@@ -158,6 +166,7 @@ fun VideoAgentScreen(
     var showApiKeyDialog by remember { mutableStateOf(false) }
     var showPreviewDialog by remember { mutableStateOf(false) }
     var pendingErrorSwitchMessageId by remember { mutableStateOf<String?>(null) }
+    var textSelectionTarget by remember { mutableStateOf<String?>(null) }
 
     val videoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -631,6 +640,17 @@ fun VideoAgentScreen(
                                     showProviderPicker = true
                                 },
                                 onOpenSettings = onNavigateToVideoAgentSettings,
+                                onCopyUserMessage = { text ->
+                                    if (copyPlainTextToClipboard(context, text)) {
+                                        onShowSnackbar(strings.copied)
+                                    }
+                                },
+                                onShareUserMessage = { text ->
+                                    sharePlainTextIntent(context, text, strings.share)
+                                },
+                                onSelectUserMessageText = { text ->
+                                    textSelectionTarget = text
+                                },
                                 modifier = Modifier.widthIn(max = 780.dp)
                             )
                         }
@@ -785,6 +805,18 @@ fun VideoAgentScreen(
         )
     }
 
+    textSelectionTarget?.let { selectedText ->
+        SelectUserMessageTextSheet(
+            selectedText = selectedText,
+            onCopyAll = { text ->
+                if (copyPlainTextToClipboard(context, text)) {
+                    onShowSnackbar(strings.copied)
+                }
+            },
+            onDismiss = { textSelectionTarget = null }
+        )
+    }
+
     if (showProviderPicker) {
         ProviderModelPickerSheet(
             connections = connections,
@@ -815,6 +847,7 @@ fun VideoAgentScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VideoAgentMessageCard(
     message: MessageEntity,
@@ -823,6 +856,9 @@ private fun VideoAgentMessageCard(
     onRetryFailedMessage: () -> Unit,
     onSwitchProviderModel: () -> Unit,
     onOpenSettings: () -> Unit,
+    onCopyUserMessage: (String) -> Unit,
+    onShareUserMessage: (String) -> Unit,
+    onSelectUserMessageText: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -854,20 +890,50 @@ private fun VideoAgentMessageCard(
         }
 
         message.role == "user" -> {
-            Row(
+            val haptic = LocalHapticFeedback.current
+            var showUserMenu by remember(message.id) { mutableStateOf(false) }
+            val bubbleShape = RoundedCornerShape(
+                topStart = 20.dp,
+                topEnd = 20.dp,
+                bottomStart = 20.dp,
+                bottomEnd = 6.dp
+            )
+
+            Box(
                 modifier = modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                contentAlignment = Alignment.CenterEnd
             ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.widthIn(max = 560.dp)
-                ) {
-                    Text(
-                        text = message.content,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                Box {
+                    Surface(
+                        shape = bubbleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        tonalElevation = 1.dp,
+                        modifier = Modifier
+                            .widthIn(max = 560.dp)
+                            .clip(bubbleShape)
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showUserMenu = true
+                                }
+                            )
+                            .testTag("video_user_message_bubble_${message.id}")
+                    ) {
+                        Text(
+                            text = message.content,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
+
+                    UserMessageActionsDropdown(
+                        expanded = showUserMenu,
+                        onDismiss = { showUserMenu = false },
+                        onSelectText = { onSelectUserMessageText(message.content) },
+                        onCopy = { onCopyUserMessage(message.content) },
+                        onShare = { onShareUserMessage(message.content) }
                     )
                 }
             }

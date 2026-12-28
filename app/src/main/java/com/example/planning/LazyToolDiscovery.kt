@@ -101,6 +101,15 @@ object LazyToolDiscovery {
         "video_list_saved_assets" to "List saved offline music & overlay graphics for reuse",
         "video_render_export" to "Render final edited H.264/AAC MP4 & optionally save to gallery",
 
+        // Study Agent Studio
+        "study_list_assets" to "List uploaded PDF/TXT/TEXT study assets (metadata only, low tokens)",
+        "study_search_assets" to "Keyword search across cached asset pages with page numbers",
+        "study_read_asset_pages" to "Read specific page range of one study asset with char budget",
+        "study_generate_notes_pdf" to "Render styled multi-page A4 study handout PDF (6 themes, RTL/LTR)",
+        "study_generate_graphic_cards" to "Render 1080x1350 native PNG graphic study cards (no AI image model)",
+        "study_create_quiz" to "Create interactive MCQ/True-False/Descriptive quiz + optional PDF",
+        "study_list_outputs" to "List generated PDFs, graphic card sets & quizzes in this chat",
+
         // Companion Actions
         "share_content" to "Open Android Share Sheet for text or 1+ workspace/device files",
         "compose_communication_intent" to "Pre-fill dialer, SMS, or Email composer for user to send",

@@ -26,11 +26,15 @@ data class ConversationEntity(
     val isVideoAgentSession: Boolean
         get() = sessionType == SESSION_TYPE_VIDEO_AGENT
 
+    val isStudyAgentSession: Boolean
+        get() = sessionType == SESSION_TYPE_STUDY_AGENT
+
     companion object {
         const val SESSION_TYPE_STANDARD = "STANDARD"
         const val SESSION_TYPE_ACCESSIBILITY = "ACCESSIBILITY"
         const val SESSION_TYPE_APP_AGENT = "APP_AGENT"
         const val SESSION_TYPE_VIDEO_AGENT = "VIDEO_AGENT"
+        const val SESSION_TYPE_STUDY_AGENT = "STUDY_AGENT"
     }
 }
 
@@ -231,7 +235,7 @@ data class AuditLogEntity(
 
 @Entity(
     tableName = "usage_ledger",
-    indices = [Index("timestamp"), Index("providerId")]
+    indices = [Index("timestamp"), Index("providerId"), Index("agentType")]
 )
 data class UsageLedgerEntity(
     @PrimaryKey val id: String,
@@ -247,8 +251,25 @@ data class UsageLedgerEntity(
     val estimatedCostUsd: Double? = null,
     val reportedCostUsd: Double? = null,
     val usageConfidence: String, // REPORTED or ESTIMATED
-    val timestamp: Long = System.currentTimeMillis()
-)
+    val timestamp: Long = System.currentTimeMillis(),
+    val agentType: String = AGENT_TYPE_CHAT
+) {
+    companion object {
+        const val AGENT_TYPE_CHAT = "CHAT"
+        const val AGENT_TYPE_SCREEN_AGENT = "SCREEN_AGENT"
+        const val AGENT_TYPE_VIDEO_AGENT = "VIDEO_AGENT"
+        const val AGENT_TYPE_APP_AGENT = "APP_AGENT"
+        const val AGENT_TYPE_STUDY_AGENT = "STUDY_AGENT"
+
+        fun fromSessionType(sessionType: String?): String = when (sessionType) {
+            ConversationEntity.SESSION_TYPE_ACCESSIBILITY -> AGENT_TYPE_SCREEN_AGENT
+            ConversationEntity.SESSION_TYPE_VIDEO_AGENT -> AGENT_TYPE_VIDEO_AGENT
+            ConversationEntity.SESSION_TYPE_APP_AGENT -> AGENT_TYPE_APP_AGENT
+            ConversationEntity.SESSION_TYPE_STUDY_AGENT -> AGENT_TYPE_STUDY_AGENT
+            else -> AGENT_TYPE_CHAT
+        }
+    }
+}
 
 @Entity(tableName = "granted_folders")
 data class GrantedFolderEntity(

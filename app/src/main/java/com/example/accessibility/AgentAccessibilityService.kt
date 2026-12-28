@@ -132,7 +132,9 @@ class AgentAccessibilityService : AccessibilityService() {
     fun showCursorStatusAtCurrentOrCenter(status: AgentCursorStatus, label: String = "") {
         val applyStatus = {
             val mode = AgentAccessibilityController.overlayMode.value
-            if (mode == AgentOverlayMode.ACTIVE_EXPANDED || mode == AgentOverlayMode.ACTIVE_MINIMIZED) {
+            if (!AgentAccessibilityController.runtimeConfig.showCursorOverlay) {
+                AgentAccessibilityController.hideCursor()
+            } else if (mode == AgentOverlayMode.ACTIVE_EXPANDED || mode == AgentOverlayMode.ACTIVE_MINIMIZED) {
                 val current = AgentAccessibilityController.cursorState.value
                 if (current.visible) {
                     AgentAccessibilityController.updateCursor(
@@ -188,7 +190,11 @@ class AgentAccessibilityService : AccessibilityService() {
                     fontScale = settings.fontScale,
                     animationsEnabled = settings.animationsEnabled
                 ) {
-                    AiAgentCursorOverlay(cursorState = cursor)
+                    AiAgentCursorOverlay(
+                        cursorState = cursor,
+                        showCursor = settings.screenAgentShowCursorOverlay,
+                        motionSpeed = settings.screenAgentCursorMotionSpeed
+                    )
                 }
             }
         }
@@ -487,7 +493,9 @@ class AgentAccessibilityService : AccessibilityService() {
         val priorityScore: Int
     )
 
-    suspend fun inspectCurrentUiTree(maxNodes: Int = 90): ScreenSnapshotResult = withContext(Dispatchers.Main.immediate) {
+    suspend fun inspectCurrentUiTree(
+        maxNodes: Int = AgentAccessibilityController.runtimeConfig.maxNodes.coerceIn(40, 150)
+    ): ScreenSnapshotResult = withContext(Dispatchers.Main.immediate) {
         showCursorStatusAtCurrentOrCenter(AgentCursorStatus.INSPECTING)
         val (screenW, screenH) = screenMetrics()
         val (win, root) = findTargetWindowRoot()
@@ -626,8 +634,13 @@ class AgentAccessibilityService : AccessibilityService() {
         )
     }
 
-    private suspend fun captureUpdatedSnapshot(settleMs: Long = 260L): ScreenSnapshotResult? {
-        if (settleMs > 0L) delay(settleMs)
+    private suspend fun captureUpdatedSnapshot(settleMs: Long = -1L): ScreenSnapshotResult? {
+        val effectiveSettleMs = if (settleMs < 0L) {
+            AgentAccessibilityController.runtimeConfig.actionSettleMs.coerceIn(100L, 1_000L)
+        } else {
+            settleMs
+        }
+        if (effectiveSettleMs > 0L) delay(effectiveSettleMs)
         val snap = inspectCurrentUiTree()
         if (snap.success) {
             AgentAccessibilityController.storeSnapshot(snap)
@@ -697,6 +710,13 @@ class AgentAccessibilityService : AccessibilityService() {
         label: String,
         holdMs: Long = 140L
     ) {
+        val cfg = AgentAccessibilityController.runtimeConfig
+        if (!cfg.showCursorOverlay) return
+        val speedFactor = when (cfg.cursorMotionSpeed) {
+            "FAST" -> 0.55f
+            "SMOOTH" -> 1.5f
+            else -> 1f
+        }
         val (screenW, screenH) = screenMetrics()
         val clampedX = x.coerceIn(8f, (screenW - 8).toFloat())
         val clampedY = y.coerceIn(8f, (screenH - 8).toFloat())
@@ -708,7 +728,8 @@ class AgentAccessibilityService : AccessibilityService() {
             actionLabel = label,
             isPressed = false
         )
-        if (holdMs > 0L) delay(holdMs)
+        val effectiveHoldMs = (holdMs * speedFactor).toLong().coerceAtLeast(0L)
+        if (effectiveHoldMs > 0L) delay(effectiveHoldMs)
     }
 
     private suspend fun dispatchTapGesture(x: Float, y: Float, durationMs: Long = 50L): Boolean {
@@ -802,7 +823,7 @@ class AgentAccessibilityService : AccessibilityService() {
         x: Int? = null,
         y: Int? = null,
         includeSnapshot: Boolean = true,
-        settleMs: Long = 260L
+        settleMs: Long = -1L
     ): ScreenActionResult = withContext(Dispatchers.Main.immediate) {
         val (targetSnap, coords, labelHint) = resolveTargetNodeAndPoint(nodeId, query, x, y)
         if (coords == null) {
@@ -875,7 +896,7 @@ class AgentAccessibilityService : AccessibilityService() {
         y: Int? = null,
         durationMs: Long = 650L,
         includeSnapshot: Boolean = true,
-        settleMs: Long = 280L
+        settleMs: Long = -1L
     ): ScreenActionResult = withContext(Dispatchers.Main.immediate) {
         val (targetSnap, coords, rawHint) = resolveTargetNodeAndPoint(nodeId, query, x, y)
         if (coords == null) {
@@ -940,7 +961,7 @@ class AgentAccessibilityService : AccessibilityService() {
         submit: Boolean = false,
         clearFirst: Boolean = true,
         includeSnapshot: Boolean = true,
-        settleMs: Long = 240L
+        settleMs: Long = -1L
     ): ScreenActionResult = withContext(Dispatchers.Main.immediate) {
         var targetSnap: InspectedNodeSnapshot? = nodeId?.let { AgentAccessibilityController.findSnapshotNode(it) }
         if (targetSnap == null && !query.isNullOrBlank()) {
@@ -1072,7 +1093,7 @@ class AgentAccessibilityService : AccessibilityService() {
         direction: String,
         distanceFraction: Float = 0.55f,
         includeSnapshot: Boolean = true,
-        settleMs: Long = 280L
+        settleMs: Long = -1L
     ): ScreenActionResult = withContext(Dispatchers.Main.immediate) {
         val (screenW, screenH) = screenMetrics()
         val frac = distanceFraction.coerceIn(0.2f, 0.85f)
@@ -1128,7 +1149,7 @@ class AgentAccessibilityService : AccessibilityService() {
         y2: Int,
         durationMs: Long = 340L,
         includeSnapshot: Boolean = true,
-        settleMs: Long = 260L
+        settleMs: Long = -1L
     ): ScreenActionResult = withContext(Dispatchers.Main.immediate) {
         val (screenW, screenH) = screenMetrics()
         val sx1 = x1.coerceIn(4, screenW - 4).toFloat()
@@ -1407,7 +1428,7 @@ class AgentAccessibilityService : AccessibilityService() {
             }
         }
 
-        val finalSnap = captureUpdatedSnapshot(260L)
+        val finalSnap = captureUpdatedSnapshot(-1L)
         ScreenActionResult(
             success = true,
             message = "Completed ${cappedSteps.size} batch step(s): ${trace.joinToString(" | ")}",
@@ -1421,7 +1442,7 @@ class AgentAccessibilityService : AccessibilityService() {
     suspend fun performNamedGlobalAction(
         actionName: String,
         includeSnapshot: Boolean = true,
-        settleMs: Long = 280L
+        settleMs: Long = -1L
     ): ScreenActionResult = withContext(Dispatchers.Main.immediate) {
         val actionId = when (actionName.trim().lowercase()) {
             "back" -> GLOBAL_ACTION_BACK

@@ -55,6 +55,7 @@ media3 = "1.5.1"
 mlkitFaceDetection = "16.1.7"
 mlkitPoseDetection = "18.0.0-beta5"
 mlkitSegmentationSelfie = "16.0.0-beta6"
+pdfboxAndroid = "2.0.27.0"
 
 
 [libraries]
@@ -129,6 +130,7 @@ androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.re
 mlkit-face-detection = { group = "com.google.mlkit", name = "face-detection", version.ref = "mlkitFaceDetection" }
 mlkit-pose-detection = { group = "com.google.mlkit", name = "pose-detection", version.ref = "mlkitPoseDetection" }
 mlkit-segmentation-selfie = { group = "com.google.mlkit", name = "segmentation-selfie", version.ref = "mlkitSegmentationSelfie" }
+pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 
 
 [plugins]

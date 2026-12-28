@@ -24,7 +24,8 @@ enum class ToolCategory {
     NETWORK,
     DISCOVERY,
     SCREEN_AGENT,
-    APP_AGENT
+    APP_AGENT,
+    STUDY_AGENT
 }
 
 enum class RiskLevel {
@@ -99,7 +100,8 @@ data class ToolExecutionContext(
     val connectionId: String = "",
     val modelId: String = "",
     val isAppAgentSession: Boolean = false,
-    val isVideoAgentSession: Boolean = false
+    val isVideoAgentSession: Boolean = false,
+    val isStudyAgentSession: Boolean = false
 )
 
 data class ToolExecutionOutput(

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
@@ -66,6 +68,8 @@ import com.example.accessibility.AgentOverlayMode
 import com.example.appagent.model.AppProjectSummary
 import com.example.localization.LocalAppStrings
 import com.example.ui.theme.LocalAgentColors
+import com.example.studyagent.STUDY_AGENT_VERSION
+import com.example.studyagent.StudyAgentWorkspaceSummary
 import com.example.videoagent.VideoWorkspaceSummary
 
 @Composable
@@ -77,6 +81,7 @@ fun AgentsHubScreen(
     isAppBuilding: Boolean,
     hasConfiguredSttService: Boolean,
     videoWorkspaceSummary: VideoWorkspaceSummary,
+    studyWorkspaceSummary: StudyAgentWorkspaceSummary = StudyAgentWorkspaceSummary(),
     onOpenAgent: (AgentDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -182,6 +187,21 @@ fun AgentsHubScreen(
                 statusIsWarning = !hasConfiguredSttService,
                 testTag = "hub_card_video_agent",
                 onClick = { onOpenAgent(AgentDestination.VIDEO_AGENT) }
+            )
+
+            // 4. Study Agent Card
+            AgentStudioHubCard(
+                title = "${strings.studyAgentName} $STUDY_AGENT_VERSION",
+                subtitle = strings.studyAgentEmptyDesc,
+                drawableResId = R.drawable.img_agent_study_1798490141818,
+                accentColor = agentColors.info,
+                statusText = when {
+                    studyWorkspaceSummary.assetCount > 0 -> "${studyWorkspaceSummary.assetCount} ${strings.studyFilesLabel}"
+                    else -> strings.agentsHubReadyBadge
+                },
+                statusIsWarning = false,
+                testTag = "hub_card_study_agent",
+                onClick = { onOpenAgent(AgentDestination.STUDY_AGENT) }
             )
         }
     }
@@ -343,37 +363,45 @@ fun ActiveAgentSwitcherStrip(
                     )
                 }
 
-                listOf(
-                    Triple(AgentDestination.AGENT, strings.navAgent, Icons.Default.TouchApp),
-                    Triple(AgentDestination.APP_AGENT, strings.navAppAgent, Icons.Default.Android),
-                    Triple(AgentDestination.VIDEO_AGENT, strings.navVideoAgent, Icons.Default.MovieCreation)
-                ).forEach { (dest, label, icon) ->
-                    val isComingSoonChip = dest == AgentDestination.APP_AGENT && APP_BUILDER_COMING_SOON
-                    FilterChip(
-                        selected = !isComingSoonChip && currentDestination == dest,
-                        onClick = { onSelectDestination(dest) },
-                        leadingIcon = {
-                            Icon(
-                                if (isComingSoonChip) Icons.Default.Schedule else icon,
-                                contentDescription = null,
-                                tint = if (isComingSoonChip) agentColors.warning else androidx.compose.ui.graphics.Color.Unspecified,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = label,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .alpha(if (isComingSoonChip) 0.78f else 1f)
-                            .testTag("agent_switcher_${dest.name.lowercase()}")
-                    )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        Triple(AgentDestination.AGENT, strings.navAgent, Icons.Default.TouchApp),
+                        Triple(AgentDestination.APP_AGENT, strings.navAppAgent, Icons.Default.Android),
+                        Triple(AgentDestination.VIDEO_AGENT, strings.navVideoAgent, Icons.Default.MovieCreation),
+                        Triple(AgentDestination.STUDY_AGENT, strings.studyAgentName, Icons.Default.School)
+                    ).forEach { (dest, label, icon) ->
+                        val isComingSoonChip = dest == AgentDestination.APP_AGENT && APP_BUILDER_COMING_SOON
+                        FilterChip(
+                            selected = !isComingSoonChip && currentDestination == dest,
+                            onClick = { onSelectDestination(dest) },
+                            leadingIcon = {
+                                Icon(
+                                    if (isComingSoonChip) Icons.Default.Schedule else icon,
+                                    contentDescription = null,
+                                    tint = if (isComingSoonChip) agentColors.warning else androidx.compose.ui.graphics.Color.Unspecified,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .alpha(if (isComingSoonChip) 0.78f else 1f)
+                                .testTag("agent_switcher_${dest.name.lowercase()}")
+                        )
+                    }
                 }
             }
             HorizontalDivider(color = agentColors.cardBorder.copy(alpha = 0.5f))

@@ -68,6 +68,7 @@ import com.example.ui.screens.MemoryScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.SettingsCategory
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StudyAgentScreen
 import com.example.ui.screens.TasksScreen
 import com.example.ui.screens.ToolsScreen
 import com.example.ui.screens.VideoAgentScreen
@@ -85,6 +86,7 @@ enum class AgentDestination {
     AGENT,
     APP_AGENT,
     VIDEO_AGENT,
+    STUDY_AGENT,
     WORKSPACE,
     SETTINGS
 }
@@ -221,6 +223,14 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
     val videoWorkspaceSummary by viewModel.videoWorkspaceSummary.collectAsStateWithLifecycle()
     val videoRenderState by viewModel.videoRenderState.collectAsStateWithLifecycle()
     val videoOfflineAssets by viewModel.videoOfflineAssets.collectAsStateWithLifecycle()
+    val studyAgentConversations by viewModel.studyAgentConversations.collectAsStateWithLifecycle()
+    val currentStudyAgentConversation by viewModel.currentStudyAgentConversation.collectAsStateWithLifecycle()
+    val studyAgentMessages by viewModel.studyAgentMessages.collectAsStateWithLifecycle()
+    val studyAssets by viewModel.studyAssets.collectAsStateWithLifecycle()
+    val studyArtifacts by viewModel.studyArtifacts.collectAsStateWithLifecycle()
+    val studyQuizzes by viewModel.studyQuizzes.collectAsStateWithLifecycle()
+    val studyWorkspaceSummary by viewModel.studyWorkspaceSummary.collectAsStateWithLifecycle()
+    val studyAgentRecoveryTasks by viewModel.studyAgentRecoveryTasks.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -305,7 +315,8 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
             currentTab = when (currentTab) {
                 AgentDestination.AGENT,
                 AgentDestination.APP_AGENT,
-                AgentDestination.VIDEO_AGENT -> AgentDestination.AGENTS
+                AgentDestination.VIDEO_AGENT,
+                AgentDestination.STUDY_AGENT -> AgentDestination.AGENTS
                 else -> AgentDestination.CHAT
             }
         }
@@ -315,7 +326,8 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
         AgentDestination.AGENTS,
         AgentDestination.AGENT,
         AgentDestination.APP_AGENT,
-        AgentDestination.VIDEO_AGENT
+        AgentDestination.VIDEO_AGENT,
+        AgentDestination.STUDY_AGENT
     )
 
     val navItems: List<Triple<AgentDestination, String, ImageVector>> = listOf(
@@ -449,6 +461,7 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                         isAppBuilding = appAgentBuildState.isBuilding,
                         hasConfiguredSttService = hasConfiguredSttService,
                         videoWorkspaceSummary = videoWorkspaceSummary,
+                        studyWorkspaceSummary = studyWorkspaceSummary,
                         onOpenAgent = openAgentDestination,
                         modifier = Modifier.weight(1f)
                     )
@@ -570,6 +583,47 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    AgentDestination.STUDY_AGENT -> Column(modifier = Modifier.weight(1f)) {
+                        ActiveAgentSwitcherStrip(
+                            currentDestination = currentTab,
+                            onSelectDestination = openAgentDestination,
+                            onBackToHub = { currentTab = AgentDestination.AGENTS }
+                        )
+                        StudyAgentScreen(
+                            conversations = studyAgentConversations,
+                            activeConversation = currentStudyAgentConversation,
+                            messages = studyAgentMessages,
+                            assets = studyAssets,
+                            artifacts = studyArtifacts,
+                            quizzes = studyQuizzes,
+                            workspaceSummary = studyWorkspaceSummary,
+                            connections = connections,
+                            activity = activity,
+                            isBusy = activity.isActive,
+                            settings = settings,
+                            recoveryTasks = studyAgentRecoveryTasks,
+                            onBack = { currentTab = AgentDestination.AGENTS },
+                            onOpenSettings = {
+                                requestedSettingsCategory = SettingsCategory.STUDY_AGENT
+                                currentTab = AgentDestination.SETTINGS
+                            },
+                            onSelectConversation = viewModel::selectStudyAgentConversation,
+                            onNewConversation = viewModel::createNewStudyAgentConversation,
+                            onDeleteConversation = viewModel::deleteStudyAgentConversation,
+                            onChangeProviderModel = viewModel::setStudyAgentConversationProviderAndModel,
+                            onSendMessage = viewModel::sendStudyAgentMessage,
+                            onRetryError = viewModel::retryFailedStudyAgentMessage,
+                            onResumeWithProviderModel = viewModel::resumeStudyAgentWithProviderModel,
+                            onStopGeneration = viewModel::stopGeneration,
+                            onUploadAssetUri = viewModel::importStudyAssetUri,
+                            onDeleteAsset = viewModel::deleteStudyAsset,
+                            onSubmitQuizScore = viewModel::submitStudyQuizScore,
+                            onSaveArtifact = viewModel::saveStudyArtifactToDevice,
+                            onBuildShareIntent = viewModel::buildStudyShareIntent,
+                            onShowSnackbar = viewModel::showSnackbarMessage,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     AgentDestination.WORKSPACE -> WorkspaceHubScreen(
                         selectedSubTab = workspaceSubTab,
                         onSelectSubTab = { workspaceSubTab = it },
@@ -664,6 +718,7 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                         onSaveTokenLimits = viewModel::saveTokenLimits,
                         onClearTokenError = viewModel::clearTokenValidationError,
                         onSetAutoSummarize = viewModel::setAutoSummarize,
+                        onClearUsageLedger = viewModel::clearUsageLedger,
                         onSetApprovalMode = viewModel::setApprovalMode,
                         onSetAgentLimits = viewModel::setAgentLimits,
                         onSetLongTermMemory = viewModel::setLongTermMemoryEnabled,
@@ -700,6 +755,18 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                         onSetVideoAgentDefaults = viewModel::setVideoAgentDefaults,
                         onSetVideoAgentToolsConfig = viewModel::setVideoAgentToolsConfig,
                         onResetVideoAgentTokenNotice = viewModel::resetVideoAgentTokenNotice,
+                        isAccessibilityEnabled = isAccessibilityEnabled,
+                        isAccessibilityConnected = isAccessibilityConnected,
+                        overlayMode = overlayMode,
+                        onBuildAccessibilitySettingsIntent = viewModel::buildAccessibilitySettingsIntent,
+                        onBuildAppDetailsSettingsIntent = viewModel::buildAppDetailsSettingsIntent,
+                        onSetScreenAgentLimits = viewModel::setScreenAgentLimits,
+                        onSetScreenAgentTokenLimits = viewModel::setScreenAgentTokenLimits,
+                        onSetScreenAgentBehavior = viewModel::setScreenAgentBehavior,
+                        onSetStudyAgentLimits = viewModel::setStudyAgentLimits,
+                        onSetStudyAgentTokenLimits = viewModel::setStudyAgentTokenLimits,
+                        onSetStudyAgentDefaults = viewModel::setStudyAgentDefaults,
+                        onShowSnackbar = viewModel::showSnackbarMessage,
                         requestedCategory = requestedSettingsCategory,
                         onConsumeRequestedCategory = { requestedSettingsCategory = null },
                         onAppAgentComingSoonClick = { showAppBuilderComingSoon = true },

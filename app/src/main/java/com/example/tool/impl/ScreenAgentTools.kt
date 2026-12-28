@@ -45,6 +45,7 @@ private fun intProp(desc: String): JSONObject = JSONObject().put("type", "intege
 private fun boolProp(desc: String): JSONObject = JSONObject().put("type", "boolean").put("description", desc)
 
 private suspend fun ensureOverlayMinimizedForScreenAction() {
+    if (!AgentAccessibilityController.runtimeConfig.autoMinimizeOverlay) return
     if (AgentAccessibilityController.overlayMode.value == AgentOverlayMode.ACTIVE_EXPANDED) {
         AgentAccessibilityController.minimizeOverlayForExecution()
         delay(120L)
@@ -99,7 +100,8 @@ fun buildScreenAgentTools(): List<AgentTool> = listOf(
         )
 
         override suspend fun execute(args: JSONObject, context: ToolExecutionContext): ToolExecutionOutput {
-            val maxNodes = args.optInt("max_nodes", 90).coerceIn(10, 120)
+            val defaultNodes = AgentAccessibilityController.runtimeConfig.maxNodes.coerceIn(40, 150)
+            val maxNodes = args.optInt("max_nodes", defaultNodes).coerceIn(10, 150)
             ensureOverlayMinimizedForScreenAction()
             val snap = AgentAccessibilityController.inspectActiveScreen(maxNodes)
             val json = JSONObject()

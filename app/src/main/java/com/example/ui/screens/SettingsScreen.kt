@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
@@ -70,7 +71,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.accessibility.AgentOverlayMode
 import com.example.ai.models.CapabilityRegistry
 import com.example.ai.models.ModelCapabilities
 import com.example.ai.models.ProviderType
@@ -101,6 +105,7 @@ import com.example.ui.theme.ThemeMode
 private data class HubCategorySpec(
     val category: SettingsCategory,
     val icon: ImageVector,
+    @DrawableRes val iconDrawableRes: Int? = null,
     val accent: Color,
     val title: String,
     val subtitle: String,
@@ -130,6 +135,7 @@ fun SettingsScreen(
     onSaveTokenLimits: (Int, Int) -> Boolean,
     onClearTokenError: () -> Unit,
     onSetAutoSummarize: (Boolean) -> Unit,
+    onClearUsageLedger: () -> Unit = {},
     onSetApprovalMode: (ApprovalMode) -> Unit,
     onSetAgentLimits: (Int, Int, Boolean) -> Unit,
     onSetLongTermMemory: (Boolean) -> Unit,
@@ -175,6 +181,18 @@ fun SettingsScreen(
     onSetVideoAgentDefaults: (String, String, Boolean, Boolean) -> Unit = { _, _, _, _ -> },
     onSetVideoAgentToolsConfig: (Boolean, Boolean, String, String) -> Unit = { _, _, _, _ -> },
     onResetVideoAgentTokenNotice: () -> Unit = {},
+    isAccessibilityEnabled: Boolean = false,
+    isAccessibilityConnected: Boolean = false,
+    overlayMode: AgentOverlayMode = AgentOverlayMode.INACTIVE,
+    onBuildAccessibilitySettingsIntent: () -> Intent = { Intent() },
+    onBuildAppDetailsSettingsIntent: () -> Intent = { Intent() },
+    onSetScreenAgentLimits: (Int, Int, Int) -> Unit = { _, _, _ -> },
+    onSetScreenAgentTokenLimits: (Int, Int) -> Unit = { _, _ -> },
+    onSetScreenAgentBehavior: (Long, Boolean, Boolean, String) -> Unit = { _, _, _, _ -> },
+    onSetStudyAgentLimits: (Int, Int) -> Unit = { _, _ -> },
+    onSetStudyAgentTokenLimits: (Int, Int) -> Unit = { _, _ -> },
+    onSetStudyAgentDefaults: (Boolean, String, Int, Boolean) -> Unit = { _, _, _, _ -> },
+    onShowSnackbar: (String) -> Unit = {},
     requestedCategory: SettingsCategory? = null,
     onConsumeRequestedCategory: () -> Unit = {},
     onAppAgentComingSoonClick: (() -> Unit)? = null,
@@ -244,6 +262,10 @@ fun SettingsScreen(
         activeConn.connectionStatus == "NOT_CONFIGURED" ||
         activeConn.baseUrl.isBlank()
 
+    val usageGrandTotal = remember(usageLedger) {
+        usageLedger.sumOf { maxOf(it.totalTokens.toLong(), it.inputTokens.toLong() + it.outputTokens.toLong()) }
+    }
+
     val coreGroup = listOf(
         HubCategorySpec(
             category = SettingsCategory.AI_PROVIDERS,
@@ -261,8 +283,8 @@ fun SettingsScreen(
             accent = agentColors.info,
             title = strings.settingsTokenContext,
             subtitle = "${strings.maxInputTokens}: ${settings.maxInputTokens} • ${strings.maxOutputTokens}: ${settings.maxOutputTokens}",
-            badgeText = "${activeCaps.contextWindow / 1000}K",
-            searchKeywords = "token context input output usage ledger cost"
+            badgeText = if (usageGrandTotal > 0L) formatCompactTokens(usageGrandTotal) else "${activeCaps.contextWindow / 1000}K",
+            searchKeywords = "token context input output usage ledger cost dashboard chart مصرف توکن نمودار داشبورد"
         ),
         HubCategorySpec(
             category = SettingsCategory.AGENT_MEMORY,
@@ -271,6 +293,65 @@ fun SettingsScreen(
             title = "${strings.settingsAgentBehavior} • ${strings.settingsMemory}",
             subtitle = approvalTitle,
             searchKeywords = "agent approval memory parallel retry failover resume max steps tasks limit مراحل تسک تلاش مجدد"
+        )
+    )
+
+    val screenReady = isAccessibilityEnabled && isAccessibilityConnected
+    val screenActive = overlayMode == AgentOverlayMode.ACTIVE_EXPANDED ||
+        overlayMode == AgentOverlayMode.ACTIVE_MINIMIZED
+
+    val agentsGroup = listOf(
+        HubCategorySpec(
+            category = SettingsCategory.SCREEN_AGENT,
+            icon = Icons.Default.Psychology,
+            iconDrawableRes = R.drawable.img_agent_screen_1797370006755,
+            accent = MaterialTheme.colorScheme.secondary,
+            title = strings.settingsScreenAgentTitle,
+            subtitle = "${settings.screenAgentMaxSteps} steps • ${settings.screenAgentActionSettleMs}ms • ${settings.screenAgentMaxNodes} nodes",
+            badgeText = when {
+                screenActive -> strings.agentsHubActiveBadge
+                screenReady -> strings.agentsHubReadyBadge
+                else -> strings.agentsHubNeedsSetupBadge
+            },
+            badgeIsWarning = !screenReady && !screenActive,
+            searchKeywords = "screen control agent accessibility cursor mouse overlay steps nodes settle delay کنترل صفحه نشانگر ماوس دسترسی‌پذیری"
+        ),
+        HubCategorySpec(
+            category = SettingsCategory.APP_AGENT,
+            icon = Icons.Default.Android,
+            iconDrawableRes = R.drawable.img_agent_app_builder_1797370008179,
+            accent = if (com.example.ui.components.APP_BUILDER_COMING_SOON) agentColors.warning else MaterialTheme.colorScheme.primary,
+            title = strings.settingsAppAgentTitle,
+            subtitle = if (com.example.ui.components.APP_BUILDER_COMING_SOON) {
+                strings.appBuilderComingSoonPill
+            } else {
+                "${settings.appAgentDefaultJavaVersion.replace('_', ' ')} • SDK ${settings.appAgentDefaultMinSdk}–${settings.appAgentDefaultTargetSdk}"
+            },
+            badgeText = if (com.example.ui.components.APP_BUILDER_COMING_SOON) strings.comingSoonBadge else settings.appAgentDefaultBuildVariant,
+            badgeIsWarning = com.example.ui.components.APP_BUILDER_COMING_SOON,
+            searchKeywords = "app agent studio android apk java xml sdk build d8 aapt2 icon image generator آیکون تصویر اپ ساز اندروید به زودی coming soon"
+        ),
+        HubCategorySpec(
+            category = SettingsCategory.VIDEO_AGENT,
+            icon = Icons.Default.MovieCreation,
+            iconDrawableRes = R.drawable.img_agent_video_1797597612837,
+            accent = MaterialTheme.colorScheme.tertiary,
+            title = strings.settingsVideoAgentTitle,
+            subtitle = "${settings.videoAgentDefaultResolution} • ${settings.videoAgentMaxSteps} steps • ${if (hasConfiguredSttService) "STT OK" else "STT !"}",
+            badgeText = settings.videoAgentDefaultResolution,
+            badgeIsWarning = !hasConfiguredSttService,
+            searchKeywords = "video agent editor subtitles stt music ducking overlays mp4 render 1080p 720p ویدیو ایجنت زیرنویس تدوین"
+        ),
+        HubCategorySpec(
+            category = SettingsCategory.STUDY_AGENT,
+            icon = Icons.Default.School,
+            iconDrawableRes = R.drawable.img_agent_study_1798490141818,
+            accent = agentColors.info,
+            title = strings.settingsStudyAgentTitle,
+            subtitle = "${settings.studyAgentDefaultTheme} • ${settings.studyAgentMaxSteps} steps • ${if (settings.studyAgentWebSearchEnabled) "Web OK" else "Offline"}",
+            badgeText = settings.studyAgentDefaultTheme,
+            badgeIsWarning = false,
+            searchKeywords = "study agent pdf pdfbox quiz cards summary notes flashcards مطالعه جزوه آزمون کارت گرافیکی"
         )
     )
 
@@ -291,30 +372,6 @@ fun SettingsScreen(
             subtitle = allTools.take(3).joinToString(" • ") { it.displayName },
             badgeText = "$enabledToolsCount/${allTools.size}",
             searchKeywords = "tools terminal archive file media enable disable"
-        ),
-        HubCategorySpec(
-            category = SettingsCategory.APP_AGENT,
-            icon = Icons.Default.Android,
-            accent = if (com.example.ui.components.APP_BUILDER_COMING_SOON) agentColors.warning else MaterialTheme.colorScheme.primary,
-            title = strings.settingsAppAgentTitle,
-            subtitle = if (com.example.ui.components.APP_BUILDER_COMING_SOON) {
-                strings.appBuilderComingSoonPill
-            } else {
-                "${settings.appAgentDefaultJavaVersion.replace('_', ' ')} • SDK ${settings.appAgentDefaultMinSdk}–${settings.appAgentDefaultTargetSdk}"
-            },
-            badgeText = if (com.example.ui.components.APP_BUILDER_COMING_SOON) strings.comingSoonBadge else settings.appAgentDefaultBuildVariant,
-            badgeIsWarning = com.example.ui.components.APP_BUILDER_COMING_SOON,
-            searchKeywords = "app agent studio android apk java xml sdk build d8 aapt2 icon image generator آیکون تصویر اپ ساز اندروید به زودی coming soon"
-        ),
-        HubCategorySpec(
-            category = SettingsCategory.VIDEO_AGENT,
-            icon = Icons.Default.MovieCreation,
-            accent = MaterialTheme.colorScheme.tertiary,
-            title = strings.settingsVideoAgentTitle,
-            subtitle = "${settings.videoAgentDefaultResolution} • ${settings.videoAgentMaxSteps} steps • ${if (hasConfiguredSttService) "STT OK" else "STT !"}",
-            badgeText = settings.videoAgentDefaultResolution,
-            badgeIsWarning = !hasConfiguredSttService,
-            searchKeywords = "video agent editor subtitles stt music ducking overlays mp4 render 1080p 720p ویدیو ایجنت زیرنویس تدوین"
         ),
         HubCategorySpec(
             category = SettingsCategory.PERMISSIONS_NOTIFICATIONS,
@@ -356,8 +413,10 @@ fun SettingsScreen(
             SettingsCategory.AGENT_MEMORY to "${strings.settingsAgentBehavior} • ${strings.settingsMemory}",
             SettingsCategory.WEB_RESEARCH to strings.settingsWebResearch,
             SettingsCategory.TOOLS to strings.settingsTools,
+            SettingsCategory.SCREEN_AGENT to strings.settingsScreenAgentTitle,
             SettingsCategory.APP_AGENT to strings.settingsAppAgentTitle,
             SettingsCategory.VIDEO_AGENT to strings.settingsVideoAgentTitle,
+            SettingsCategory.STUDY_AGENT to strings.settingsStudyAgentTitle,
             SettingsCategory.PERMISSIONS_NOTIFICATIONS to "${strings.settingsPermissionsSecurity} • ${strings.settingsNotifications}",
             SettingsCategory.ABOUT to strings.settingsAbout
         )
@@ -423,6 +482,7 @@ fun SettingsScreen(
                 onSaveTokenLimits = onSaveTokenLimits,
                 onClearTokenError = onClearTokenError,
                 onSetAutoSummarize = onSetAutoSummarize,
+                onClearUsageLedger = onClearUsageLedger,
                 onSetApprovalMode = onSetApprovalMode,
                 onSetAgentLimits = onSetAgentLimits,
                 onSetRecoveryPreferences = onSetRecoveryPreferences,
@@ -473,7 +533,20 @@ fun SettingsScreen(
                 onSetVideoAgentTokenLimits = onSetVideoAgentTokenLimits,
                 onSetVideoAgentDefaults = onSetVideoAgentDefaults,
                 onSetVideoAgentToolsConfig = onSetVideoAgentToolsConfig,
-                onResetVideoAgentTokenNotice = onResetVideoAgentTokenNotice
+                onResetVideoAgentTokenNotice = onResetVideoAgentTokenNotice,
+                isAccessibilityEnabled = isAccessibilityEnabled,
+                isAccessibilityConnected = isAccessibilityConnected,
+                overlayMode = overlayMode,
+                onBuildAccessibilitySettingsIntent = onBuildAccessibilitySettingsIntent,
+                onBuildAppDetailsSettingsIntent = onBuildAppDetailsSettingsIntent,
+                onRefreshCapabilities = onRefreshCapabilities,
+                onSetScreenAgentLimits = onSetScreenAgentLimits,
+                onSetScreenAgentTokenLimits = onSetScreenAgentTokenLimits,
+                onSetScreenAgentBehavior = onSetScreenAgentBehavior,
+                onSetStudyAgentLimits = onSetStudyAgentLimits,
+                onSetStudyAgentTokenLimits = onSetStudyAgentTokenLimits,
+                onSetStudyAgentDefaults = onSetStudyAgentDefaults,
+                onShowSnackbar = onShowSnackbar
             )
         }
 
@@ -497,6 +570,7 @@ fun SettingsScreen(
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
                         coreGroup = coreGroup,
+                        agentsGroup = agentsGroup,
                         systemGroup = systemGroup,
                         personalGroup = personalGroup,
                         selectedCategory = activeDetail,
@@ -551,6 +625,7 @@ fun SettingsScreen(
                             searchQuery = searchQuery,
                             onSearchQueryChange = { searchQuery = it },
                             coreGroup = coreGroup,
+                            agentsGroup = agentsGroup,
                             systemGroup = systemGroup,
                             personalGroup = personalGroup,
                             selectedCategory = null,
@@ -690,6 +765,7 @@ private fun SettingsHubPane(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     coreGroup: List<HubCategorySpec>,
+    agentsGroup: List<HubCategorySpec>,
     systemGroup: List<HubCategorySpec>,
     personalGroup: List<HubCategorySpec>,
     selectedCategory: SettingsCategory?,
@@ -706,6 +782,7 @@ private fun SettingsHubPane(
     }
 
     val filteredCore = remember(coreGroup, searchQuery) { coreGroup.filter(filterFn) }
+    val filteredAgents = remember(agentsGroup, searchQuery) { agentsGroup.filter(filterFn) }
     val filteredSystem = remember(systemGroup, searchQuery) { systemGroup.filter(filterFn) }
     val filteredPersonal = remember(personalGroup, searchQuery) { personalGroup.filter(filterFn) }
 
@@ -845,6 +922,15 @@ private fun SettingsHubPane(
             )
         }
 
+        if (filteredAgents.isNotEmpty()) {
+            HubGroupSection(
+                title = strings.settingsGroupAgents,
+                items = filteredAgents,
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory
+            )
+        }
+
         if (filteredSystem.isNotEmpty()) {
             HubGroupSection(
                 title = strings.settingsGroupSystem,
@@ -863,7 +949,7 @@ private fun SettingsHubPane(
             )
         }
 
-        if (filteredCore.isEmpty() && filteredSystem.isEmpty() && filteredPersonal.isEmpty()) {
+        if (filteredCore.isEmpty() && filteredAgents.isEmpty() && filteredSystem.isEmpty() && filteredPersonal.isEmpty()) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -907,6 +993,7 @@ private fun HubGroupSection(
         items.forEachIndexed { idx, spec ->
             SettingsHubCategoryRow(
                 icon = spec.icon,
+                iconDrawableRes = spec.iconDrawableRes,
                 accent = spec.accent,
                 title = spec.title,
                 subtitle = spec.subtitle,
@@ -960,6 +1047,7 @@ private fun SettingsCategoryDetailContent(
     onSaveTokenLimits: (Int, Int) -> Boolean,
     onClearTokenError: () -> Unit,
     onSetAutoSummarize: (Boolean) -> Unit,
+    onClearUsageLedger: () -> Unit = {},
     onSetApprovalMode: (ApprovalMode) -> Unit,
     onSetAgentLimits: (Int, Int, Boolean) -> Unit,
     onSetRecoveryPreferences: (Boolean, Boolean) -> Unit,
@@ -998,7 +1086,20 @@ private fun SettingsCategoryDetailContent(
     onSetVideoAgentTokenLimits: (Int, Int) -> Unit,
     onSetVideoAgentDefaults: (String, String, Boolean, Boolean) -> Unit,
     onSetVideoAgentToolsConfig: (Boolean, Boolean, String, String) -> Unit,
-    onResetVideoAgentTokenNotice: () -> Unit
+    onResetVideoAgentTokenNotice: () -> Unit,
+    isAccessibilityEnabled: Boolean,
+    isAccessibilityConnected: Boolean,
+    overlayMode: AgentOverlayMode,
+    onBuildAccessibilitySettingsIntent: () -> Intent,
+    onBuildAppDetailsSettingsIntent: () -> Intent,
+    onRefreshCapabilities: () -> Unit,
+    onSetScreenAgentLimits: (Int, Int, Int) -> Unit,
+    onSetScreenAgentTokenLimits: (Int, Int) -> Unit,
+    onSetScreenAgentBehavior: (Long, Boolean, Boolean, String) -> Unit,
+    onSetStudyAgentLimits: (Int, Int) -> Unit,
+    onSetStudyAgentTokenLimits: (Int, Int) -> Unit,
+    onSetStudyAgentDefaults: (Boolean, String, Int, Boolean) -> Unit,
+    onShowSnackbar: (String) -> Unit
 ) {
     when (category) {
         SettingsCategory.AI_PROVIDERS -> AiProvidersSubpage(
@@ -1050,7 +1151,8 @@ private fun SettingsCategoryDetailContent(
             usageLedger = usageLedger,
             onSaveTokenLimits = onSaveTokenLimits,
             onClearTokenError = onClearTokenError,
-            onSetAutoSummarize = onSetAutoSummarize
+            onSetAutoSummarize = onSetAutoSummarize,
+            onClearUsageLedger = onClearUsageLedger
         )
         SettingsCategory.AGENT_MEMORY -> AgentMemorySubpage(
             settings = settings,
@@ -1077,6 +1179,18 @@ private fun SettingsCategoryDetailContent(
             onSetToolEnabled = onSetToolEnabled,
             onSetToolTrusted = onSetToolTrusted
         )
+        SettingsCategory.SCREEN_AGENT -> ScreenAgentSettingsSubpage(
+            settings = settings,
+            isAccessibilityEnabled = isAccessibilityEnabled,
+            isAccessibilityConnected = isAccessibilityConnected,
+            overlayMode = overlayMode,
+            onBuildAccessibilitySettingsIntent = onBuildAccessibilitySettingsIntent,
+            onBuildAppDetailsSettingsIntent = onBuildAppDetailsSettingsIntent,
+            onRefreshCapabilities = onRefreshCapabilities,
+            onSetLimits = onSetScreenAgentLimits,
+            onSetTokenLimits = onSetScreenAgentTokenLimits,
+            onSetBehavior = onSetScreenAgentBehavior
+        )
         SettingsCategory.APP_AGENT -> AppAgentSettingsSubpage(
             settings = settings,
             imageServices = imageServices,
@@ -1098,6 +1212,13 @@ private fun SettingsCategoryDetailContent(
             onSetDefaults = onSetVideoAgentDefaults,
             onSetToolsConfig = onSetVideoAgentToolsConfig,
             onResetTokenNotice = onResetVideoAgentTokenNotice
+        )
+        SettingsCategory.STUDY_AGENT -> StudyAgentSettingsSubpage(
+            settings = settings,
+            onSetLimits = onSetStudyAgentLimits,
+            onSetTokenLimits = onSetStudyAgentTokenLimits,
+            onSetDefaults = onSetStudyAgentDefaults,
+            onSavedSnackbar = onShowSnackbar
         )
         SettingsCategory.PERMISSIONS_NOTIFICATIONS -> PermissionsNotificationsSubpage(
             capabilities = capabilities,

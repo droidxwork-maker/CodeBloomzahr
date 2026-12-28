@@ -243,11 +243,14 @@ interface GovernanceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAuditLog(log: AuditLogEntity)
 
-    @Query("SELECT * FROM usage_ledger ORDER BY timestamp DESC LIMIT 300")
+    @Query("SELECT * FROM usage_ledger ORDER BY timestamp DESC LIMIT 2000")
     fun observeUsageLedger(): Flow<List<UsageLedgerEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUsage(entry: UsageLedgerEntity)
+
+    @Query("DELETE FROM usage_ledger")
+    suspend fun clearUsageLedger()
 
     @Query("SELECT * FROM granted_folders ORDER BY grantedAt DESC")
     fun observeGrantedFolders(): Flow<List<GrantedFolderEntity>>

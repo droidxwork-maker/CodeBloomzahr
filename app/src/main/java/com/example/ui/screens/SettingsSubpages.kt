@@ -994,7 +994,8 @@ internal fun TokenContextSubpage(
     usageLedger: List<UsageLedgerEntity>,
     onSaveTokenLimits: (Int, Int) -> Boolean,
     onClearTokenError: () -> Unit,
-    onSetAutoSummarize: (Boolean) -> Unit
+    onSetAutoSummarize: (Boolean) -> Unit,
+    onClearUsageLedger: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val agentColors = LocalAgentColors.current
@@ -1172,75 +1173,11 @@ internal fun TokenContextSubpage(
             )
         }
 
-        val totalIn = usageLedger.sumOf { it.inputTokens }
-        val totalOut = usageLedger.sumOf { it.outputTokens }
-        SettingsGroupContainer(title = strings.usageLedgerTitle) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    UsageMetricBox(strings.inputTokensLabel, totalIn.toString(), Modifier.weight(1f))
-                    UsageMetricBox(strings.outputTokensLabel, totalOut.toString(), Modifier.weight(1f))
-                    UsageMetricBox(strings.totalTokensLabel, (totalIn + totalOut).toString(), Modifier.weight(1f))
-                }
-                if (usageLedger.isNotEmpty()) {
-                    HorizontalDivider(color = agentColors.cardBorder.copy(alpha = 0.5f))
-                    usageLedger.take(8).forEach { entry ->
-                        val confBadge = if (entry.usageConfidence == "REPORTED") strings.realUsageBadge else strings.estimatedBadge
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = entry.modelId,
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "${entry.inputTokens}+${entry.outputTokens} • $confBadge",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UsageMetricBox(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        TokenUsageDashboardSection(
+            usageLedger = usageLedger,
+            settings = settings,
+            onClearUsageLedger = onClearUsageLedger
+        )
     }
 }
 
@@ -2223,7 +2160,13 @@ internal fun AppAgentSettingsSubpage(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                SettingsIconBadge(icon = Icons.Default.Android, tint = MaterialTheme.colorScheme.primary)
+                SettingsImageIconBadge(
+                    drawableResId = R.drawable.img_agent_app_builder_1797370008179,
+                    contentDescription = strings.settingsAppAgentTitle,
+                    accent = MaterialTheme.colorScheme.primary,
+                    sizeDp = 44.dp,
+                    cornerDp = 12.dp
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = strings.settingsAppAgentTitle,
@@ -2807,7 +2750,7 @@ internal fun AppAgentSettingsSubpage(
 }
 
 @Composable
-private fun AppAgentStepperRow(
+internal fun AppAgentStepperRow(
     icon: ImageVector,
     accent: Color,
     title: String,
@@ -2907,7 +2850,13 @@ internal fun VideoAgentSettingsSubpage(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                SettingsIconBadge(icon = Icons.Default.MovieCreation, tint = MaterialTheme.colorScheme.primary)
+                SettingsImageIconBadge(
+                    drawableResId = R.drawable.img_agent_video_1797597612837,
+                    contentDescription = strings.settingsVideoAgentTitle,
+                    accent = MaterialTheme.colorScheme.primary,
+                    sizeDp = 44.dp,
+                    cornerDp = 12.dp
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = "${strings.settingsVideoAgentTitle} • $VIDEO_AGENT_VERSION",

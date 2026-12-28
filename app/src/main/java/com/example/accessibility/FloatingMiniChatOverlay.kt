@@ -11,8 +11,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,19 +37,23 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,8 +89,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -107,6 +115,8 @@ import com.example.ui.components.AgentActivityCard
 import com.example.ui.components.AgentErrorCard
 import com.example.ui.components.CompletedToolsSummarySection
 import com.example.ui.components.MarkdownRenderer
+import com.example.ui.components.copyPlainTextToClipboard
+import com.example.ui.components.sharePlainTextIntent
 import com.example.ui.parseAvailableModels
 import com.example.ui.theme.LocalAgentColors
 import kotlinx.coroutines.flow.flowOf
@@ -189,6 +199,8 @@ fun FloatingMiniChatOverlay(
     var showProviderPanel by remember { mutableStateOf(false) }
     var pendingResumeErrorId by remember { mutableStateOf<String?>(null) }
     var inlineBanner by remember { mutableStateOf<String?>(null) }
+    var userActionTarget by remember { mutableStateOf<String?>(null) }
+    var inlineSelectTextTarget by remember { mutableStateOf<String?>(null) }
 
     val listState = rememberLazyListState()
     val isCurrentChatActive = activity.isActive && (
@@ -269,6 +281,8 @@ fun FloatingMiniChatOverlay(
                                     rememberOverlayWindowDragModifier(
                                         onTap = {
                                             pendingResumeErrorId = null
+                                            inlineSelectTextTarget = null
+                                            userActionTarget = null
                                             showProviderPanel = !showProviderPanel
                                             showHistoryPanel = false
                                         }
@@ -294,6 +308,8 @@ fun FloatingMiniChatOverlay(
 
                     IconButton(
                         onClick = {
+                            inlineSelectTextTarget = null
+                            userActionTarget = null
                             showHistoryPanel = !showHistoryPanel
                             showProviderPanel = false
                         },
@@ -418,6 +434,29 @@ fun FloatingMiniChatOverlay(
                     .fillMaxWidth()
             ) {
                 when {
+                    inlineSelectTextTarget != null -> {
+                        InlineOverlaySelectTextPanel(
+                            text = inlineSelectTextTarget.orEmpty(),
+                            onCopyAll = { txt ->
+                                if (copyPlainTextToClipboard(appContext, txt)) {
+                                    inlineBanner = strings.copied
+                                }
+                                inlineSelectTextTarget = null
+                            },
+                            onShare = { txt ->
+                                inlineSelectTextTarget = null
+                                sharePlainTextIntent(
+                                    context = appContext,
+                                    text = txt,
+                                    chooserTitle = strings.share,
+                                    fromNonActivityContext = true
+                                )
+                                onMinimize()
+                            },
+                            onClose = { inlineSelectTextTarget = null }
+                        )
+                    }
+
                     showHistoryPanel -> {
                         InlineAccessibilityHistoryPanel(
                             conversations = accessibilityConversations,
@@ -545,6 +584,9 @@ fun FloatingMiniChatOverlay(
                                     onSwitchProviderModel = {
                                         pendingResumeErrorId = msg.id
                                         showProviderPanel = true
+                                    },
+                                    onLongPressUserMessage = { text ->
+                                        userActionTarget = text
                                     }
                                 )
                             }
@@ -568,6 +610,36 @@ fun FloatingMiniChatOverlay(
                             }
                         }
                     }
+                }
+            }
+
+            // Inline User Message Actions Bar (avoids WindowManager BadTokenException from Dialogs/Popups inside overlays)
+            AnimatedVisibility(visible = userActionTarget != null && inlineSelectTextTarget == null) {
+                userActionTarget?.let { targetText ->
+                    InlineOverlayUserMessageActionBar(
+                        previewText = targetText,
+                        onSelectText = {
+                            userActionTarget = null
+                            inlineSelectTextTarget = targetText
+                        },
+                        onCopy = {
+                            userActionTarget = null
+                            if (copyPlainTextToClipboard(appContext, targetText)) {
+                                inlineBanner = strings.copied
+                            }
+                        },
+                        onShare = {
+                            userActionTarget = null
+                            sharePlainTextIntent(
+                                context = appContext,
+                                text = targetText,
+                                chooserTitle = strings.share,
+                                fromNonActivityContext = true
+                            )
+                            onMinimize()
+                        },
+                        onDismiss = { userActionTarget = null }
+                    )
                 }
             }
 
@@ -1025,6 +1097,7 @@ private fun InlineProviderPickerPanel(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MiniChatMessageRow(
     message: MessageEntity,
@@ -1032,7 +1105,8 @@ private fun MiniChatMessageRow(
     isAutoResumeEnabled: Boolean,
     animationsEnabled: Boolean,
     onRetry: () -> Unit,
-    onSwitchProviderModel: () -> Unit
+    onSwitchProviderModel: () -> Unit,
+    onLongPressUserMessage: (String) -> Unit
 ) {
     val strings = LocalAppStrings.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -1062,11 +1136,23 @@ private fun MiniChatMessageRow(
         }
 
         message.role == "user" -> {
+            val haptic = LocalHapticFeedback.current
+            val bubbleShape = RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp),
+                    shape = bubbleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.widthIn(max = 360.dp)
+                    modifier = Modifier
+                        .widthIn(max = 360.dp)
+                        .clip(bubbleShape)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongPressUserMessage(message.content)
+                            }
+                        )
+                        .testTag("mini_user_message_bubble_${message.id}")
                 ) {
                     Text(
                         text = message.content,
@@ -1195,3 +1281,229 @@ private fun rememberOverlayWindowDragModifier(
         }
     }
 }
+
+@Composable
+private fun InlineOverlayUserMessageActionBar(
+    previewText: String,
+    onSelectText: () -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val agentColors = LocalAgentColors.current
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, agentColors.cardBorder.copy(alpha = 0.7f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("mini_user_message_actions_bar")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = previewText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("mini_message_actions_close")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = strings.close,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OverlayQuickActionPill(
+                    icon = Icons.Default.TextFields,
+                    label = strings.selectText,
+                    onClick = onSelectText,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("mini_message_action_select_text")
+                )
+                OverlayQuickActionPill(
+                    icon = Icons.Default.ContentCopy,
+                    label = strings.copy,
+                    onClick = onCopy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("mini_message_action_copy")
+                )
+                OverlayQuickActionPill(
+                    icon = Icons.Default.Share,
+                    label = strings.share,
+                    onClick = onShare,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("mini_message_action_share")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverlayQuickActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        modifier = modifier.heightIn(min = 48.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun InlineOverlaySelectTextPanel(
+    text: String,
+    onCopyAll: (String) -> Unit,
+    onShare: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val agentColors = LocalAgentColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp)
+            .testTag("mini_select_text_panel"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.TextFields,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = strings.selectText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = strings.selectTextHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = { onCopyAll(text) },
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("mini_select_text_copy_all")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = strings.copy,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(
+                onClick = { onShare(text) },
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("mini_select_text_share")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = strings.share,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("mini_select_text_close")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = strings.close,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        HorizontalDivider(color = agentColors.cardBorder.copy(alpha = 0.5f))
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, agentColors.cardBorder.copy(alpha = 0.55f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp)
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+

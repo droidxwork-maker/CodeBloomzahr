@@ -50,6 +50,10 @@ import com.example.research.SearchResultItem
 import com.example.research.WebViewSessionState
 import com.example.settings.AgentSettingsState
 import com.example.settings.ApprovalMode
+import com.example.studyagent.StudyAgentWorkspaceSummary
+import com.example.studyagent.StudyAssetItem
+import com.example.studyagent.StudyOutputArtifact
+import com.example.studyagent.StudyQuiz
 import com.example.tool.engine.ToolManifest
 import com.example.ui.theme.FontScalePreset
 import com.example.ui.theme.ThemeMode
@@ -137,7 +141,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         },
         _chatSearchQuery
     ) { list, query ->
-        val standardAndAcc = list.filter { !it.isAppAgentSession && !it.isVideoAgentSession }
+        val standardAndAcc = list.filter { !it.isAppAgentSession && !it.isVideoAgentSession && !it.isStudyAgentSession }
         if (query.isBlank()) standardAndAcc
         else standardAndAcc.filter { it.title.contains(query, ignoreCase = true) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -184,6 +188,53 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         else container.database.conversationDao().observeMessages(conv.id)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val studyAgentConversations: StateFlow<List<ConversationEntity>> = allConversationsUnarchived
+        .map { list -> list.filter { it.isStudyAgentSession } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val currentStudyAgentConversationId: StateFlow<String?> = container.currentStudyAgentConversationId
+
+    val currentStudyAgentConversation: StateFlow<ConversationEntity?> = combine(
+        studyAgentConversations,
+        currentStudyAgentConversationId
+    ) { list, id ->
+        list.firstOrNull { it.id == id } ?: list.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val studyAgentMessages: StateFlow<List<MessageEntity>> = currentStudyAgentConversation.flatMapLatest { conv ->
+        if (conv == null) flowOf(emptyList())
+        else container.database.conversationDao().observeMessages(conv.id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val studyAssets: StateFlow<List<StudyAssetItem>> = combine(
+        currentStudyAgentConversation,
+        container.studyAssetRepository.assetsByConv
+    ) { conv, map ->
+        conv?.id?.let { map[it].orEmpty() }.orEmpty()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val studyArtifacts: StateFlow<List<StudyOutputArtifact>> = combine(
+        currentStudyAgentConversation,
+        container.studyAssetRepository.artifactsByConv
+    ) { conv, map ->
+        conv?.id?.let { map[it].orEmpty() }.orEmpty()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val studyQuizzes: StateFlow<List<StudyQuiz>> = combine(
+        currentStudyAgentConversation,
+        container.studyAssetRepository.quizzesByConv
+    ) { conv, map ->
+        conv?.id?.let { map[it].orEmpty() }.orEmpty()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val studyWorkspaceSummary: StateFlow<StudyAgentWorkspaceSummary> = combine(
+        studyAssets,
+        studyArtifacts,
+        studyQuizzes
+    ) { a, o, q ->
+        StudyAgentWorkspaceSummary(assetCount = a.size, outputCount = o.size, quizCount = q.size)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudyAgentWorkspaceSummary())
+
     private val _currentConversationId = MutableStateFlow<String?>(null)
     val currentConversationId: StateFlow<String?> = _currentConversationId.asStateFlow()
 
@@ -191,7 +242,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         conversations,
         _currentConversationId
     ) { list, id ->
-        list.firstOrNull { it.id == id && !it.isAccessibilitySession && !it.isAppAgentSession && !it.isVideoAgentSession }
+        list.firstOrNull { it.id == id && !it.isAccessibilitySession && !it.isAppAgentSession && !it.isVideoAgentSession && !it.isStudyAgentSession }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val messages: StateFlow<List<MessageEntity>> = _currentConversationId.flatMapLatest { convId ->
@@ -241,7 +292,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         container.incompleteRecoveryTasks,
         allConversationsUnarchived
     ) { tasksList, convs ->
-        val isolatedIds = convs.filter { it.isAppAgentSession || it.isVideoAgentSession }.map { it.id }.toSet()
+        val isolatedIds = convs.filter { it.isAppAgentSession || it.isVideoAgentSession || it.isStudyAgentSession }.map { it.id }.toSet()
         tasksList.filterNot { it.conversationId in isolatedIds }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -259,6 +310,14 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
     ) { tasksList, videoConvs ->
         val videoIds = videoConvs.map { it.id }.toSet()
         tasksList.filter { it.conversationId in videoIds }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val studyAgentRecoveryTasks: StateFlow<List<TaskEntity>> = combine(
+        container.incompleteRecoveryTasks,
+        studyAgentConversations
+    ) { tasksList, studyConvs ->
+        val studyIds = studyConvs.map { it.id }.toSet()
+        tasksList.filter { it.conversationId in studyIds }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val activeAppAgentProject: StateFlow<AppProjectSummary?> = container.appAgentProjectManager.activeProjectSummary
@@ -387,11 +446,11 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             conversations.collect { list ->
                 val firstStandard = list.firstOrNull {
-                    !it.isAccessibilitySession && !it.isAppAgentSession && !it.isVideoAgentSession
+                    !it.isAccessibilitySession && !it.isAppAgentSession && !it.isVideoAgentSession && !it.isStudyAgentSession
                 }
                 val currentIsValidStandard = _currentConversationId.value?.let { id ->
                     list.any {
-                        it.id == id && !it.isAccessibilitySession && !it.isAppAgentSession && !it.isVideoAgentSession
+                        it.id == id && !it.isAccessibilitySession && !it.isAppAgentSession && !it.isVideoAgentSession && !it.isStudyAgentSession
                     }
                 } ?: false
                 if (!currentIsValidStandard) {
@@ -420,6 +479,15 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
                 val valid = cur != null && list.any { it.id == cur }
                 if (!valid) {
                     container.setCurrentVideoAgentConversationId(list.firstOrNull()?.id)
+                }
+            }
+        }
+        viewModelScope.launch {
+            studyAgentConversations.collect { list ->
+                val cur = container.currentStudyAgentConversationId.value
+                val valid = cur != null && list.any { it.id == cur }
+                if (!valid) {
+                    container.setCurrentStudyAgentConversationId(list.firstOrNull()?.id)
                 }
             }
         }
@@ -544,7 +612,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
     fun selectConversation(id: String) {
         val target = conversations.value.firstOrNull { it.id == id }
             ?: allConversationsUnarchived.value.firstOrNull { it.id == id }
-        if (target?.isAppAgentSession == true || target?.isVideoAgentSession == true) {
+        if (target?.isAppAgentSession == true || target?.isVideoAgentSession == true || target?.isStudyAgentSession == true) {
             return
         }
         if (target?.isAccessibilitySession == true) {
@@ -849,6 +917,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
             ?: conversations.value.firstOrNull { it.id == task.conversationId }
             ?: appAgentConversations.value.firstOrNull { it.id == task.conversationId }
             ?: videoAgentConversations.value.firstOrNull { it.id == task.conversationId }
+            ?: studyAgentConversations.value.firstOrNull { it.id == task.conversationId }
         val taskConn = connections.value.firstOrNull { it.id == taskConv?.providerConnectionId }
             ?: connections.value.firstOrNull { it.isDefault }
             ?: connections.value.firstOrNull()
@@ -856,6 +925,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
             when {
                 taskConv?.isAppAgentSession == true -> container.setCurrentAppAgentConversationId(task.conversationId)
                 taskConv?.isVideoAgentSession == true -> container.setCurrentVideoAgentConversationId(task.conversationId)
+                taskConv?.isStudyAgentSession == true -> container.setCurrentStudyAgentConversationId(task.conversationId)
                 taskConv?.isAccessibilitySession == true -> container.setCurrentAccessibilityConversationId(task.conversationId)
                 else -> _currentConversationId.value = task.conversationId
             }
@@ -865,6 +935,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
         when {
             taskConv?.isAppAgentSession == true -> container.setCurrentAppAgentConversationId(task.conversationId)
             taskConv?.isVideoAgentSession == true -> container.setCurrentVideoAgentConversationId(task.conversationId)
+            taskConv?.isStudyAgentSession == true -> container.setCurrentStudyAgentConversationId(task.conversationId)
             taskConv?.isAccessibilitySession == true -> container.setCurrentAccessibilityConversationId(task.conversationId)
             else -> _currentConversationId.value = task.conversationId
         }
@@ -1207,6 +1278,15 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 container.database.governanceDao().clearResearchCache()
                 _snackbarMessage.value = "Research cache cleared"
+            }.onFailure { _snackbarMessage.value = localizedErrorMessage(it.localizedMessage, it) }
+        }
+    }
+
+    fun clearUsageLedger() {
+        viewModelScope.launch {
+            runCatching {
+                container.database.governanceDao().clearUsageLedger()
+                _snackbarMessage.value = LocalizationRegistry.getStrings(settings.value.language).usageClearDone
             }.onFailure { _snackbarMessage.value = localizedErrorMessage(it.localizedMessage, it) }
         }
     }
@@ -2111,6 +2191,210 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
             imageGenEnabled,
             imageGenServiceId,
             imageGenModelId
+        )
+    }
+
+    fun setScreenAgentLimits(maxSteps: Int, maxRetries: Int, maxNodes: Int) =
+        viewModelScope.launch {
+            container.settingsRepo.setScreenAgentLimits(maxSteps, maxRetries, maxNodes)
+        }
+
+    fun setScreenAgentTokenLimits(maxInput: Int, maxOutput: Int) =
+        viewModelScope.launch {
+            container.settingsRepo.setScreenAgentTokenLimits(maxInput, maxOutput)
+        }
+
+    fun setScreenAgentBehavior(
+        actionSettleMs: Long,
+        autoMinimizeOverlay: Boolean,
+        showCursorOverlay: Boolean,
+        cursorMotionSpeed: String
+    ) = viewModelScope.launch {
+        container.settingsRepo.setScreenAgentBehavior(
+            actionSettleMs = actionSettleMs,
+            autoMinimizeOverlay = autoMinimizeOverlay,
+            showCursorOverlay = showCursorOverlay,
+            cursorMotionSpeed = cursorMotionSpeed
+        )
+    }
+
+    // ==================== Study Agent ====================
+
+    fun selectStudyAgentConversation(id: String) {
+        container.setCurrentStudyAgentConversationId(id)
+    }
+
+    fun createNewStudyAgentConversation() {
+        viewModelScope.launch {
+            container.createStudyAgentConversation()
+        }
+    }
+
+    fun deleteStudyAgentConversation(id: String) {
+        viewModelScope.launch {
+            container.database.conversationDao().deleteById(id)
+            container.database.memoryDao().deleteForConversation(id)
+            container.studyAssetRepository.deleteConversationWorkspace(id)
+            if (container.currentStudyAgentConversationId.value == id) {
+                container.setCurrentStudyAgentConversationId(null)
+            }
+        }
+    }
+
+    fun setStudyAgentConversationProviderAndModel(connectionId: String, modelId: String) {
+        viewModelScope.launch {
+            val conv = currentStudyAgentConversation.value ?: container.createStudyAgentConversation()
+            container.setConversationProviderAndModel(conv.id, connectionId, modelId)
+        }
+    }
+
+    private fun activeConnectionForStudyAgentChat(): ProviderConnectionEntity? {
+        val conv = currentStudyAgentConversation.value
+        return connections.value.firstOrNull { it.id == conv?.providerConnectionId }
+            ?: connections.value.firstOrNull { it.isDefault }
+            ?: connections.value.firstOrNull()
+    }
+
+    fun sendStudyAgentMessage(rawText: String) {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return
+
+        refreshCapabilities()
+        val strings = LocalizationRegistry.getStrings(AppLanguage.resolveEffective(settings.value.language))
+        val activeConn = activeConnectionForStudyAgentChat()
+        if (activeConn == null || !container.providerRepository.hasValidCredentials(activeConn)) {
+            notifyMissingApiKey(activeConn?.displayName)
+            return
+        }
+
+        container.submitUserMessage(
+            initialConvId = currentStudyAgentConversation.value?.id,
+            trimmedInput = trimmed,
+            attachedImages = emptyList(),
+            fileHints = emptyList(),
+            settingsSnapshot = settings.value,
+            sessionType = ConversationEntity.SESSION_TYPE_STUDY_AGENT,
+            onConversationReady = { createdId -> container.setCurrentStudyAgentConversationId(createdId) },
+            onSnackbar = { msg -> _snackbarMessage.value = msg }
+        )
+    }
+
+    fun retryFailedStudyAgentMessage(errorMessageId: String) {
+        val convId = currentStudyAgentConversation.value?.id ?: return
+        refreshCapabilities()
+        val activeConn = activeConnectionForStudyAgentChat()
+        if (activeConn == null || !container.providerRepository.hasValidCredentials(activeConn)) {
+            notifyMissingApiKey(activeConn?.displayName)
+            return
+        }
+        container.retryFailedMessage(
+            convId = convId,
+            errorMessageId = errorMessageId,
+            settingsSnapshot = settings.value,
+            onSnackbar = { msg -> _snackbarMessage.value = msg }
+        )
+    }
+
+    fun resumeStudyAgentWithProviderModel(
+        connectionId: String,
+        modelId: String,
+        errorMessageId: String? = null
+    ) {
+        val convId = currentStudyAgentConversation.value?.id ?: return
+        refreshCapabilities()
+        val targetConn = connections.value.firstOrNull { it.id == connectionId }
+        if (targetConn == null || !container.providerRepository.hasValidCredentials(targetConn)) {
+            notifyMissingApiKey(targetConn?.displayName)
+            return
+        }
+        container.resumeWithProviderAndModel(
+            convId = convId,
+            connectionId = connectionId,
+            modelId = modelId,
+            errorMessageId = errorMessageId,
+            settingsSnapshot = settings.value,
+            onSnackbar = { msg -> _snackbarMessage.value = msg }
+        )
+    }
+
+    fun importStudyAssetUri(uri: Uri) {
+        val strings = LocalizationRegistry.getStrings(AppLanguage.resolveEffective(settings.value.language))
+        viewModelScope.launch {
+            val conv = currentStudyAgentConversation.value ?: container.createStudyAgentConversation()
+            val res = container.studyAssetRepository.importAssetFromUri(conv.id, uri)
+            res.fold(
+                onSuccess = { item ->
+                    _snackbarMessage.value = if (item.isScannedOrEmpty) {
+                        "${item.fileName} — ${strings.studyScannedWarning}"
+                    } else {
+                        "${strings.studyAssetUploadedPrefix}: ${item.fileName}"
+                    }
+                },
+                onFailure = { err ->
+                    val msg = err.message.orEmpty()
+                    _snackbarMessage.value = if (msg.startsWith("UNSUPPORTED_EXT:")) {
+                        strings.studyUnsupportedExtError
+                    } else {
+                        msg.ifBlank { strings.studyAssetUploadFailed }
+                    }
+                }
+            )
+        }
+    }
+
+    fun deleteStudyAsset(assetId: String) {
+        val convId = currentStudyAgentConversation.value?.id ?: return
+        viewModelScope.launch {
+            container.studyAssetRepository.deleteAsset(convId, assetId)
+        }
+    }
+
+    fun submitStudyQuizScore(quizId: String, scorePercent: Int) {
+        val convId = currentStudyAgentConversation.value?.id ?: return
+        viewModelScope.launch {
+            container.studyAssetRepository.updateQuizScore(convId, quizId, scorePercent)
+        }
+    }
+
+    fun saveStudyArtifactToDevice(artifact: StudyOutputArtifact) {
+        val strings = LocalizationRegistry.getStrings(AppLanguage.resolveEffective(settings.value.language))
+        viewModelScope.launch {
+            val res = container.studyAssetRepository.saveArtifactToDevice(artifact)
+            res.fold(
+                onSuccess = { count ->
+                    _snackbarMessage.value = "${strings.studySavedToDeviceMsg} ($count)"
+                },
+                onFailure = { err ->
+                    _snackbarMessage.value = err.message ?: strings.studySaveFailedMsg
+                }
+            )
+        }
+    }
+
+    fun buildStudyShareIntent(filePaths: List<String>, chooserTitle: String): Intent? =
+        container.studyAssetRepository.buildShareIntent(filePaths, chooserTitle)
+
+    fun setStudyAgentLimits(maxSteps: Int, maxRetries: Int) =
+        viewModelScope.launch {
+            container.settingsRepo.setStudyAgentLimits(maxSteps, maxRetries)
+        }
+
+    fun setStudyAgentTokenLimits(maxInput: Int, maxOutput: Int) =
+        viewModelScope.launch {
+            container.settingsRepo.setStudyAgentTokenLimits(maxInput, maxOutput)
+        }
+
+    fun setStudyAgentDefaults(
+        webSearchEnabled: Boolean,
+        defaultTheme: String,
+        defaultQuizCount: Int,
+        autoSaveGallery: Boolean
+    ) = viewModelScope.launch {
+        container.settingsRepo.setStudyAgentDefaults(
+            webSearchEnabled = webSearchEnabled,
+            defaultTheme = defaultTheme,
+            defaultQuizCount = defaultQuizCount,
+            autoSaveGallery = autoSaveGallery
         )
     }
 

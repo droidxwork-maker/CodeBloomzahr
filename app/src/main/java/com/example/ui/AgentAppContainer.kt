@@ -33,6 +33,8 @@ import com.example.settings.SettingsPreferencesRepository
 import com.example.tool.engine.ToolEngine
 import com.example.tool.impl.ProviderGroundedSearchExecutor
 import com.example.tool.registry.ToolRegistry
+import com.example.studyagent.StudyAssetRepository
+import com.example.studyagent.StudyGraphicRenderer
 import com.example.verification.VerificationEngine
 import com.example.videoagent.VideoAgentProjectManager
 import com.example.videoagent.VideoRenderEngine
@@ -65,7 +67,8 @@ class AgentAppContainer(context: Context) {
     val providerRepository: ProviderRepository = ProviderRepository(
         providerDao = database.providerDao(),
         governanceDao = database.governanceDao(),
-        vault = vault
+        vault = vault,
+        conversationDao = database.conversationDao()
     )
     val imageGenRepository: ImageGenerationRepository = ImageGenerationRepository(
         imageServiceDao = database.imageServiceDao(),
@@ -143,6 +146,12 @@ class AgentAppContainer(context: Context) {
     val videoRenderEngine: VideoRenderEngine
         get() = toolRegistry.videoRenderEngine
 
+    val studyAssetRepository: StudyAssetRepository
+        get() = toolRegistry.studyAssetRepository
+
+    val studyGraphicRenderer: StudyGraphicRenderer
+        get() = toolRegistry.studyGraphicRenderer
+
     private val _currentAccessibilityConversationId = MutableStateFlow<String?>(null)
     val currentAccessibilityConversationId: StateFlow<String?> = _currentAccessibilityConversationId.asStateFlow()
 
@@ -151,6 +160,9 @@ class AgentAppContainer(context: Context) {
 
     private val _currentVideoAgentConversationId = MutableStateFlow<String?>(null)
     val currentVideoAgentConversationId: StateFlow<String?> = _currentVideoAgentConversationId.asStateFlow()
+
+    private val _currentStudyAgentConversationId = MutableStateFlow<String?>(null)
+    val currentStudyAgentConversationId: StateFlow<String?> = _currentStudyAgentConversationId.asStateFlow()
 
     @Volatile
     private var cachedLanguage: AppLanguage = AppLanguage.SYSTEM_DEFAULT
@@ -164,6 +176,15 @@ class AgentAppContainer(context: Context) {
         applicationScope.launch {
             settingsRepo.settingsFlow.collect { s ->
                 cachedLanguage = s.language
+                AgentAccessibilityController.updateRuntimeConfig(
+                    com.example.accessibility.ScreenAgentRuntimeConfig(
+                        maxNodes = s.screenAgentMaxNodes,
+                        actionSettleMs = s.screenAgentActionSettleMs,
+                        autoMinimizeOverlay = s.screenAgentAutoMinimizeOverlay,
+                        showCursorOverlay = s.screenAgentShowCursorOverlay,
+                        cursorMotionSpeed = s.screenAgentCursorMotionSpeed
+                    )
+                )
             }
         }
         applicationScope.launch {
@@ -252,6 +273,37 @@ class AgentAppContainer(context: Context) {
             val latestSettings = runCatching { settingsRepo.settingsFlow.first() }.getOrNull()
             videoAgentProjectManager.bindConversation(id.orEmpty(), latestSettings)
         }
+    }
+
+    fun setCurrentStudyAgentConversationId(id: String?) {
+        _currentStudyAgentConversationId.value = id
+        if (!id.isNullOrBlank()) {
+            applicationScope.launch {
+                studyAssetRepository.loadConversationWorkspace(id)
+            }
+        }
+    }
+
+    suspend fun createStudyAgentConversation(initialTitle: String = "New Study Chat"): ConversationEntity {
+        val defaultConn = providerRepository.getConnectionOrDefault(null)
+        val pType = defaultConn?.providerType?.let { runCatching { ProviderType.valueOf(it) }.getOrNull() }
+            ?: ProviderType.GEMINI_KEY
+        val normalizedModel = CapabilityRegistry.normalizeModelId(
+            pType,
+            defaultConn?.defaultModelId ?: "gemini-2.5-flash"
+        )
+        val id = "conv_${UUID.randomUUID().toString().take(8)}"
+        val conv = ConversationEntity(
+            id = id,
+            title = initialTitle,
+            providerConnectionId = defaultConn?.id ?: ProviderRepository.DEFAULT_GEMINI_CONNECTION_ID,
+            modelId = normalizedModel,
+            sessionType = ConversationEntity.SESSION_TYPE_STUDY_AGENT
+        )
+        database.conversationDao().upsert(conv)
+        studyAssetRepository.loadConversationWorkspace(id)
+        _currentStudyAgentConversationId.value = id
+        return conv
     }
 
     suspend fun createVideoAgentConversation(initialTitle: String = "New Video Edit"): ConversationEntity {
@@ -431,6 +483,8 @@ class AgentAppContainer(context: Context) {
                 )
                 if (sessionType == ConversationEntity.SESSION_TYPE_VIDEO_AGENT) {
                     _currentVideoAgentConversationId.value = convId
+                } else if (sessionType == ConversationEntity.SESSION_TYPE_STUDY_AGENT) {
+                    _currentStudyAgentConversationId.value = convId
                 }
                 onConversationReady(convId)
             }
@@ -484,6 +538,9 @@ class AgentAppContainer(context: Context) {
             if (conv.isVideoAgentSession) {
                 videoAgentProjectManager.bindConversation(convId, latestSettings)
             }
+            if (conv.isStudyAgentSession) {
+                studyAssetRepository.loadConversationWorkspace(convId)
+            }
 
             executeTurnAndHandleErrors(
                 convId = convId,
@@ -494,7 +551,8 @@ class AgentAppContainer(context: Context) {
                 settings = latestSettings,
                 isAccessibilityAgentMode = conv.isAccessibilitySession,
                 isAppAgentMode = conv.isAppAgentSession,
-                isVideoAgentMode = conv.isVideoAgentSession
+                isVideoAgentMode = conv.isVideoAgentSession,
+                isStudyAgentMode = conv.isStudyAgentSession
             )
         }
     }
@@ -533,6 +591,7 @@ class AgentAppContainer(context: Context) {
 
             val isAppAgentMode = conv.isAppAgentSession
             val isVideoAgentMode = conv.isVideoAgentSession
+            val isStudyAgentMode = conv.isStudyAgentSession
             if (checkpointTask != null && (!checkpointTask.checkpointJson.isNullOrBlank() || checkpointTask.completedSteps > 0)) {
                 _incompleteRecoveryTasks.value = _incompleteRecoveryTasks.value.filterNot { it.id == checkpointTask.id }
                 val result = runCatching {
@@ -541,9 +600,10 @@ class AgentAppContainer(context: Context) {
                         connection = conn,
                         modelId = modelId,
                         settings = latestSettings,
-                        enableGoogleSearchGrounding = if (isAppAgentMode || isVideoAgentMode) false else latestSettings.googleSearchGroundingEnabled,
+                        enableGoogleSearchGrounding = if (isAppAgentMode || isVideoAgentMode || isStudyAgentMode) false else latestSettings.googleSearchGroundingEnabled,
                         isAppAgentMode = isAppAgentMode,
-                        isVideoAgentMode = isVideoAgentMode
+                        isVideoAgentMode = isVideoAgentMode,
+                        isStudyAgentMode = isStudyAgentMode
                     )
                 }.getOrElse { Result.failure(it) }
 
@@ -570,7 +630,8 @@ class AgentAppContainer(context: Context) {
                     settings = latestSettings,
                     isAccessibilityAgentMode = conv.isAccessibilitySession,
                     isAppAgentMode = isAppAgentMode,
-                    isVideoAgentMode = isVideoAgentMode
+                    isVideoAgentMode = isVideoAgentMode,
+                    isStudyAgentMode = isStudyAgentMode
                 )
             }
         }
@@ -620,6 +681,7 @@ class AgentAppContainer(context: Context) {
 
             val isAppAgentMode = conv.isAppAgentSession
             val isVideoAgentMode = conv.isVideoAgentSession
+            val isStudyAgentMode = conv.isStudyAgentSession
             if (checkpointTask != null && (!checkpointTask.checkpointJson.isNullOrBlank() || checkpointTask.completedSteps > 0)) {
                 _incompleteRecoveryTasks.value = _incompleteRecoveryTasks.value.filterNot { it.id == checkpointTask.id }
                 val result = runCatching {
@@ -628,9 +690,10 @@ class AgentAppContainer(context: Context) {
                         connection = conn,
                         modelId = normalizedModel,
                         settings = latestSettings,
-                        enableGoogleSearchGrounding = if (isAppAgentMode || isVideoAgentMode) false else latestSettings.googleSearchGroundingEnabled,
+                        enableGoogleSearchGrounding = if (isAppAgentMode || isVideoAgentMode || isStudyAgentMode) false else latestSettings.googleSearchGroundingEnabled,
                         isAppAgentMode = isAppAgentMode,
-                        isVideoAgentMode = isVideoAgentMode
+                        isVideoAgentMode = isVideoAgentMode,
+                        isStudyAgentMode = isStudyAgentMode
                     )
                 }.getOrElse { Result.failure(it) }
 
@@ -657,7 +720,8 @@ class AgentAppContainer(context: Context) {
                     settings = latestSettings,
                     isAccessibilityAgentMode = conv.isAccessibilitySession,
                     isAppAgentMode = isAppAgentMode,
-                    isVideoAgentMode = isVideoAgentMode
+                    isVideoAgentMode = isVideoAgentMode,
+                    isStudyAgentMode = isStudyAgentMode
                 )
             }
         }
@@ -687,15 +751,17 @@ class AgentAppContainer(context: Context) {
 
             val isAppAgentMode = conv?.isAppAgentSession == true
             val isVideoAgentMode = conv?.isVideoAgentSession == true
+            val isStudyAgentMode = conv?.isStudyAgentSession == true
             val result = runCatching {
                 orchestrator.resumeTaskFromCheckpoint(
                     task = task,
                     connection = conn,
                     modelId = modelId,
                     settings = latestSettings,
-                    enableGoogleSearchGrounding = if (isAppAgentMode || isVideoAgentMode) false else latestSettings.googleSearchGroundingEnabled,
+                    enableGoogleSearchGrounding = if (isAppAgentMode || isVideoAgentMode || isStudyAgentMode) false else latestSettings.googleSearchGroundingEnabled,
                     isAppAgentMode = isAppAgentMode,
-                    isVideoAgentMode = isVideoAgentMode
+                    isVideoAgentMode = isVideoAgentMode,
+                    isStudyAgentMode = isStudyAgentMode
                 )
             }.getOrElse { Result.failure(it) }
 
@@ -718,7 +784,8 @@ class AgentAppContainer(context: Context) {
         settings: AgentSettingsState,
         isAccessibilityAgentMode: Boolean = false,
         isAppAgentMode: Boolean = false,
-        isVideoAgentMode: Boolean = false
+        isVideoAgentMode: Boolean = false,
+        isStudyAgentMode: Boolean = false
     ) {
         val result = runCatching {
             orchestrator.runAgentTurn(
@@ -728,10 +795,11 @@ class AgentAppContainer(context: Context) {
                 connection = conn,
                 modelId = modelId,
                 settings = settings,
-                enableGoogleSearchGrounding = if (isAppAgentMode || isVideoAgentMode) false else settings.googleSearchGroundingEnabled,
+                enableGoogleSearchGrounding = if (isAppAgentMode || isVideoAgentMode || isStudyAgentMode) false else settings.googleSearchGroundingEnabled,
                 isAccessibilityAgentMode = isAccessibilityAgentMode,
                 isAppAgentMode = isAppAgentMode,
-                isVideoAgentMode = isVideoAgentMode
+                isVideoAgentMode = isVideoAgentMode,
+                isStudyAgentMode = isStudyAgentMode
             )
         }.getOrElse { Result.failure(it) }
 

@@ -6,20 +6,29 @@ import com.example.ai.models.CustomApiProtocol
 import com.example.ai.models.ProviderType
 import com.example.ai.models.UnifiedAiRequest
 import com.example.ai.models.UnifiedStreamEvent
+import com.example.data.db.ConversationDao
 import com.example.data.db.GovernanceDao
 import com.example.data.db.ProviderConnectionEntity
 import com.example.data.db.ProviderDao
 import com.example.data.db.UsageLedgerEntity
 import com.example.security.KeystoreSecretVault
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.onEach
 import org.json.JSONArray
 import java.util.UUID
 
+class UsageAgentTypeContext(val agentType: String) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<UsageAgentTypeContext>
+}
+
 open class ProviderRepository(
     private val providerDao: ProviderDao,
     private val governanceDao: GovernanceDao,
-    private val vault: KeystoreSecretVault
+    private val vault: KeystoreSecretVault,
+    private val conversationDao: ConversationDao? = null
 ) {
     private val geminiAdapter = GeminiRestKeyAdapter()
     private val openAiAdapter = OpenAiCompatibleAdapter()
@@ -331,6 +340,13 @@ open class ProviderRepository(
     ): Flow<UnifiedStreamEvent> {
         val type = runCatching { ProviderType.valueOf(connection.providerType) }.getOrDefault(ProviderType.GEMINI_KEY)
         val rawKey = vault.decrypt(connection.encryptedApiKey)
+        val resolvedAgentType = coroutineContext[UsageAgentTypeContext]?.agentType
+            ?: conversationId?.let { cid ->
+                runCatching {
+                    UsageLedgerEntity.fromSessionType(conversationDao?.getById(cid)?.sessionType)
+                }.getOrNull()
+            }
+            ?: UsageLedgerEntity.AGENT_TYPE_CHAT
         return adapterFor(connection).streamChat(connection, rawKey, request).onEach { event ->
             if (event is UnifiedStreamEvent.UsageReported) {
                 governanceDao.insertUsage(
@@ -345,7 +361,8 @@ open class ProviderRepository(
                         outputTokens = event.outputTokens,
                         cachedTokens = event.cachedTokens,
                         totalTokens = event.totalTokens,
-                        usageConfidence = if (event.isEstimated) "ESTIMATED" else "REPORTED"
+                        usageConfidence = if (event.isEstimated) "ESTIMATED" else "REPORTED",
+                        agentType = resolvedAgentType
                     )
                 )
             }

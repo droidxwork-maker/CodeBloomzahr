@@ -52,6 +52,14 @@ data class AgentCursorUiState(
     val isPressed: Boolean = false
 )
 
+data class ScreenAgentRuntimeConfig(
+    val maxNodes: Int = 90,
+    val actionSettleMs: Long = 260L,
+    val autoMinimizeOverlay: Boolean = true,
+    val showCursorOverlay: Boolean = true,
+    val cursorMotionSpeed: String = "NORMAL"
+)
+
 data class InspectedNodeSnapshot(
     val nodeId: Int,
     val packageName: String,
@@ -194,6 +202,16 @@ object AgentAccessibilityController {
 
     @Volatile
     private var lastInspectedSnapshot: ScreenSnapshotResult? = null
+
+    @Volatile
+    var runtimeConfig: ScreenAgentRuntimeConfig = ScreenAgentRuntimeConfig()
+
+    fun updateRuntimeConfig(config: ScreenAgentRuntimeConfig) {
+        runtimeConfig = config
+        if (!config.showCursorOverlay && _cursorState.value.visible) {
+            _cursorState.value = AgentCursorUiState()
+        }
+    }
 
     fun attachService(service: AgentAccessibilityService) {
         serviceRef = WeakReference(service)
@@ -380,7 +398,9 @@ object AgentAccessibilityController {
         }
     }
 
-    suspend fun inspectActiveScreen(maxNodes: Int = 85): ScreenSnapshotResult {
+    suspend fun inspectActiveScreen(
+        maxNodes: Int = runtimeConfig.maxNodes.coerceIn(40, 150)
+    ): ScreenSnapshotResult {
         val svc = serviceRef?.get() ?: return ScreenSnapshotResult(
             success = false,
             activePackage = "",

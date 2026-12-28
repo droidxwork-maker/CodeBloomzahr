@@ -70,10 +70,28 @@ import kotlin.math.roundToInt
 @Composable
 fun AiAgentCursorOverlay(
     cursorState: AgentCursorUiState,
+    showCursor: Boolean = true,
+    motionSpeed: String = "NORMAL",
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     val density = LocalDensity.current
+    val effectiveVisible = showCursor && cursorState.visible
+    val glideDurationMs = when (motionSpeed) {
+        "FAST" -> 90
+        "SMOOTH" -> 220
+        else -> 140
+    }
+    val enterGlideDurationMs = when (motionSpeed) {
+        "FAST" -> 105
+        "SMOOTH" -> 260
+        else -> 165
+    }
+    val rippleDurationMs = when (motionSpeed) {
+        "FAST" -> 190
+        "SMOOTH" -> 420
+        else -> 300
+    }
 
     // Force LTR layout direction at the overlay root so Box TopStart always maps to physical (0, 0) top-left,
     // matching screen pixel coordinates even when the app language is RTL (Persian / Arabic).
@@ -97,8 +115,8 @@ fun AiAgentCursorOverlay(
             var pillWidthPx by remember { mutableIntStateOf(0) }
             var pillHeightPx by remember { mutableIntStateOf(0) }
 
-            LaunchedEffect(cursorState.xPx, cursorState.yPx, cursorState.visible, centerX, centerY, maxW, maxH) {
-                if (!cursorState.visible) {
+            LaunchedEffect(cursorState.xPx, cursorState.yPx, effectiveVisible, centerX, centerY, maxW, maxH, glideDurationMs, enterGlideDurationMs) {
+                if (!effectiveVisible) {
                     wasVisible = false
                     trailOffsets.clear()
                     animX.snapTo(centerX)
@@ -117,13 +135,13 @@ fun AiAgentCursorOverlay(
                         val tx = launch {
                             animX.animateTo(
                                 targetValue = safeTargetX,
-                                animationSpec = tween(durationMillis = 165, easing = FastOutSlowInEasing)
+                                animationSpec = tween(durationMillis = enterGlideDurationMs, easing = FastOutSlowInEasing)
                             )
                         }
                         val ty = launch {
                             animY.animateTo(
                                 targetValue = safeTargetY,
-                                animationSpec = tween(durationMillis = 165, easing = FastOutSlowInEasing)
+                                animationSpec = tween(durationMillis = enterGlideDurationMs, easing = FastOutSlowInEasing)
                             )
                         }
                         tx.join()
@@ -136,13 +154,13 @@ fun AiAgentCursorOverlay(
                     val tx = launch {
                         animX.animateTo(
                             targetValue = safeTargetX,
-                            animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
+                            animationSpec = tween(durationMillis = glideDurationMs, easing = FastOutSlowInEasing)
                         )
                     }
                     val ty = launch {
                         animY.animateTo(
                             targetValue = safeTargetY,
-                            animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
+                            animationSpec = tween(durationMillis = glideDurationMs, easing = FastOutSlowInEasing)
                         )
                     }
                     tx.join()
@@ -150,8 +168,8 @@ fun AiAgentCursorOverlay(
                 }
             }
 
-            LaunchedEffect(cursorState.visible) {
-                if (!cursorState.visible) {
+            LaunchedEffect(effectiveVisible) {
+                if (!effectiveVisible) {
                     trailOffsets.clear()
                     return@LaunchedEffect
                 }
@@ -167,8 +185,8 @@ fun AiAgentCursorOverlay(
                     }
             }
 
-            LaunchedEffect(trailOffsets.size, cursorState.visible) {
-                if (!cursorState.visible) return@LaunchedEffect
+            LaunchedEffect(trailOffsets.size, effectiveVisible) {
+                if (!effectiveVisible) return@LaunchedEffect
                 if (trailOffsets.isNotEmpty()) {
                     delay(110L)
                     if (trailOffsets.isNotEmpty()) {
@@ -177,13 +195,13 @@ fun AiAgentCursorOverlay(
                 }
             }
 
-            LaunchedEffect(cursorState.clickPulseId) {
-                if (cursorState.clickPulseId > 0L) {
+            LaunchedEffect(cursorState.clickPulseId, rippleDurationMs) {
+                if (cursorState.clickPulseId > 0L && showCursor) {
                     rippleActive = 1f
                     rippleProgress.snapTo(0f)
                     rippleProgress.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = rippleDurationMs, easing = FastOutSlowInEasing)
                     )
                     delay(50L)
                     rippleActive = 0f
@@ -261,8 +279,8 @@ fun AiAgentCursorOverlay(
             val badgeText = if (statusLabel.isNotBlank()) "AI Agent • $statusLabel" else "AI Agent"
 
             AnimatedVisibility(
-                visible = cursorState.visible,
-                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.72f, animationSpec = tween(165)),
+                visible = effectiveVisible,
+                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.72f, animationSpec = tween(enterGlideDurationMs)),
                 exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.72f, animationSpec = tween(180))
             ) {
                 Box(

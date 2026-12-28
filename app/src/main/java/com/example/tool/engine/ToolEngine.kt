@@ -11,6 +11,9 @@ import com.example.settings.SettingsPreferencesRepository
 import com.example.tool.impl.APP_AGENT_ALLOWED_TOOL_IDS
 import com.example.tool.impl.APP_AGENT_ONLY_TOOL_IDS
 import com.example.tool.impl.APP_AGENT_WEB_TOOL_IDS
+import com.example.tool.impl.STUDY_AGENT_ALLOWED_TOOL_IDS
+import com.example.tool.impl.STUDY_AGENT_ONLY_TOOL_IDS
+import com.example.tool.impl.STUDY_AGENT_WEB_TOOL_IDS
 import com.example.tool.impl.VIDEO_AGENT_ALLOWED_TOOL_IDS
 import com.example.tool.impl.VIDEO_AGENT_ONLY_TOOL_IDS
 import com.example.tool.impl.VIDEO_AGENT_WEB_TOOL_IDS
@@ -50,10 +53,27 @@ class ToolEngine(
         modelId: String = "",
         isAppAgentMode: Boolean = false,
         isVideoAgentMode: Boolean = false,
+        isStudyAgentMode: Boolean = false,
         onApprovalRequired: suspend (ApprovalRequestUi) -> Boolean
     ): ExecutedToolRecord {
         val executionId = "exec_${UUID.randomUUID().toString().take(8)}"
         val startMs = System.currentTimeMillis()
+
+        if (isStudyAgentMode) {
+            val isAllowed = toolId in STUDY_AGENT_ALLOWED_TOOL_IDS &&
+                (settings.studyAgentWebSearchEnabled || toolId !in STUDY_AGENT_WEB_TOOL_IDS)
+            if (!isAllowed) {
+                val reason = "Tool '$toolId' is blocked in isolated Study Agent mode."
+                val errOut = ToolExecutionOutput(callId, executionId, false, JSONObject(), reason, reason, errorMessage = "Study Agent isolation violation")
+                logAudit(taskId, executionId, toolId, "", RiskLevel.READ_ONLY.name, "REJECTED_STUDY_AGENT_ISOLATION", false, "FAILED", reason)
+                return ExecutedToolRecord(errOut, VerificationOutcome(VerificationStatus.FAILED, reason, JSONObject()))
+            }
+        } else if (toolId in STUDY_AGENT_ONLY_TOOL_IDS) {
+            val reason = "Tool '$toolId' is restricted to the Study Agent studio."
+            val errOut = ToolExecutionOutput(callId, executionId, false, JSONObject(), reason, reason, errorMessage = "Study Agent-only tool")
+            logAudit(taskId, executionId, toolId, "", RiskLevel.READ_ONLY.name, "REJECTED_OUTSIDE_STUDY_AGENT", false, "FAILED", reason)
+            return ExecutedToolRecord(errOut, VerificationOutcome(VerificationStatus.FAILED, reason, JSONObject()))
+        }
 
         if (isVideoAgentMode) {
             val isAllowed = toolId in VIDEO_AGENT_ALLOWED_TOOL_IDS &&
@@ -248,7 +268,8 @@ class ToolEngine(
             connectionId = connectionId,
             modelId = modelId,
             isAppAgentSession = isAppAgentMode,
-            isVideoAgentSession = isVideoAgentMode
+            isVideoAgentSession = isVideoAgentMode,
+            isStudyAgentSession = isStudyAgentMode
         )
 
         val effectiveTimeoutMs = when {
@@ -284,6 +305,7 @@ class ToolEngine(
 
         val maxAttempts = if (manifest.isIdempotent && manifest.maxRetries > 0) {
             val configuredRetries = when {
+                isStudyAgentMode -> settings.studyAgentMaxRetries
                 isVideoAgentMode -> settings.videoAgentMaxRetries
                 isAppAgentMode -> settings.appAgentMaxRetries
                 else -> settings.maxRetriesPerStep

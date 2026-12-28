@@ -25,7 +25,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ResearchCacheEntity::class,
         ScheduledTaskEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AgentDatabase : RoomDatabase() {
@@ -131,6 +131,31 @@ abstract class AgentDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE usage_ledger ADD COLUMN agentType TEXT NOT NULL DEFAULT 'CHAT'")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_usage_ledger_agentType ON usage_ledger(agentType)")
+                db.execSQL(
+                    """
+                    UPDATE usage_ledger
+                    SET agentType = COALESCE(
+                        (
+                            SELECT CASE c.sessionType
+                                WHEN 'ACCESSIBILITY' THEN 'SCREEN_AGENT'
+                                WHEN 'VIDEO_AGENT' THEN 'VIDEO_AGENT'
+                                WHEN 'APP_AGENT' THEN 'APP_AGENT'
+                                ELSE 'CHAT'
+                            END
+                            FROM conversations c
+                            WHERE c.id = usage_ledger.conversationId
+                        ),
+                        'CHAT'
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AgentDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -138,7 +163,7 @@ abstract class AgentDatabase : RoomDatabase() {
                     AgentDatabase::class.java,
                     "my_personal_agent.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { INSTANCE = it }
             }

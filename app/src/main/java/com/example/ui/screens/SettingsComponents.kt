@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,10 +67,37 @@ enum class SettingsCategory {
     AGENT_MEMORY,
     WEB_RESEARCH,
     TOOLS,
+    SCREEN_AGENT,
     APP_AGENT,
     VIDEO_AGENT,
+    STUDY_AGENT,
     PERMISSIONS_NOTIFICATIONS,
     ABOUT
+}
+
+@Composable
+internal fun SettingsImageIconBadge(
+    @DrawableRes drawableResId: Int,
+    contentDescription: String,
+    accent: Color,
+    sizeDp: androidx.compose.ui.unit.Dp = 38.dp,
+    cornerDp: androidx.compose.ui.unit.Dp = 11.dp,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(cornerDp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+        shadowElevation = 2.dp,
+        modifier = modifier.size(sizeDp)
+    ) {
+        Image(
+            painter = painterResource(id = drawableResId),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .clip(RoundedCornerShape(cornerDp))
+        )
+    }
 }
 
 @Composable
@@ -131,6 +162,7 @@ internal fun SettingsHubCategoryRow(
     accent: Color,
     title: String,
     subtitle: String,
+    @DrawableRes iconDrawableRes: Int? = null,
     badgeText: String? = null,
     badgeIsWarning: Boolean = false,
     isSelected: Boolean = false,
@@ -155,7 +187,15 @@ internal fun SettingsHubCategoryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SettingsIconBadge(icon = icon, tint = accent)
+        if (iconDrawableRes != null) {
+            SettingsImageIconBadge(
+                drawableResId = iconDrawableRes,
+                contentDescription = title,
+                accent = accent
+            )
+        } else {
+            SettingsIconBadge(icon = icon, tint = accent)
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
