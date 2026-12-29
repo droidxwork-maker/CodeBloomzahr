@@ -20,12 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.DashboardCustomize
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -40,13 +34,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,7 +52,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.localization.LocalAppStrings
 import com.example.ui.AgentAppContainer
 import com.example.ui.AgentViewModel
+import com.example.ui.components.AnimatedNavBarIcon
 import com.example.ui.components.ApprovalConfirmationDialog
+import com.example.ui.components.rememberShouldAnimateNavIcons
 import com.example.ui.screens.AgentScreen
 import com.example.ui.screens.AgentsHubScreen
 import com.example.ui.screens.AppAgentScreen
@@ -329,12 +325,14 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
         AgentDestination.STUDY_AGENT
     )
 
-    val navItems: List<Triple<AgentDestination, String, ImageVector>> = listOf(
-        Triple(AgentDestination.CHAT, strings.navChat, Icons.AutoMirrored.Filled.Chat),
-        Triple(AgentDestination.AGENTS, strings.navAgents, Icons.Default.AutoAwesome),
-        Triple(AgentDestination.WORKSPACE, strings.navWorkspace, Icons.Default.DashboardCustomize),
-        Triple(AgentDestination.SETTINGS, strings.navSettings, Icons.Default.Settings)
+    val navItems: List<Pair<AgentDestination, String>> = listOf(
+        AgentDestination.CHAT to strings.navChat,
+        AgentDestination.AGENTS to strings.navAgents,
+        AgentDestination.WORKSPACE to strings.navWorkspace,
+        AgentDestination.SETTINGS to strings.navSettings
     )
+    val shouldAnimateNavIcons = rememberShouldAnimateNavIcons(settings.animationsEnabled)
+    val navTapTriggers = remember { mutableStateMapOf<AgentDestination, Int>() }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
@@ -345,7 +343,7 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
             bottomBar = {
                 if (!useRail) {
                     NavigationBar {
-                        navItems.forEach { (dest, label, icon) ->
+                        navItems.forEach { (dest, label) ->
                             val isSelected = if (dest == AgentDestination.AGENTS) {
                                 isInAgentsBranch
                             } else {
@@ -353,8 +351,19 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                             }
                             NavigationBarItem(
                                 selected = isSelected,
-                                onClick = { currentTab = dest },
-                                icon = { Icon(icon, contentDescription = label) },
+                                onClick = {
+                                    navTapTriggers[dest] = (navTapTriggers[dest] ?: 0) + 1
+                                    currentTab = dest
+                                },
+                                icon = {
+                                    AnimatedNavBarIcon(
+                                        destination = dest,
+                                        selected = isSelected,
+                                        tapTrigger = navTapTriggers[dest] ?: 0,
+                                        animationsEnabled = shouldAnimateNavIcons,
+                                        contentDescription = label
+                                    )
+                                },
                                 label = {
                                     Text(
                                         text = label,
@@ -378,7 +387,7 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
             ) {
                 if (useRail) {
                     NavigationRail {
-                        navItems.forEach { (dest, label, icon) ->
+                        navItems.forEach { (dest, label) ->
                             val isSelected = if (dest == AgentDestination.AGENTS) {
                                 isInAgentsBranch
                             } else {
@@ -386,8 +395,19 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                             }
                             NavigationRailItem(
                                 selected = isSelected,
-                                onClick = { currentTab = dest },
-                                icon = { Icon(icon, contentDescription = label) },
+                                onClick = {
+                                    navTapTriggers[dest] = (navTapTriggers[dest] ?: 0) + 1
+                                    currentTab = dest
+                                },
+                                icon = {
+                                    AnimatedNavBarIcon(
+                                        destination = dest,
+                                        selected = isSelected,
+                                        tapTrigger = navTapTriggers[dest] ?: 0,
+                                        animationsEnabled = shouldAnimateNavIcons,
+                                        contentDescription = label
+                                    )
+                                },
                                 label = {
                                     Text(
                                         text = label,
