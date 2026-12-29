@@ -147,7 +147,10 @@ import com.example.ui.AttachedImageItem
 import com.example.ui.components.AddEditProviderDialog
 import com.example.ui.components.AgentActivityCard
 import com.example.ui.components.AgentErrorCard
+import com.example.ui.components.ChatTopEdgeFade
 import com.example.ui.components.CompletedToolsSummarySection
+import com.example.ui.components.FloatingAgentComposerCard
+import com.example.ui.components.FloatingComposerOverlay
 import com.example.ui.components.MarkdownRenderer
 import com.example.ui.components.ProviderModelPickerSheet
 import com.example.ui.components.rememberFullStorageAccessLauncher
@@ -609,9 +612,19 @@ fun ChatScreen(
                     }
                 }
 
-                // Overlay layout so the floating prompt composer hovers over a smooth fade scrim
+                // Overlay layout so messages smoothly fade beneath the toolbar and above the floating composer
                 val composerHeightDp = with(density) { composerHeightPx.toDp() }
-                val bottomScrollPadding = if (composerHeightDp > 0.dp) composerHeightDp + 24.dp else 132.dp
+                val bottomScrollPadding = if (composerHeightDp > 0.dp) composerHeightDp + 6.dp else 156.dp
+                val emptyScrollState = rememberScrollState()
+                val showTopFade by remember(messages.isEmpty(), isCurrentChatActive, listState, emptyScrollState) {
+                    derivedStateOf {
+                        if (messages.isEmpty() && !isCurrentChatActive) {
+                            emptyScrollState.canScrollBackward
+                        } else {
+                            listState.canScrollBackward
+                        }
+                    }
+                }
 
                 Box(
                     modifier = Modifier
@@ -622,7 +635,7 @@ fun ChatScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
+                                .verticalScroll(emptyScrollState)
                                 .padding(
                                     start = if (isCompactPhone) 14.dp else 24.dp,
                                     end = if (isCompactPhone) 14.dp else 24.dp,
@@ -732,7 +745,7 @@ fun ChatScreen(
                             contentPadding = PaddingValues(
                                 start = if (isCompactPhone) 10.dp else 16.dp,
                                 end = if (isCompactPhone) 10.dp else 16.dp,
-                                top = 14.dp,
+                                top = 18.dp,
                                 bottom = bottomScrollPadding
                             ),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -830,7 +843,7 @@ fun ChatScreen(
                         exit = fadeOut(tween(150)) + scaleOut(tween(150)),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = composerHeightDp + 18.dp)
+                            .padding(bottom = (composerHeightDp - 12.dp).coerceAtLeast(116.dp))
                     ) {
                         Surface(
                             onClick = {
@@ -866,29 +879,17 @@ fun ChatScreen(
                         }
                     }
 
-                    // Floating Prompt Composer hovering above soft fade scrim
-                    val backgroundBase = MaterialTheme.colorScheme.background
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        backgroundBase.copy(alpha = 0.84f),
-                                        backgroundBase
-                                    )
-                                )
-                            )
-                            .onSizeChanged { composerHeightPx = it.height }
-                            .padding(
-                                start = if (isCompactPhone) 8.dp else 12.dp,
-                                end = if (isCompactPhone) 8.dp else 12.dp,
-                                top = 16.dp,
-                                bottom = 10.dp
-                            ),
-                        contentAlignment = Alignment.Center
+                    // Smooth scroll-aware fade beneath the top toolbar
+                    ChatTopEdgeFade(
+                        visible = showTopFade,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+
+                    // Floating Prompt Composer hovering above fixed-height cubic-eased fade zone
+                    FloatingComposerOverlay(
+                        isCompactPhone = isCompactPhone,
+                        onHeightMeasured = { composerHeightPx = it },
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     ) {
                         FloatingPromptComposer(
                             inputText = inputText,
@@ -1211,34 +1212,21 @@ private fun FloatingPromptComposer(
     val strings = LocalAppStrings.current
     val agentColors = LocalAgentColors.current
     val canSend = inputText.isNotBlank() || attachedImages.isNotEmpty() || attachedFileHints.isNotEmpty()
-    val sendContainerColor by animateColorAsState(
-        targetValue = when {
-            isGenerating -> agentColors.destructive
-            canSend -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.surfaceVariant
-        },
-        animationSpec = tween(200),
-        label = "send_bg"
-    )
 
-    Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-        shadowElevation = 10.dp,
-        border = BorderStroke(1.dp, agentColors.cardBorder.copy(alpha = 0.75f)),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = if (isCompactPhone) 10.dp else 14.dp,
-                    end = if (isCompactPhone) 10.dp else 14.dp,
-                    top = 6.dp,
-                    bottom = 6.dp
-                )
-        ) {
+    FloatingAgentComposerCard(
+        inputText = inputText,
+        onInputChange = onInputChange,
+        placeholder = placeholder,
+        canSend = canSend,
+        isGenerating = isGenerating,
+        isCompactPhone = isCompactPhone,
+        inputTestTag = "chat_message_input",
+        sendTestTag = "send_message_button",
+        stopTestTag = "stop_generation_button",
+        onSend = onSend,
+        onStop = onStop,
+        modifier = modifier,
+        topContent = {
             AnimatedVisibility(
                 visible = attachedImages.isNotEmpty() || attachedFileHints.isNotEmpty(),
                 enter = fadeIn() + slideInVertically(),
@@ -1279,115 +1267,42 @@ private fun FloatingPromptComposer(
                     }
                 }
             }
-
-            // Borderless prompt text field inside the floating card
-            TextField(
-                value = inputText,
-                onValueChange = onInputChange,
-                placeholder = {
-                    Text(
-                        text = placeholder,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                    )
-                },
-                minLines = 1,
-                maxLines = 5,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("chat_message_input")
-            )
-
-            // Bottom corner action strip inside the floating composer:
-            // Storage + Image + File directly beside Send/Stop at bottom-end corner
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
+        },
+        trailingActions = {
+            IconButton(
+                onClick = onLaunchStorageAccess,
+                modifier = Modifier.testTag("attach_folder_button")
             ) {
-                IconButton(
-                    onClick = onLaunchStorageAccess,
-                    modifier = Modifier.testTag("attach_folder_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FolderOpen,
-                        contentDescription = strings.attachFolder,
-                        tint = if (hasFullStorageAccess) agentColors.verified else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.FolderOpen,
+                    contentDescription = strings.attachFolder,
+                    tint = if (hasFullStorageAccess) agentColors.verified else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-                IconButton(
-                    onClick = onPickImage,
-                    modifier = Modifier.testTag("attach_image_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Image,
-                        contentDescription = strings.attachImage,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            IconButton(
+                onClick = onPickImage,
+                modifier = Modifier.testTag("attach_image_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Image,
+                    contentDescription = strings.attachImage,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-                IconButton(
-                    onClick = onPickFile,
-                    modifier = Modifier.testTag("attach_file_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AttachFile,
-                        contentDescription = strings.attachFile,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Spacer(Modifier.width(4.dp))
-
-                if (isGenerating) {
-                    FilledIconButton(
-                        onClick = onStop,
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = sendContainerColor,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier.testTag("stop_generation_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Stop,
-                            contentDescription = strings.stop,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                } else {
-                    FilledIconButton(
-                        onClick = onSend,
-                        enabled = canSend,
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = sendContainerColor,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier.testTag("send_message_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = strings.send,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+            IconButton(
+                onClick = onPickFile,
+                modifier = Modifier.testTag("attach_file_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AttachFile,
+                    contentDescription = strings.attachFile,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
-    }
+    )
 }
 
 @Composable

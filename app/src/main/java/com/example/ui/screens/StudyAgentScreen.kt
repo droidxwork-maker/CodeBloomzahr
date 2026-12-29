@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -28,8 +29,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -60,7 +63,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -95,6 +101,9 @@ import com.example.studyagent.StudyAssetItem
 import com.example.studyagent.StudyOutputArtifact
 import com.example.studyagent.StudyQuiz
 import com.example.ui.components.AgentActivityCard
+import com.example.ui.components.ChatTopEdgeFade
+import com.example.ui.components.FloatingAgentComposerCard
+import com.example.ui.components.FloatingComposerOverlay
 import com.example.ui.components.MarkdownRenderer
 import com.example.ui.components.SelectUserMessageTextSheet
 import com.example.ui.components.UserMessageActionsDropdown
@@ -150,9 +159,22 @@ fun StudyAgentScreen(
     var activeQuiz by remember { mutableStateOf<StudyQuiz?>(null) }
     var menuMessageId by remember { mutableStateOf<String?>(null) }
     var selectTextContent by remember { mutableStateOf<String?>(null) }
+    var composerHeightPx by remember { mutableIntStateOf(0) }
 
+    val density = LocalDensity.current
+    val bottomContentPadding = (with(density) { composerHeightPx.toDp() }.coerceAtLeast(144.dp)) + 6.dp
     val listState = rememberLazyListState()
+    val emptyScrollState = rememberScrollState()
     val isRunningHere = isBusy && (activity.activeConversationId == null || activity.activeConversationId == activeConversation?.id)
+    val showTopFade by remember(messages.isEmpty(), isRunningHere, listState, emptyScrollState) {
+        derivedStateOf {
+            if (messages.isEmpty() && !isRunningHere) {
+                emptyScrollState.canScrollBackward
+            } else {
+                listState.canScrollBackward
+            }
+        }
+    }
 
     val documentPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -178,11 +200,13 @@ fun StudyAgentScreen(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val isCompactPhone = maxWidth < 380.dp
+        Column(modifier = Modifier.fillMaxSize()) {
         // Top Studio Header
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -294,7 +318,8 @@ fun StudyAgentScreen(
                     modifier = Modifier
                         .widthIn(max = 600.dp)
                         .fillMaxSize()
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                        .verticalScroll(emptyScrollState)
+                        .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = bottomContentPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -381,7 +406,7 @@ fun StudyAgentScreen(
                     modifier = Modifier
                         .widthIn(max = 760.dp)
                         .fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = bottomContentPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // Quick workspace bar showing asset / output counts
@@ -584,85 +609,52 @@ fun StudyAgentScreen(
                     }
                 }
             }
-        }
 
-        // Bottom Composer
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
-            shadowElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            // Smooth scroll-aware fade beneath the top toolbar
+            ChatTopEdgeFade(
+                visible = showTopFade,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+
+            // Floating Prompt Composer matching ChatScreen
+            FloatingComposerOverlay(
+                isCompactPhone = isCompactPhone,
+                onHeightMeasured = { composerHeightPx = it },
+                modifier = Modifier.align(Alignment.BottomCenter)
             ) {
-                IconButton(
-                    onClick = { documentPicker.launch(arrayOf("application/pdf", "text/plain")) },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("study_composer_upload_button")
-                ) {
-                    Icon(Icons.Default.UploadFile, contentDescription = strings.studyUploadButton, tint = agentColors.info)
-                }
-
-                OutlinedTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    placeholder = { Text(strings.studyComposerPlaceholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    maxLines = 4,
-                    shape = RoundedCornerShape(24.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = agentColors.cardBorder
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("study_composer_input")
-                )
-
-                if (isRunningHere) {
-                    IconButton(
-                        onClick = onStopGeneration,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.errorContainer)
-                            .testTag("study_stop_button")
-                    ) {
-                        Icon(Icons.Default.Stop, contentDescription = strings.stop, tint = MaterialTheme.colorScheme.error)
-                    }
-                } else {
-                    IconButton(
-                        onClick = {
-                            val trimmed = inputText.trim()
-                            if (trimmed.isNotEmpty()) {
-                                onSendMessage(trimmed)
-                                inputText = ""
-                            }
-                        },
-                        enabled = inputText.isNotBlank(),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (inputText.isNotBlank()) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant
+                FloatingAgentComposerCard(
+                    inputText = inputText,
+                    onInputChange = { inputText = it },
+                    placeholder = strings.studyComposerPlaceholder,
+                    canSend = inputText.isNotBlank(),
+                    isGenerating = isRunningHere,
+                    isCompactPhone = isCompactPhone,
+                    inputTestTag = "study_composer_input",
+                    sendTestTag = "study_send_button",
+                    stopTestTag = "study_stop_button",
+                    onSend = {
+                        val trimmed = inputText.trim()
+                        if (trimmed.isNotEmpty()) {
+                            onSendMessage(trimmed)
+                            inputText = ""
+                        }
+                    },
+                    onStop = onStopGeneration,
+                    trailingActions = {
+                        IconButton(
+                            onClick = { documentPicker.launch(arrayOf("application/pdf", "text/plain")) },
+                            modifier = Modifier.testTag("study_composer_upload_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.UploadFile,
+                                contentDescription = strings.studyUploadButton,
+                                tint = agentColors.info
                             )
-                            .testTag("study_send_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = strings.send,
-                            tint = if (inputText.isNotBlank()) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        }
                     }
-                }
+                )
             }
+        }
         }
     }
 

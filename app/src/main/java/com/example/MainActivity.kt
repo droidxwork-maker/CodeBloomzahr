@@ -59,7 +59,6 @@ import com.example.localization.LocalAppStrings
 import com.example.ui.AgentAppContainer
 import com.example.ui.AgentViewModel
 import com.example.ui.components.ApprovalConfirmationDialog
-import com.example.ui.screens.ActiveAgentSwitcherStrip
 import com.example.ui.screens.AgentScreen
 import com.example.ui.screens.AgentsHubScreen
 import com.example.ui.screens.AppAgentScreen
@@ -465,165 +464,140 @@ fun MyPersonalAgentApp(viewModel: AgentViewModel) {
                         onOpenAgent = openAgentDestination,
                         modifier = Modifier.weight(1f)
                     )
-                    AgentDestination.AGENT -> Column(modifier = Modifier.weight(1f)) {
-                        ActiveAgentSwitcherStrip(
-                            currentDestination = currentTab,
-                            onSelectDestination = openAgentDestination,
-                            onBackToHub = { currentTab = AgentDestination.AGENTS }
-                        )
-                        AgentScreen(
-                            isAccessibilityEnabled = isAccessibilityEnabled,
-                            isAccessibilityConnected = isAccessibilityConnected,
-                            overlayMode = overlayMode,
-                            accessibilityChatsCount = accessibilityConversations.size,
-                            animationsEnabled = settings.animationsEnabled,
-                            onBuildAccessibilitySettingsIntent = viewModel::buildAccessibilitySettingsIntent,
-                            onBuildAppSettingsIntent = viewModel::buildAppDetailsSettingsIntent,
-                            onRefreshCapabilities = viewModel::refreshCapabilities,
-                            onStartPreparing = viewModel::startAgentOverlayPreparing,
-                            onFinishPreparing = viewModel::finishPreparingAndActivateOverlay,
-                            onCancelPreparing = viewModel::cancelPreparingOverlay,
-                            onStopOverlay = viewModel::stopAgentOverlay,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    AgentDestination.APP_AGENT -> Column(modifier = Modifier.weight(1f)) {
-                        ActiveAgentSwitcherStrip(
-                            currentDestination = currentTab,
-                            onSelectDestination = openAgentDestination,
-                            onBackToHub = { currentTab = AgentDestination.AGENTS }
-                        )
-                        AppAgentScreen(
-                            settings = settings,
-                            conversations = appAgentConversations,
-                            currentConversation = currentAppAgentConversation,
-                            messages = appAgentMessages,
-                            connections = connections,
-                            activity = activity,
-                            recoveryTasks = appAgentRecoveryTasks,
-                            activeProject = activeAppAgentProject,
-                            appProjects = appProjects,
-                            buildState = appAgentBuildState,
-                            onSelectConversation = viewModel::selectAppAgentConversation,
-                            onCreateNewConversation = viewModel::createNewAppAgentConversation,
-                            onDeleteConversation = viewModel::deleteAppAgentConversation,
-                            onSelectProviderModel = viewModel::setAppAgentConversationProviderAndModel,
-                            onSendMessage = viewModel::sendAppAgentMessage,
-                            onStopGeneration = viewModel::stopGeneration,
-                            onRetryFailedMessage = viewModel::retryFailedAppAgentMessage,
-                            onResumeRecoveryTask = viewModel::resumeOrRetryTask,
-                            onDismissRecoveryBanner = viewModel::dismissRecoveryBanner,
-                            onSwitchModelAndResume = viewModel::resumeAppAgentWithProviderModel,
-                            onSaveProvider = viewModel::saveProviderConnection,
-                            onRefreshProjects = viewModel::refreshAppProjects,
-                            onOpenOrCreateProject = viewModel::openOrCreateAppAgentProject,
-                            onUpdateProjectConfig = viewModel::updateAppAgentConfig,
-                            onTriggerBuild = viewModel::triggerAppAgentBuild,
-                            onCancelBuild = viewModel::cancelAppAgentBuild,
-                            onInstallApk = viewModel::installAppAgentApk,
-                            onOpenInstalledApp = viewModel::launchAppAgentInstalledApp,
-                            onAcknowledgeTokenNotice = viewModel::acknowledgeAppAgentTokenNotice,
-                            onNavigateToAppAgentSettings = {
-                                requestedSettingsCategory = SettingsCategory.APP_AGENT
-                                currentTab = AgentDestination.SETTINGS
-                            },
-                            onShowSnackbar = viewModel::showSnackbarMessage,
-                            localIconCatalog = localIconCatalog,
-                            onBrowseLocalIcons = viewModel::browseAppAgentLocalIcons,
-                            onAddLocalIcon = viewModel::addAppAgentLocalIcon,
-                            onManageRepository = viewModel::manageAppAgentRepositories,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    AgentDestination.VIDEO_AGENT -> Column(modifier = Modifier.weight(1f)) {
-                        ActiveAgentSwitcherStrip(
-                            currentDestination = currentTab,
-                            onSelectDestination = openAgentDestination,
-                            onBackToHub = { currentTab = AgentDestination.AGENTS }
-                        )
-                        VideoAgentScreen(
-                            settings = settings,
-                            conversations = videoAgentConversations,
-                            currentConversation = currentVideoAgentConversation,
-                            messages = videoAgentMessages,
-                            connections = connections,
-                            activity = activity,
-                            recoveryTasks = videoAgentRecoveryTasks,
-                            hasConfiguredSttService = hasConfiguredSttService,
-                            workspaceSummary = videoWorkspaceSummary,
-                            renderState = videoRenderState,
-                            offlineAssets = videoOfflineAssets,
-                            onSelectConversation = viewModel::selectVideoAgentConversation,
-                            onCreateNewConversation = viewModel::createNewVideoAgentConversation,
-                            onDeleteConversation = viewModel::deleteVideoAgentConversation,
-                            onSelectProviderModel = viewModel::setVideoAgentConversationProviderAndModel,
-                            onSendMessage = viewModel::sendVideoAgentMessage,
-                            onStopGeneration = viewModel::stopGeneration,
-                            onRetryFailedMessage = viewModel::retryFailedVideoAgentMessage,
-                            onResumeRecoveryTask = viewModel::resumeOrRetryTask,
-                            onDismissRecoveryBanner = viewModel::dismissRecoveryBanner,
-                            onSwitchModelAndResume = viewModel::resumeVideoAgentWithProviderModel,
-                            onSaveProvider = viewModel::saveProviderConnection,
-                            onImportVideoUri = viewModel::importVideoToActiveSession,
-                            onImportAudioAssetUri = { uri -> viewModel.importAudioAsset(uri) },
-                            onDeleteOfflineAsset = viewModel::deleteOfflineVideoAsset,
-                            onRenderMp4 = viewModel::renderCurrentTimelineToMp4,
-                            onSaveRenderedToGallery = viewModel::saveRenderedVideoToGallery,
-                            onBuildShareIntent = viewModel::buildRenderedVideoShareIntent,
-                            onAcknowledgeTokenNotice = viewModel::acknowledgeVideoAgentTokenNotice,
-                            onNavigateToSttSettings = {
-                                requestedSettingsCategory = SettingsCategory.AI_PROVIDERS
-                                currentTab = AgentDestination.SETTINGS
-                            },
-                            onNavigateToVideoAgentSettings = {
-                                requestedSettingsCategory = SettingsCategory.VIDEO_AGENT
-                                currentTab = AgentDestination.SETTINGS
-                            },
-                            onShowSnackbar = viewModel::showSnackbarMessage,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    AgentDestination.STUDY_AGENT -> Column(modifier = Modifier.weight(1f)) {
-                        ActiveAgentSwitcherStrip(
-                            currentDestination = currentTab,
-                            onSelectDestination = openAgentDestination,
-                            onBackToHub = { currentTab = AgentDestination.AGENTS }
-                        )
-                        StudyAgentScreen(
-                            conversations = studyAgentConversations,
-                            activeConversation = currentStudyAgentConversation,
-                            messages = studyAgentMessages,
-                            assets = studyAssets,
-                            artifacts = studyArtifacts,
-                            quizzes = studyQuizzes,
-                            workspaceSummary = studyWorkspaceSummary,
-                            connections = connections,
-                            activity = activity,
-                            isBusy = activity.isActive,
-                            settings = settings,
-                            recoveryTasks = studyAgentRecoveryTasks,
-                            onBack = { currentTab = AgentDestination.AGENTS },
-                            onOpenSettings = {
-                                requestedSettingsCategory = SettingsCategory.STUDY_AGENT
-                                currentTab = AgentDestination.SETTINGS
-                            },
-                            onSelectConversation = viewModel::selectStudyAgentConversation,
-                            onNewConversation = viewModel::createNewStudyAgentConversation,
-                            onDeleteConversation = viewModel::deleteStudyAgentConversation,
-                            onChangeProviderModel = viewModel::setStudyAgentConversationProviderAndModel,
-                            onSendMessage = viewModel::sendStudyAgentMessage,
-                            onRetryError = viewModel::retryFailedStudyAgentMessage,
-                            onResumeWithProviderModel = viewModel::resumeStudyAgentWithProviderModel,
-                            onStopGeneration = viewModel::stopGeneration,
-                            onUploadAssetUri = viewModel::importStudyAssetUri,
-                            onDeleteAsset = viewModel::deleteStudyAsset,
-                            onSubmitQuizScore = viewModel::submitStudyQuizScore,
-                            onSaveArtifact = viewModel::saveStudyArtifactToDevice,
-                            onBuildShareIntent = viewModel::buildStudyShareIntent,
-                            onShowSnackbar = viewModel::showSnackbarMessage,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    AgentDestination.AGENT -> AgentScreen(
+                        isAccessibilityEnabled = isAccessibilityEnabled,
+                        isAccessibilityConnected = isAccessibilityConnected,
+                        overlayMode = overlayMode,
+                        accessibilityChatsCount = accessibilityConversations.size,
+                        animationsEnabled = settings.animationsEnabled,
+                        onBuildAccessibilitySettingsIntent = viewModel::buildAccessibilitySettingsIntent,
+                        onBuildAppSettingsIntent = viewModel::buildAppDetailsSettingsIntent,
+                        onRefreshCapabilities = viewModel::refreshCapabilities,
+                        onStartPreparing = viewModel::startAgentOverlayPreparing,
+                        onFinishPreparing = viewModel::finishPreparingAndActivateOverlay,
+                        onCancelPreparing = viewModel::cancelPreparingOverlay,
+                        onStopOverlay = viewModel::stopAgentOverlay,
+                        onBack = { currentTab = AgentDestination.AGENTS },
+                        modifier = Modifier.weight(1f)
+                    )
+                    AgentDestination.APP_AGENT -> AppAgentScreen(
+                        settings = settings,
+                        conversations = appAgentConversations,
+                        currentConversation = currentAppAgentConversation,
+                        messages = appAgentMessages,
+                        connections = connections,
+                        activity = activity,
+                        recoveryTasks = appAgentRecoveryTasks,
+                        activeProject = activeAppAgentProject,
+                        appProjects = appProjects,
+                        buildState = appAgentBuildState,
+                        onSelectConversation = viewModel::selectAppAgentConversation,
+                        onCreateNewConversation = viewModel::createNewAppAgentConversation,
+                        onDeleteConversation = viewModel::deleteAppAgentConversation,
+                        onSelectProviderModel = viewModel::setAppAgentConversationProviderAndModel,
+                        onSendMessage = viewModel::sendAppAgentMessage,
+                        onStopGeneration = viewModel::stopGeneration,
+                        onRetryFailedMessage = viewModel::retryFailedAppAgentMessage,
+                        onResumeRecoveryTask = viewModel::resumeOrRetryTask,
+                        onDismissRecoveryBanner = viewModel::dismissRecoveryBanner,
+                        onSwitchModelAndResume = viewModel::resumeAppAgentWithProviderModel,
+                        onSaveProvider = viewModel::saveProviderConnection,
+                        onRefreshProjects = viewModel::refreshAppProjects,
+                        onOpenOrCreateProject = viewModel::openOrCreateAppAgentProject,
+                        onUpdateProjectConfig = viewModel::updateAppAgentConfig,
+                        onTriggerBuild = viewModel::triggerAppAgentBuild,
+                        onCancelBuild = viewModel::cancelAppAgentBuild,
+                        onInstallApk = viewModel::installAppAgentApk,
+                        onOpenInstalledApp = viewModel::launchAppAgentInstalledApp,
+                        onAcknowledgeTokenNotice = viewModel::acknowledgeAppAgentTokenNotice,
+                        onNavigateToAppAgentSettings = {
+                            requestedSettingsCategory = SettingsCategory.APP_AGENT
+                            currentTab = AgentDestination.SETTINGS
+                        },
+                        onShowSnackbar = viewModel::showSnackbarMessage,
+                        localIconCatalog = localIconCatalog,
+                        onBrowseLocalIcons = viewModel::browseAppAgentLocalIcons,
+                        onAddLocalIcon = viewModel::addAppAgentLocalIcon,
+                        onManageRepository = viewModel::manageAppAgentRepositories,
+                        onBack = { currentTab = AgentDestination.AGENTS },
+                        modifier = Modifier.weight(1f)
+                    )
+                    AgentDestination.VIDEO_AGENT -> VideoAgentScreen(
+                        settings = settings,
+                        conversations = videoAgentConversations,
+                        currentConversation = currentVideoAgentConversation,
+                        messages = videoAgentMessages,
+                        connections = connections,
+                        activity = activity,
+                        recoveryTasks = videoAgentRecoveryTasks,
+                        hasConfiguredSttService = hasConfiguredSttService,
+                        workspaceSummary = videoWorkspaceSummary,
+                        renderState = videoRenderState,
+                        offlineAssets = videoOfflineAssets,
+                        onSelectConversation = viewModel::selectVideoAgentConversation,
+                        onCreateNewConversation = viewModel::createNewVideoAgentConversation,
+                        onDeleteConversation = viewModel::deleteVideoAgentConversation,
+                        onSelectProviderModel = viewModel::setVideoAgentConversationProviderAndModel,
+                        onSendMessage = viewModel::sendVideoAgentMessage,
+                        onStopGeneration = viewModel::stopGeneration,
+                        onRetryFailedMessage = viewModel::retryFailedVideoAgentMessage,
+                        onResumeRecoveryTask = viewModel::resumeOrRetryTask,
+                        onDismissRecoveryBanner = viewModel::dismissRecoveryBanner,
+                        onSwitchModelAndResume = viewModel::resumeVideoAgentWithProviderModel,
+                        onSaveProvider = viewModel::saveProviderConnection,
+                        onImportVideoUri = viewModel::importVideoToActiveSession,
+                        onImportAudioAssetUri = { uri -> viewModel.importAudioAsset(uri) },
+                        onDeleteOfflineAsset = viewModel::deleteOfflineVideoAsset,
+                        onRenderMp4 = viewModel::renderCurrentTimelineToMp4,
+                        onSaveRenderedToGallery = viewModel::saveRenderedVideoToGallery,
+                        onBuildShareIntent = viewModel::buildRenderedVideoShareIntent,
+                        onAcknowledgeTokenNotice = viewModel::acknowledgeVideoAgentTokenNotice,
+                        onNavigateToSttSettings = {
+                            requestedSettingsCategory = SettingsCategory.AI_PROVIDERS
+                            currentTab = AgentDestination.SETTINGS
+                        },
+                        onNavigateToVideoAgentSettings = {
+                            requestedSettingsCategory = SettingsCategory.VIDEO_AGENT
+                            currentTab = AgentDestination.SETTINGS
+                        },
+                        onShowSnackbar = viewModel::showSnackbarMessage,
+                        onBack = { currentTab = AgentDestination.AGENTS },
+                        modifier = Modifier.weight(1f)
+                    )
+                    AgentDestination.STUDY_AGENT -> StudyAgentScreen(
+                        conversations = studyAgentConversations,
+                        activeConversation = currentStudyAgentConversation,
+                        messages = studyAgentMessages,
+                        assets = studyAssets,
+                        artifacts = studyArtifacts,
+                        quizzes = studyQuizzes,
+                        workspaceSummary = studyWorkspaceSummary,
+                        connections = connections,
+                        activity = activity,
+                        isBusy = activity.isActive,
+                        settings = settings,
+                        recoveryTasks = studyAgentRecoveryTasks,
+                        onBack = { currentTab = AgentDestination.AGENTS },
+                        onOpenSettings = {
+                            requestedSettingsCategory = SettingsCategory.STUDY_AGENT
+                            currentTab = AgentDestination.SETTINGS
+                        },
+                        onSelectConversation = viewModel::selectStudyAgentConversation,
+                        onNewConversation = viewModel::createNewStudyAgentConversation,
+                        onDeleteConversation = viewModel::deleteStudyAgentConversation,
+                        onChangeProviderModel = viewModel::setStudyAgentConversationProviderAndModel,
+                        onSendMessage = viewModel::sendStudyAgentMessage,
+                        onRetryError = viewModel::retryFailedStudyAgentMessage,
+                        onResumeWithProviderModel = viewModel::resumeStudyAgentWithProviderModel,
+                        onStopGeneration = viewModel::stopGeneration,
+                        onUploadAssetUri = viewModel::importStudyAssetUri,
+                        onDeleteAsset = viewModel::deleteStudyAsset,
+                        onSubmitQuizScore = viewModel::submitStudyQuizScore,
+                        onSaveArtifact = viewModel::saveStudyArtifactToDevice,
+                        onBuildShareIntent = viewModel::buildStudyShareIntent,
+                        onShowSnackbar = viewModel::showSnackbarMessage,
+                        modifier = Modifier.weight(1f)
+                    )
                     AgentDestination.WORKSPACE -> WorkspaceHubScreen(
                         selectedSubTab = workspaceSubTab,
                         onSelectSubTab = { workspaceSubTab = it },

@@ -47,10 +47,14 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MovieCreation
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
@@ -80,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +92,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.localization.LocalAppStrings
 import com.example.ui.theme.LocalAgentColors
@@ -381,8 +387,9 @@ fun WelcomeShowcaseBottomSheet(
     val primaryAccent = MaterialTheme.colorScheme.primary
     val videoAccent = MaterialTheme.colorScheme.tertiary
     val assistantAccent = MaterialTheme.colorScheme.secondary
+    val studyAccent = agentColors.info
 
-    val slides = remember(strings, primaryAccent, videoAccent, assistantAccent, agentColors) {
+    val slides = remember(strings, primaryAccent, videoAccent, assistantAccent, studyAccent) {
         listOf(
             WelcomeSlideData(
                 imageRes = R.drawable.img_welcome_hero_1797665659562,
@@ -422,6 +429,19 @@ fun WelcomeShowcaseBottomSheet(
                     Icons.Default.Schedule to strings.welcomeSlide3Chip3
                 ),
                 accent = assistantAccent
+            ),
+            WelcomeSlideData(
+                imageRes = R.drawable.img_welcome_study_agent_1798541467862,
+                badge = strings.welcomeSlide4Badge,
+                badgeIcon = Icons.Default.School,
+                title = strings.welcomeSlide4Title,
+                body = strings.welcomeSlide4Body,
+                chips = listOf(
+                    Icons.Default.PictureAsPdf to strings.welcomeSlide4Chip1,
+                    Icons.Default.Style to strings.welcomeSlide4Chip2,
+                    Icons.Default.Quiz to strings.welcomeSlide4Chip3
+                ),
+                accent = studyAccent
             )
         )
     }
@@ -549,9 +569,16 @@ fun WelcomeShowcaseBottomSheet(
                             }
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            Image(
-                                painter = painterResource(id = slide.imageRes),
+                            val previewPainter = if (LocalInspectionMode.current) {
+                                painterResource(id = slide.imageRes)
+                            } else {
+                                null
+                            }
+                            AsyncImage(
+                                model = slide.imageRes,
                                 contentDescription = slide.title,
+                                placeholder = previewPainter,
+                                error = previewPainter,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )

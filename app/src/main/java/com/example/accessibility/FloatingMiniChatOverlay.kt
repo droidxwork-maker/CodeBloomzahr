@@ -75,6 +75,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -113,6 +114,8 @@ import com.example.tool.engine.RiskLevel
 import com.example.ui.AgentAppContainer
 import com.example.ui.components.AgentActivityCard
 import com.example.ui.components.AgentErrorCard
+import com.example.ui.components.ChatBottomEdgeFade
+import com.example.ui.components.ChatTopEdgeFade
 import com.example.ui.components.CompletedToolsSummarySection
 import com.example.ui.components.MarkdownRenderer
 import com.example.ui.components.copyPlainTextToClipboard
@@ -563,7 +566,7 @@ fun FloatingMiniChatOverlay(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(messages, key = { it.id }) { msg ->
@@ -611,6 +614,30 @@ fun FloatingMiniChatOverlay(
                         }
                     }
                 }
+
+                // Soft surface-matched top & bottom edge fades while scrolling messages
+                val showingMessages = inlineSelectTextTarget == null &&
+                    !showHistoryPanel &&
+                    !showProviderPanel &&
+                    (messages.isNotEmpty() || isCurrentChatActive)
+                val showMiniTopFade by remember(showingMessages, listState) {
+                    derivedStateOf { showingMessages && listState.canScrollBackward }
+                }
+                val showMiniBottomFade by remember(showingMessages, listState) {
+                    derivedStateOf { showingMessages && listState.canScrollForward }
+                }
+                ChatTopEdgeFade(
+                    visible = showMiniTopFade,
+                    fadeColor = MaterialTheme.colorScheme.surface,
+                    height = 28.dp,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+                ChatBottomEdgeFade(
+                    visible = showMiniBottomFade,
+                    fadeColor = MaterialTheme.colorScheme.surface,
+                    height = 28.dp,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
 
             // Inline User Message Actions Bar (avoids WindowManager BadTokenException from Dialogs/Popups inside overlays)

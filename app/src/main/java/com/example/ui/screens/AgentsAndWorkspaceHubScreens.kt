@@ -16,30 +16,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,7 +39,6 @@ import com.example.ui.components.AgentTabItem
 import com.example.ui.components.AgentTabRow
 import com.example.ui.components.ComingSoonBadge
 import com.example.videoagent.VIDEO_AGENT_VERSION
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -324,87 +314,6 @@ private fun AgentStudioHubCard(
                 contentDescription = if (isComingSoon) strings.comingSoonBadge else strings.agentsHubOpenStudio,
                 tint = if (isComingSoon) accentColor.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-    }
-}
-
-@Composable
-fun ActiveAgentSwitcherStrip(
-    currentDestination: AgentDestination,
-    onSelectDestination: (AgentDestination) -> Unit,
-    onBackToHub: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val strings = LocalAppStrings.current
-    val agentColors = LocalAgentColors.current
-
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                IconButton(
-                    onClick = onBackToHub,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("agent_switcher_back_to_hub")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = strings.agentsHubBackToHub
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        Triple(AgentDestination.AGENT, strings.navAgent, Icons.Default.TouchApp),
-                        Triple(AgentDestination.APP_AGENT, strings.navAppAgent, Icons.Default.Android),
-                        Triple(AgentDestination.VIDEO_AGENT, strings.navVideoAgent, Icons.Default.MovieCreation),
-                        Triple(AgentDestination.STUDY_AGENT, strings.studyAgentName, Icons.Default.School)
-                    ).forEach { (dest, label, icon) ->
-                        val isComingSoonChip = dest == AgentDestination.APP_AGENT && APP_BUILDER_COMING_SOON
-                        FilterChip(
-                            selected = !isComingSoonChip && currentDestination == dest,
-                            onClick = { onSelectDestination(dest) },
-                            leadingIcon = {
-                                Icon(
-                                    if (isComingSoonChip) Icons.Default.Schedule else icon,
-                                    contentDescription = null,
-                                    tint = if (isComingSoonChip) agentColors.warning else androidx.compose.ui.graphics.Color.Unspecified,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = label,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .alpha(if (isComingSoonChip) 0.78f else 1f)
-                                .testTag("agent_switcher_${dest.name.lowercase()}")
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(color = agentColors.cardBorder.copy(alpha = 0.5f))
         }
     }
 }

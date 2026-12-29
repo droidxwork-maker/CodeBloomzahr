@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,8 +31,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
@@ -59,7 +62,9 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -95,7 +101,10 @@ import com.example.settings.AgentSettingsState
 import com.example.ui.components.AddEditProviderDialog
 import com.example.ui.components.AgentActivityCard
 import com.example.ui.components.AgentErrorCard
+import com.example.ui.components.ChatTopEdgeFade
 import com.example.ui.components.CompletedToolsSummarySection
+import com.example.ui.components.FloatingAgentComposerCard
+import com.example.ui.components.FloatingComposerOverlay
 import com.example.ui.components.MarkdownRenderer
 import com.example.ui.components.ProviderModelPickerSheet
 import com.example.ui.components.SelectUserMessageTextSheet
@@ -152,6 +161,7 @@ fun VideoAgentScreen(
     onNavigateToSttSettings: () -> Unit,
     onNavigateToVideoAgentSettings: () -> Unit,
     onShowSnackbar: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -167,6 +177,10 @@ fun VideoAgentScreen(
     var showPreviewDialog by remember { mutableStateOf(false) }
     var pendingErrorSwitchMessageId by remember { mutableStateOf<String?>(null) }
     var textSelectionTarget by remember { mutableStateOf<String?>(null) }
+    var composerHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val bottomContentPadding = (with(density) { composerHeightPx.toDp() }.coerceAtLeast(144.dp)) + 6.dp
+    val emptyScrollState = rememberScrollState()
 
     val videoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -203,6 +217,15 @@ fun VideoAgentScreen(
         activity.activeConversationId == currentConversation.id
 
     val listState = rememberLazyListState()
+    val showTopFade by remember(messages.isEmpty(), isCurrentSessionActive, listState, emptyScrollState) {
+        derivedStateOf {
+            if (messages.isEmpty() && !isCurrentSessionActive) {
+                emptyScrollState.canScrollBackward
+            } else {
+                listState.canScrollBackward
+            }
+        }
+    }
     LaunchedEffect(messages.size, activity.streamingText) {
         val total = messages.size + if (isCurrentSessionActive) 1 else 0
         if (total > 0) {
@@ -240,11 +263,13 @@ fun VideoAgentScreen(
         )
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val isCompactPhone = maxWidth < 380.dp
+        Column(modifier = Modifier.fillMaxSize()) {
         // Top Header Strip
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -258,6 +283,19 @@ fun VideoAgentScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (onBack != null) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("video_agent_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = strings.agentsHubBackToHub
+                        )
+                    }
+                }
                 IconButton(
                     onClick = { showSessionsSheet = true },
                     modifier = Modifier
@@ -490,8 +528,8 @@ fun VideoAgentScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                        .verticalScroll(emptyScrollState)
+                        .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = bottomContentPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -616,7 +654,7 @@ fun VideoAgentScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = bottomContentPadding),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(messages, key = { it.id }) { msg ->
@@ -687,88 +725,59 @@ fun VideoAgentScreen(
                     }
                 }
             }
-        }
+            // Smooth scroll-aware fade beneath the top toolbar / deck
+            ChatTopEdgeFade(
+                visible = showTopFade,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
 
-        // Bottom Composer
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
-            shadowElevation = 6.dp,
-            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Floating Prompt Composer matching ChatScreen
+            FloatingComposerOverlay(
+                isCompactPhone = isCompactPhone,
+                onHeightMeasured = { composerHeightPx = it },
+                modifier = Modifier.align(Alignment.BottomCenter)
             ) {
-                TextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    placeholder = {
-                        Text(
-                            text = if (hasConfiguredSttService) {
-                                strings.videoAgentPlaceholder
-                            } else {
-                                strings.videoAgentSttRequiredBannerTitle
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                FloatingAgentComposerCard(
+                    inputText = inputText,
+                    onInputChange = { inputText = it },
+                    placeholder = if (hasConfiguredSttService) {
+                        strings.videoAgentPlaceholder
+                    } else {
+                        strings.videoAgentSttRequiredBannerTitle
                     },
-                    minLines = 1,
-                    maxLines = 5,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    ),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("video_agent_prompt_input")
-                )
-
-                if (isCurrentSessionActive) {
-                    FilledIconButton(
-                        onClick = onStopGeneration,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = agentColors.destructive,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("video_agent_stop_button")
-                    ) {
-                        Icon(Icons.Default.Stop, contentDescription = strings.stop)
-                    }
-                } else {
-                    FilledIconButton(
-                        onClick = {
-                            val msg = inputText.trim()
-                            if (msg.isNotEmpty()) {
-                                if (!hasConfiguredSttService) {
-                                    onShowSnackbar(strings.videoAgentSttRequiredGateMessage)
-                                } else {
-                                    inputText = ""
-                                    onSendMessage(msg)
-                                }
+                    canSend = inputText.isNotBlank() && hasConfiguredSttService,
+                    isGenerating = isCurrentSessionActive,
+                    isCompactPhone = isCompactPhone,
+                    inputTestTag = "video_agent_prompt_input",
+                    sendTestTag = "video_agent_send_button",
+                    stopTestTag = "video_agent_stop_button",
+                    onSend = {
+                        val msg = inputText.trim()
+                        if (msg.isNotEmpty()) {
+                            if (!hasConfiguredSttService) {
+                                onShowSnackbar(strings.videoAgentSttRequiredGateMessage)
+                            } else {
+                                inputText = ""
+                                onSendMessage(msg)
                             }
-                        },
-                        enabled = inputText.isNotBlank() && hasConfiguredSttService,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("video_agent_send_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = strings.send)
+                        }
+                    },
+                    onStop = onStopGeneration,
+                    trailingActions = {
+                        IconButton(
+                            onClick = launchVideoPicker,
+                            modifier = Modifier.testTag("video_agent_composer_attach_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AttachFile,
+                                contentDescription = strings.videoAgentPickVideo,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                }
+                )
             }
+        }
         }
     }
 

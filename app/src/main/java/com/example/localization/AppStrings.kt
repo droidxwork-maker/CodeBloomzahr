@@ -242,6 +242,12 @@ data class AppOnboardingAboutStrings(
     val welcomeSlide3Chip1: String = "Screen Control",
     val welcomeSlide3Chip2: String = "Web Research",
     val welcomeSlide3Chip3: String = "App Builder Soon",
+    val welcomeSlide4Badge: String = "Smart Study",
+    val welcomeSlide4Title: String = "Study Agent",
+    val welcomeSlide4Body: String = "Upload your PDF or TXT notes to turn them into clean PDF handouts, visual study cards, key-point breakdowns, and interactive multiple-choice quizzes in an isolated workspace.",
+    val welcomeSlide4Chip1: String = "PDF Handouts",
+    val welcomeSlide4Chip2: String = "Graphic Cards",
+    val welcomeSlide4Chip3: String = "Interactive Quiz",
     val welcomeNext: String = "Next",
     val welcomeBack: String = "Back",
     val welcomeSkip: String = "Skip",
@@ -954,6 +960,12 @@ data class AppStrings(
     val welcomeSlide3Chip1: String get() = onboardingAbout.welcomeSlide3Chip1
     val welcomeSlide3Chip2: String get() = onboardingAbout.welcomeSlide3Chip2
     val welcomeSlide3Chip3: String get() = onboardingAbout.welcomeSlide3Chip3
+    val welcomeSlide4Badge: String get() = onboardingAbout.welcomeSlide4Badge
+    val welcomeSlide4Title: String get() = onboardingAbout.welcomeSlide4Title
+    val welcomeSlide4Body: String get() = onboardingAbout.welcomeSlide4Body
+    val welcomeSlide4Chip1: String get() = onboardingAbout.welcomeSlide4Chip1
+    val welcomeSlide4Chip2: String get() = onboardingAbout.welcomeSlide4Chip2
+    val welcomeSlide4Chip3: String get() = onboardingAbout.welcomeSlide4Chip3
     val welcomeNext: String get() = onboardingAbout.welcomeNext
     val welcomeBack: String get() = onboardingAbout.welcomeBack
     val welcomeSkip: String get() = onboardingAbout.welcomeSkip
